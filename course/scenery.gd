@@ -14,7 +14,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	w = world
 	path = p
 	_rng.seed = 20261224
-	biome = Themes.now.get("biome", "moon")
+	biome = Themes.now.get("grow", Themes.now.get("biome", "moon"))
 	_grass = Materials.grass()
 	var some := 0
 	for c in w.terrain.chains:
@@ -126,7 +126,7 @@ func _grow(line: PackedVector2Array, x0: float, x1: float) -> void:
 		"ice":
 			while x < x1 - 2.0:
 				var z := _rng.randf_range(-12.0, -4.4)
-				_put(Growth.spires(_rng.randi() % 5), _on(line, x, z, 0.3), _rng.randf() * TAU, _rng.randf_range(0.45, 0.8) * (1.7 if z < -8.0 else 1.0)).material_override = Growth.ice()
+				_put(Growth.spires(_rng.randi() % 5), _on(line, x, z, 0.3), _rng.randf() * TAU, _rng.randf_range(0.45, 0.8) * (1.7 if z < -8.0 else 1.0)).material_override = _ice()
 				x += _rng.randf_range(4.0, 10.0)
 		"reef":
 			while x < x1 - 1.0:
@@ -162,7 +162,7 @@ func _far_growth(isle: Node3D, s: float) -> void:
 		match biome:
 			"ice":
 				n.mesh = Growth.spires(_rng.randi() % 5)
-				n.material_override = Growth.ice()
+				n.material_override = _ice()
 				n.scale = Vector3.ONE * _rng.randf_range(0.8, 1.5)
 			"reef":
 				n.mesh = Growth.coral(_rng.randi() % 9)
@@ -461,3 +461,7 @@ func motes() -> void:
 	q.material = s
 	_dust.draw_pass_1 = q
 	add_child(_dust)
+
+## Ice, or glass in the level's own colours where the spires aren't ice.
+func _ice() -> Material:
+	return Materials.crystal(_hue(), 0.45) if Themes.now.has("grow") else Growth.ice()
