@@ -39,6 +39,10 @@ func burst(at: Vector3, kind: StringName) -> void:
 		&"pop": col = Color(0.80, 0.55, 1.0); g.amount = 20
 		&"pod_item", &"power": col = Color(0.5, 0.8, 1.0); g.amount = 26; m.gravity = Vector3(0, 2, 0)
 		&"medal": col = Color(0.6, 1.0, 0.95); g.amount = 34; size = 0.12; m.gravity = Vector3.ZERO; g.lifetime = 0.9
+		&"crack": col = Color(0.6, 0.58, 0.6); g.amount = 8; m.initial_velocity_max = 2.0
+		&"boss_slam": col = Color(1.0, 0.45, 0.25); g.amount = 60; size = 0.16; m.initial_velocity_max = 13.0; g.lifetime = 0.9
+		&"boss_hit", &"boss_dead": col = Color(1.0, 0.35, 0.8); g.amount = 90; size = 0.18; m.initial_velocity_max = 17.0; g.lifetime = 1.4; m.gravity = Vector3(0, -4, 0)
+		&"boss_wake", &"boss_warn": col = Color(1.0, 0.3, 0.3); g.amount = 20
 		&"spark": col = Color(1.0, 0.5, 0.15)
 		&"land": col = Color(0.65, 0.68, 0.80); g.amount = 8; m.initial_velocity_max = 2.5; m.gravity = Vector3(0, 1, 0); g.lifetime = 0.4
 		&"warp": col = Color(0.65, 0.45, 1.0); g.amount = 40; m.gravity = Vector3(0, 6, 0); g.lifetime = 0.8

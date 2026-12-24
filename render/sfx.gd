@@ -25,6 +25,8 @@ func _ready() -> void:
 		&"charge": _tone(110, 330, 0.6, 0.2), &"checkpoint": _chord([523, 659, 784], 0.7),
 		&"finish": _chord([523, 659, 784, 1047], 1.6), &"lost": _tone(420, 90, 0.5, 0.3),
 		&"wallrun": _noise(0.18, 1500, 0.2), &"glide": _noise(0.4, 900, 0.14),
+		&"crack": _noise(0.18, 1300, 0.5), &"boss_wake": _tone(60, 190, 0.9, 0.7), &"boss_warn": _tone(300, 900, 0.5, 0.3),
+		&"boss_slam": _noise(0.6, 260, 1.0), &"boss_hit": _tone(900, 90, 0.5, 0.6), &"boss_dead": _noise(1.6, 420, 1.0),
 		&"mount": _tone(180, 320, 0.16, 0.4), &"ram": _noise(0.42, 700, 0.8), &"leap": _tone(330, 880, 0.22, 0.3),
 		&"stomp": _tone(520, 180, 0.13, 0.4), &"kick": _tone(300, 700, 0.12, 0.35),
 		&"grab": _tone(500, 620, 0.08, 0.25), &"throw": _noise(0.16, 2200, 0.3),
@@ -78,12 +80,17 @@ func _process(dt: float) -> void:
 	if _dust_t < 0.0:
 		_dust_step = 0
 
+var loud := 1.0
+
 func play(e: StringName, step := 0) -> void:
+	if loud <= 0.0:
+		return
 	if not _bank.has(e):
 		return
 	var a := _players[_next]
 	_next = (_next + 1) % _players.size()
 	a.stream = _bank[e]
+	a.volume_db = linear_to_db(loud)
 	a.pitch_scale = randf_range(0.97, 1.03)
 	if e == &"stomp":      # each stomp in a chain rings higher
 		a.pitch_scale = pow(2.0, mini(step, 9) * 2.0 / 12.0)

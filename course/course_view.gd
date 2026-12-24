@@ -5,6 +5,7 @@ extends Node3D
 var w: WorldSim
 var path: CoursePath
 var scenery: Scenery
+var extras: Extras
 var hero: Hero
 var _dust: Array[MeshInstance3D] = []
 var _targets: Array[Node3D] = []
@@ -32,7 +33,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	w = world
 	path = p
 	for c in w.terrain.chains:
-		if c.block < 0 and c.kind != "mover":
+		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate"]:
 			if c.base < INF:
 				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
 			elif c.kind == "planet":
@@ -40,6 +41,9 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 			else:
 				_chain(c)
 	_platforming()
+	extras = Extras.new()
+	add_child(extras)
+	extras.setup(w, path)
 	scenery = Scenery.new()
 	add_child(scenery)
 	scenery.setup(w, path)
@@ -241,7 +245,7 @@ func _platforming() -> void:
 		_blocks.append(n)
 	for v in w.movers:
 		var n := _mesh(bevel(Vector3(v.half * 2.0, 0.35, 2.6), 0.08), Vector3.ZERO)
-		n.material_override = Materials.stone("metal_plate_02", 0.45, Color(1.9, 1.75, 1.5))
+		n.material_override = Materials.stone("metal_plate_02", 0.45, Color(1.9, 1.75, 1.5), false, true)
 		var strip := BoxMesh.new()
 		strip.size = Vector3(v.half * 2.0 + 0.04, 0.09, 2.66)
 		strip.material = glow(Color(0.35, 0.8, 1.0), 1.8)
@@ -411,6 +415,7 @@ func _process(dt: float) -> void:
 
 ## Drawn right after the hero, so a ride stays glued under him.
 func creatures(dt: float) -> void:
+	extras.update(dt, hero)
 	while _creatures.size() < w.creatures.size():
 		var v: CreatureView = CreatureView.new()
 		if w.creatures[_creatures.size()].kind == "ride":

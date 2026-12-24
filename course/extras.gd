@@ -1,0 +1,301 @@
+class_name Extras
+extends Node3D
+## Draws rails, crumbling stones, beat platforms, hazards, shock waves, the chase and the boss.
+
+var w: WorldSim
+var path: CoursePath
+var _crumbles: Array[Node3D] = []
+var _pulses: Array[MeshInstance3D] = []
+var _hazards: Array[Node3D] = []
+var _waves: Array[MeshInstance3D] = []
+var _gates: Array[MeshInstance3D] = []
+var _wall: Node3D
+var _boss: Node3D
+var _core: MeshInstance3D
+var _core_mat: ShaderMaterial
+var _plates: Array[Node3D] = []
+var _rings: Array[MeshInstance3D] = []
+var _clock := 0.0
+var _open := 0.0
+
+func _mesh(m: Mesh, at: Vector3, mat: Material, up: Node3D = null) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = m
+	n.position = at
+	n.material_override = mat
+	(up if up else self).add_child(n)
+	return n
+
+func _thorn(r: float, spikes: int, col: Color) -> Node3D:
+	var n := Node3D.new()
+	var s := SphereMesh.new()
+	s.radius = r * 0.62; s.height = r * 1.24
+	_mesh(s, Vector3.ZERO, CreatureView._rocky("thorn", Color(0.16, 0.12, 0.17)), n)
+	for i in spikes:
+		var y := 1.0 - 2.0 * (i + 0.5) / spikes
+		var a := i * 2.39996
+		var d := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
+		var k := CylinderMesh.new()
+		k.top_radius = 0.0; k.bottom_radius = r * 0.17; k.height = r * 0.85; k.radial_segments = 5
+		var m := _mesh(k, d * r * 0.80, Materials.crystal(col, 1.5), n)
+		m.basis = Basis(Quaternion(Vector3.UP, d))
+	return n
+
+func setup(world: WorldSim, p: CoursePath) -> void:
+	w = world
+	path = p
+	var bronze := Materials.stone("metal_plate_02", 0.9, Color(1.9, 1.75, 1.5), false, true)
+	for c in w.terrain.chains:
+		if c.kind == "rail":
+			_rail(c, bronze)
+		elif c.kind == "gate":
+			var size := Vector3(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y, 5.0)
+			var mid := (c.pts[0] + c.pts[2]) * 0.5
+			var g := _mesh(CourseView.bevel(size, 0.12), path.to3(mid), bronze)
+			g.rotation.y = path.yaw(mid.x)
+			_gates.append(g)
+			g.set_meta("chain", c)
+			g.set_meta("home", g.position)
+	for k in w.crumbles:
+		var c := w.terrain.chains[k.chain]
+		var n := Node3D.new()
+		add_child(n)
+		var mid := (c.pts[0] + c.pts[1]) * 0.5
+		n.position = path.to3(mid)
+		n.rotation.y = path.yaw(mid.x)
+		var wide := c.pts[1].x - c.pts[0].x
+		var count := maxi(roundi(wide / 0.95), 2)
+		for i in count:      # a slab in pieces, ready to come apart
+			for j in 2:
+				var s := Vector3(wide / count - 0.05, 0.42 + 0.12 * ((i + j) % 2), 1.18)
+				var q := _mesh(CourseView.bevel(s, 0.07), Vector3(-wide * 0.5 + wide * (i + 0.5) / count, -s.y * 0.5, -0.6 + j * 1.2), Materials.stone("rock_boulder_dry", 0.5, Color(0.78, 0.74, 0.80), false, true), n)
+				q.set_meta("home", q.position)
+				q.set_meta("spin", Vector3(sin(i * 7.0 + j), 0, cos(i * 5.0 + j * 3.0)))
+		_crumbles.append(n)
+	for k in w.pulses:
+		var c := w.terrain.chains[k.chain]
+		var m := ShaderMaterial.new()
+		m.shader = load("res://render/pulse.gdshader")
+		m.set_shader_parameter("tint", [Color(0.42, 0.62, 1.0), Color(1.0, 0.45, 0.85), Color(0.40, 1.0, 0.85)][_pulses.size() % 3])
+		var mid := (c.pts[0] + c.pts[1]) * 0.5
+		var n := _mesh(CourseView.bevel(Vector3(c.pts[1].x - c.pts[0].x, 0.3, 2.6), 0.08), path.to3(mid - Vector2(0, 0.15)), m)
+		n.rotation.y = path.yaw(mid.x)
+		_pulses.append(n)
+	for h in w.hazards:
+		var n := _thorn(h.r * 1.15, 26, Color(1.0, 0.16, 0.22))
+		add_child(n)
+		_hazards.append(n)
+	for q in w.portals:
+		_portal(q, bronze)
+	if not w.chase.is_empty():
+		_wall = Node3D.new()
+		add_child(_wall)
+		for i in 4:
+			var q := QuadMesh.new()
+			q.size = Vector2(26, 60)
+			var m := ShaderMaterial.new()
+			m.shader = load("res://render/chase.gdshader")
+			m.set_shader_parameter("noise", Materials.noise())
+			var n := _mesh(q, Vector3(-12.5 - i * 1.2, 6, 3.0 - i * 4.0), m, _wall)
+			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var l := OmniLight3D.new()
+		l.light_color = Color(1.0, 0.25, 0.2)
+		l.light_energy = 9.0
+		l.omni_range = 26.0
+		l.position = Vector3(-2, 3, 3)
+		_wall.add_child(l)
+	if not w.boss.is_empty():
+		_make_boss()
+
+func _rail(c: Terrain.Chain, mat: Material) -> void:
+	for lane: float in [-0.22, 0.22]:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(0)
+		var g := []
+		for i in c.pts.size():
+			var t := c.tangent(clampi(i, 0, c.pts.size() - 2))
+			var n := Vector2(-t.y, t.x)
+			var row := PackedVector3Array()
+			for k in 9:
+				var a := TAU * k / 8.0
+				row.append(path.to3(c.pts[i] + n * (sin(a) * 0.075 - 0.075), lane + cos(a) * 0.075))
+			g.append(row)
+		Land._grid(st, g, false)
+		st.generate_normals()
+		var strip := StandardMaterial3D.new()
+		strip.albedo_color = Color(0.85, 0.80, 0.70)
+		strip.metallic = 1.0
+		strip.roughness = 0.22
+		_mesh(st.commit(), Vector3.ZERO, strip)
+	# ties between the rails, with a light on every third
+	var u := 0.8
+	var i := 0
+	var tie := CourseView.bevel(Vector3(0.14, 0.10, 0.75), 0.03)
+	var bulb := SphereMesh.new()
+	bulb.radius = 0.07; bulb.height = 0.14
+	while u < c.length - 0.5:
+		var p := c.point(u)
+		var t := c.tangent(c.seg_at(u))
+		var n := _mesh(tie, path.to3(p - Vector2(-t.y, t.x) * 0.17), mat)
+		n.basis = Basis(Vector3.UP, path.yaw(p.x)) * Basis(Vector3.BACK, t.angle())
+		if i % 3 == 0:
+			_mesh(bulb, Vector3(0, -0.05, 0.40), CourseView.glow(Color(0.4, 0.8, 1.0), 3.5), n)
+		u += 1.5
+		i += 1
+
+func _portal(q: Dictionary, bronze: Material) -> void:
+	var t: Dictionary = Themes.ALL[["dawn", "gold", "hollow", "aurora", "storm"][q.level]]
+	var n := Node3D.new()
+	add_child(n)
+	n.position = path.to3(q.pos + Vector2(0, 2.2), -2.0)
+	n.rotation.y = path.yaw(q.pos.x)
+	var ring := TorusMesh.new()
+	ring.inner_radius = 2.25; ring.outer_radius = 2.95; ring.rings = 36; ring.ring_segments = 4
+	_mesh(ring, Vector3.ZERO, Materials.stone("rock_tile_floor", 0.55), n).rotation.x = PI / 2.0
+	var trim := TorusMesh.new()
+	trim.inner_radius = 2.16; trim.outer_radius = 2.30; trim.rings = 72
+	_mesh(trim, Vector3(0, 0, 0.12), bronze, n).rotation.x = PI / 2.0
+	var disc := QuadMesh.new()
+	disc.size = Vector2.ONE * 4.5
+	var m := ShaderMaterial.new()
+	m.shader = load("res://render/portal.gdshader")
+	m.set_shader_parameter("noise", Materials.noise())
+	m.set_shader_parameter("a", t.crystals[0])
+	m.set_shader_parameter("b", t.sun)
+	m.set_shader_parameter("open", 1.0 if q.open else 0.0)
+	_mesh(disc, Vector3.ZERO, m, n)
+	for i in 5:      # a gem for each level finished well: lit when open
+		var a := PI * (0.18 + 0.16 * i)
+		var got: bool = (int(Save.level(q.level).get("medals", 0)) >> i) & 1 == 1
+		var g := _mesh(CourseView.gem_mesh(), Vector3(cos(a), sin(a), 0) * 2.62 + Vector3(0, 0, 0.38), Materials.crystal(Color(0.45, 1.0, 0.92) if got else Color(0.25, 0.28, 0.35), 2.6 if got else 0.3), n)
+		g.scale = Vector3.ONE * 0.42
+	if q.open:
+		var l := OmniLight3D.new()
+		l.light_color = t.crystals[0]
+		l.light_energy = 3.0
+		l.omni_range = 8.0
+		l.position = Vector3(0, -0.5, 1.5)
+		n.add_child(l)
+	var name3 := Label3D.new()
+	name3.text = WorldOne.LEVELS[q.level]
+	name3.font = Hud.font(700)
+	name3.font_size = 96
+	name3.pixel_size = 0.0062
+	name3.outline_size = 18
+	name3.outline_modulate = Color(0.02, 0.04, 0.12, 0.75)
+	name3.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
+	name3.position = Vector3(0, 3.6, 0.2)
+	name3.modulate = Color.WHITE if q.open else Color(0.6, 0.65, 0.75)
+	n.add_child(name3)
+
+func _make_boss() -> void:
+	_boss = Node3D.new()
+	add_child(_boss)
+	var r: float = w.boss.r
+	var s := SphereMesh.new()
+	s.radius = r * 0.66; s.height = r * 1.32
+	_core_mat = Materials.crystal(Color(1.0, 0.22, 0.45), 2.0).duplicate()
+	_core = _mesh(s, Vector3.ZERO, _core_mat, _boss)
+	var stone := CreatureView._rocky("magnetar", Color(0.34, 0.27, 0.34))
+	for i in 14:      # armour of broken moon that opens like a flower
+		var y := 1.0 - 2.0 * (i + 0.5) / 14.0
+		var a := i * 2.39996
+		var d := Vector3(cos(a) * sqrt(1.0 - y * y), y, sin(a) * sqrt(1.0 - y * y))
+		var hinge := Node3D.new()
+		_boss.add_child(hinge)
+		hinge.basis = Basis(Quaternion(Vector3.UP, d))
+		var meshes := Materials.scans(["moon_rock_01", "moon_rock_03", "moon_rock_05", "moon_rock_07"][i % 4])
+		var box := meshes[0].get_aabb()
+		var k := r * 1.15 / maxf(box.size.x, box.size.z)
+		var m := _mesh(meshes[0], Vector3(0, r * 0.72, 0) - box.get_center() * k, stone, hinge)
+		m.scale = Vector3.ONE * k
+		var spike := CylinderMesh.new()
+		spike.top_radius = 0.0; spike.bottom_radius = r * 0.14; spike.height = r * 0.75; spike.radial_segments = 6
+		_mesh(spike, Vector3(0, r * 1.12, 0), Materials.crystal(Color(1.0, 0.22, 0.30), 1.7), hinge)
+		_plates.append(hinge)
+	for i in 3:
+		var t := TorusMesh.new()
+		t.inner_radius = r * (1.36 + i * 0.20); t.outer_radius = t.inner_radius + 0.13
+		t.rings = 72; t.ring_segments = 5
+		_rings.append(_mesh(t, Vector3.ZERO, Materials.stone("metal_plate_02", 0.9, Color(1.9, 1.75, 1.5), false, true), _boss))
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.3, 0.45)
+	l.light_energy = 5.0
+	l.omni_range = 13.0
+	_boss.add_child(l)
+
+func update(dt: float, _hero: Node3D) -> void:
+	_clock += dt
+	for i in _crumbles.size():
+		var t: float = w.crumbles[i].t
+		var fall := maxf(t - 0.7, 0.0)
+		for q: Node3D in _crumbles[i].get_children():
+			var home: Vector3 = q.get_meta("home")
+			var spin: Vector3 = q.get_meta("spin")
+			var shake := sin(_clock * 60.0 + home.x * 9.0) * 0.03 if t > 0.0 and fall == 0.0 else 0.0
+			q.position = home + Vector3(shake + spin.x * fall * 0.8, -fall * fall * 16.0, spin.z * fall)
+			q.rotation = spin * fall * 3.0
+			q.visible = fall < 1.6
+	for i in _pulses.size():
+		var k: Dictionary = w.pulses[i]
+		var at := fposmod(w.beat() - k.on, k.beats)
+		var on := 1.0 if at < k.len else 0.0
+		var m: ShaderMaterial = _pulses[i].material_override
+		m.set_shader_parameter("on", on * (1.0 if k.len - at > 0.5 or fmod(_clock * 9.0, 1.0) > 0.4 else 0.45))
+		m.set_shader_parameter("soon", smoothstep(k.beats - 1.0, k.beats, at))
+		_pulses[i].scale = Vector3.ONE * (1.0 + 0.05 * exp(-fposmod(w.beat(), 1.0) * 6.0) * on)
+	for i in _hazards.size():
+		_hazards[i].position = path.to3(w.hazards[i].pos)
+		_hazards[i].rotation += Vector3(0.7, 1.1, 0.4) * dt
+	while _waves.size() < w.waves.size():
+		var t := TorusMesh.new()
+		t.inner_radius = 0.55; t.outer_radius = 0.85
+		_waves.append(_mesh(t, Vector3.ZERO, CourseView.glow(Color(1.0, 0.35, 0.25), 3.5)))
+	for i in _waves.size():
+		_waves[i].visible = i < w.waves.size()
+		if _waves[i].visible:
+			var v: Dictionary = w.waves[i]
+			_waves[i].position = path.to3(v.pos - Vector2(0, 0.35))
+			_waves[i].basis = Basis(Vector3.UP, path.yaw(v.pos.x)) * Basis(Vector3.RIGHT, PI / 2.0)
+			_waves[i].scale = Vector3.ONE * clampf(2.6 - v.t, 0.2, 1.15)
+	for g in _gates:
+		var shut: bool = (g.get_meta("chain") as Terrain.Chain).solid
+		var home: Vector3 = g.get_meta("home")
+		g.position.y = lerpf(g.position.y, home.y if shut else home.y - 14.6, 1.0 - exp(-9.0 * dt))
+		g.visible = shut or g.position.y > home.y - 14.0
+	if _wall:
+		_wall.position = path.to3(Vector2(w.chase.x, 0))
+		_wall.rotation.y = path.yaw(w.chase.x)
+		_wall.visible = w.watch > w.chase.from and w.watch - w.chase.x < 60.0
+	if _boss:
+		_update_boss(dt)
+
+func _update_boss(dt: float) -> void:
+	var b := w.boss
+	_boss.position = path.to3(b.pos)
+	_boss.rotation.y = path.yaw(b.pos.x)
+	var want := 0.0
+	match b.state:
+		"open": want = 1.0
+		"hit": want = 0.5
+		"warn": want = 0.18 + 0.10 * sin(_clock * 45.0)
+	_open = lerpf(_open, want, 1.0 - exp(-10.0 * dt))
+	if b.state == "warn":
+		_boss.position += Vector3(sin(_clock * 71.0), cos(_clock * 63.0), 0) * 0.07
+	for i in _plates.size():
+		var h := _plates[i]
+		var d := h.basis.y
+		var out: float = _open * (0.75 if d.y > 0.0 else 0.15) * w.boss.r * 0.55
+		h.position = Vector3(d.x, d.y * 0.2, d.z) * out * 1.6
+		if b.state == "dead":
+			h.position = d * (b.t + 0.0) * 1.0
+	for i in _rings.size():
+		var speed: float = (0.7 + 0.35 * i) * (1.0 + (3 - b.hp) * 0.6) * (0.2 if b.state == "open" else 1.0)
+		_rings[i].rotate_object_local([Vector3.RIGHT, Vector3.BACK, Vector3(1, 0, 1).normalized()][i], speed * dt)
+	_core_mat.set_shader_parameter("glow", (4.5 if b.state in ["open", "warn"] else 2.0) * (1.0 + 0.3 * sin(_clock * (6.0 if b.state == "open" else 3.0))))
+	_core.scale = Vector3.ONE * (1.0 + 0.10 * _open + (0.3 * sin(_clock * 50.0) if b.state == "hit" else 0.0) * 0.3)
+	if b.state == "dead":
+		b.t += dt * 9.0
+		_core.scale = Vector3.ONE * maxf(1.0 - b.t * 0.05, 0.001)
+		_boss.visible = b.t < 22.0

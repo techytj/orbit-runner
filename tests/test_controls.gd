@@ -22,7 +22,9 @@ func _initialize() -> void:
 	_run.call_deferred()
 
 func _run() -> void:
+	Save.live = false
 	var game: Node = load("res://main.tscn").instantiate()
+	game.course = 5
 	root.add_child(game)
 	await process_frame
 	var cases := [

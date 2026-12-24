@@ -2,7 +2,7 @@ extends Node3D
 ## Runs a course. Options after "--":
 ##   --bot               let the bot play
 ##   --shot=FILE,SECS    play SECS with the bot, save a picture and quit
-##   --course=N          1 platforming (default), 2 speed
+##   --course=N          1-5 the levels of World 1, 6 platforming practice, 7 speed practice
 ##   --at=X,Y,POWER,ride      start somewhere else, for pictures
 ##   --close             near camera, for looking at the hero
 ##   --burst=N           with --shot: N more pictures, three frames apart
@@ -19,7 +19,15 @@ var hud: Hud
 var sfx: Sfx
 var bot: Bot
 var fx: Bursts
-var course := 0
+var course := -1           # -1 the hub, 0-4 World 1, 5 and 6 the practice courses
+var music: Music
+var _env: Environment
+var _leaving := 0.0        # fading out towards _to
+var _to := -1
+var _from := 0             # which door you came out of
+var _sky: ShaderMaterial
+var _lens: CameraAttributesPractical
+var _sun: DirectionalLight3D
 var _done := 0.0
 var _at: PackedStringArray
 var secs := 0.0
@@ -56,6 +64,10 @@ static func bind(name: String, keys: Array, buttons: Array, axes: Array = []) ->
 		InputMap.action_add_event(name, e)
 
 func _ready() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--bot") or a.begins_with("--shot") or a.begins_with("--bench"):
+			Save.live = false
+	Save.load_all()
 	bind("left", [KEY_A, KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
 	bind("right", [KEY_D, KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
 	bind("down", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN])
@@ -92,13 +104,17 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.restart.connect(_start)
-	hud.next_course.connect(_next)
+	hud.go_hub.connect(func() -> void: _from = maxi(course, 0); _go(-1))
+	hud.changed.connect(_settings)
+	music = Music.new()
+	add_child(music)
 	fx = Bursts.new()
 	add_child(fx)
 	sfx = Sfx.new()
 	add_child(sfx)
 	cam = ChaseCamera.new()
 	add_child(cam)
+	_settings()
 	_start()
 	if _shot == "" and _bench == 0.0:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -106,19 +122,52 @@ func _ready() -> void:
 		for i in int(maxf(_shot_at - 1.0, 0.0) * 120.0):
 			_tick(1.0 / 120.0)
 			_react()
+		if _shot_at > 3.0: hud._title_t = 9.0
 		cam.snap(player)
 
+## Fade out, change level, fade in.
+func _go(to: int) -> void:
+	if _leaving <= 0.0:
+		_to = to
+		_leaving = 0.45
+		hud.fade(1.0)
+
 func _next() -> void:
-	course = (course + 1) % 2
-	_start()
+	_from = mini(course + 1, 4) if course < 4 else 4
+	_go(-1)
+
+func _settings() -> void:
+	var set: Dictionary = Save.data.settings
+	music.loud = set.music
+	sfx.loud = set.sound
+	cam.shake_scale = set.shake
+	var q := int(set.quality)
+	var v := get_viewport()
+	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q < 2 else Viewport.SCALING_3D_MODE_BILINEAR
+	v.scaling_3d_scale = [0.59, 0.77, 1.0, 1.0][q]
+	v.use_taa = q >= 2
+	v.mesh_lod_threshold = [3.0, 2.0, 1.0, 0.7][q]
+	_env.sdfgi_enabled = q >= 2
+	_env.ssil_enabled = q >= 2
+	_env.ssao_enabled = q >= 1
+	_env.ssr_enabled = q >= 3
+	_env.volumetric_fog_enabled = q >= 1
+	_env.sdfgi_cascades = 6 if q >= 3 else 4
+	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096, 8192][q], q < 3)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
+	_sun.directional_shadow_max_distance = [60.0, 85.0, 110.0, 150.0][q]
+	_lens.dof_blur_far_enabled = q >= 1
 
 func _start() -> void:
 	_done = 0.0
 	if view:
 		view.queue_free()
 		hero.queue_free()
-	world = PlatformCourse.build() if course == 0 else TestCourse.build()
-	path = CoursePath.new(world.bends, world.goal_x + 60.0)
+	world = WorldOne.hub(Save.unlocked()) if course < 0 else WorldOne.build(course) if course < 5 else PlatformCourse.build() if course == 5 else TestCourse.build()
+	_light(world.theme)
+	path = CoursePath.new(world.bends, world.reach() + 60.0)
+	if course < 0:
+		world.start = world.portals[_from].pos + Vector2(-3.0, 0.3)
 	player = PlayerSim.new(world)
 	if _at.size() >= 2:
 		player.pos = Vector2(float(_at[0]), float(_at[1]))
@@ -138,6 +187,11 @@ func _start() -> void:
 	cam.path = path
 	cam.snap(player)
 	secs = 0.0
+	hud.in_hub = course < 0
+	var best := Save.level(course)
+	hud.title(world.name if world.name != "" else "Practice", "World 1" if course < 0 else ("Best  %s" % Hud.clock(best.time) if not best.is_empty() else "World 1  ·  Level %d" % (course + 1)) if course < 5 else "")
+	music.play("hub" if course < 0 else ["dawn", "gold", "hollow", "aurora", "storm", "dawn", "gold"][course])
+	if course >= 0: music.restart()
 
 func _environment() -> void:
 	var sky := Sky.new()
@@ -180,7 +234,9 @@ func _environment() -> void:
 	e.volumetric_fog_sky_affect = 0.0
 	e.adjustment_enabled = true
 	e.adjustment_contrast = 1.14
-	e.adjustment_saturation = 1.18
+	e.adjustment_saturation = 1.08
+	_env = e
+	_sky = sm
 	var we := WorldEnvironment.new()
 	we.environment = e
 	var lens := CameraAttributesPractical.new()      # the far distance goes a touch soft
@@ -189,6 +245,7 @@ func _environment() -> void:
 	lens.dof_blur_far_transition = 90.0
 	lens.dof_blur_amount = 0.035
 	we.camera_attributes = lens
+	_lens = lens
 	add_child(we)
 	var sun := DirectionalLight3D.new()
 	sun.look_at_from_position(Vector3(0.72, 0.62, 0.42), Vector3.ZERO)
@@ -199,6 +256,23 @@ func _environment() -> void:
 	sun.shadow_blur = 1.2
 	sun.directional_shadow_max_distance = 110.0
 	add_child(sun)
+	_sun = sun
+
+func _light(theme: String) -> void:
+	Themes.use(theme)
+	var t := Themes.now
+	_env.ambient_light_energy = t.ambient
+	_env.tonemap_exposure = t.exposure
+	_env.fog_light_color = t.fog
+	_env.fog_density = t.fog_density
+	_env.volumetric_fog_density = t.mist
+	_env.volumetric_fog_albedo = t.mist_col
+	_sun.look_at_from_position((t.sun_dir as Vector3).normalized(), Vector3.ZERO)
+	_sun.light_color = t.sun
+	_sun.light_energy = t.sun_power
+	for k: Array in [["zenith", t.zenith], ["mid", t.mid], ["far_glow", t.far], ["near_sun", t.near_sun], ["nebula_a", t.nebula_a], ["nebula_b", t.nebula_b],
+			["nebula", t.nebula], ["aurora", t.aurora], ["giant_dir", t.giant], ["giant_size", t.giant_size], ["giant_tint", t.giant_tint]]:
+		_sky.set_shader_parameter(k[0], k[1])
 
 func _read() -> PlayerInput:
 	var i := PlayerInput.new()
@@ -228,6 +302,7 @@ func _react() -> void:
 			&"stomp": _stop = 0.03; cam.bump(0.25); _rumble(0.3, 0.3, 0.08)
 			&"power": _stop = 0.10; fx.burst(hero.position, &"power")
 			&"medal": fx.burst(hero.position, &"medal")
+			&"kick": cam.bump(0.2)
 			&"mount": _stop = 0.04; cam.bump(0.35); _rumble(0.3, 0.5, 0.12); fx.burst(hero.position, &"land")
 			&"ram": cam.bump(0.45); _rumble(0.4, 0.9, 0.25); fx.burst(hero.position - Vector3(0, 0.3, 0), &"power")
 			&"leap": fx.burst(hero.position - Vector3(0, 0.5, 0), &"warp")
@@ -242,6 +317,11 @@ func _react() -> void:
 	player.events.clear()
 	for e: Array in world.events:
 		sfx.play(e[0])
+		match e[0]:
+			&"boss_slam": cam.bump(1.1); _rumble(1.0, 1.0, 0.35)
+			&"boss_hit": _stop = 0.10; cam.bump(0.9); _rumble(0.8, 1.0, 0.3)
+			&"boss_dead": _stop = 0.22; cam.bump(1.4); _rumble(1.0, 1.0, 0.8)
+			&"boss_wake", &"boss_warn": cam.bump(0.4)
 		fx.burst(path.to3(e[1]), e[0])
 	world.events.clear()
 
@@ -263,9 +343,24 @@ func _advance(dt: float) -> void:
 		player.respawn()
 	_tick(dt)
 	_react()
+	if player.portal >= 0 and _leaving <= 0.0:
+		_from = player.portal
+		_go(player.portal)
+	if _leaving > 0.0:
+		_leaving -= dt
+		if _leaving <= 0.0:
+			course = _to
+			_start()
+			hud.fade(0.0)
 	if player.finished:
+		if _done == 0.0:
+			var got := 0
+			for m in world.medals.size():
+				if world.medals[m].taken: got |= 1 << m
+			var best := Save.finish(course, secs, got, player.dust) if course < 5 else {}
+			hud.results(player, secs, best, "%s to continue" % ("A" if hud.pad else "Space"))
 		_done += dt
-		if _done > 1.0 and Input.is_action_just_pressed("jump"):
+		if _done > 1.6 and Input.is_action_just_pressed("jump"):
 			_next()
 
 func _process(dt: float) -> void:
@@ -278,6 +373,8 @@ func _process(dt: float) -> void:
 	cam.update(player, hero.draw_pos, dt)
 	view.scenery.follow(hero.global_position, dt)
 	hud.update(player, secs)
+	if world.theme == "aurora" and course == 3:
+		music.follow(world.time)
 	_logic_us += Time.get_ticks_usec() - t0
 	if _shot != "" and _played >= _shot_at:
 		var file := _shot

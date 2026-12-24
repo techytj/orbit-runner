@@ -10,11 +10,13 @@ uniform vec3 light : source_color = vec3(0.30, 0.75, 1.0);
 uniform float scale = 0.5;
 uniform bool track = false;
 uniform bool metal = false;
+uniform bool own = false;      // pattern moves with the object
 varying vec3 wp;
 varying vec3 wn;
 void vertex() {
 	wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wn = normalize(mat3(MODEL_MATRIX) * NORMAL);
+	if (own) { wp = VERTEX; wn = NORMAL; }
 }
 vec3 unpack(vec3 t) { t.xy = t.xy * 2.0 - 1.0; t.z = sqrt(max(0.0, 1.0 - dot(t.xy, t.xy))); return t; }
 void fragment() {
@@ -54,7 +56,7 @@ void fragment() {
 		if (metal) { ALBEDO = vec3(dot(ALBEDO, vec3(0.4, 0.4, 0.2))) * vec3(1.35, 1.12, 0.82); METALLIC = 0.9; }
 		ROUGHNESS = a.g;
 		AO = a.r;
-		NORMAL = normalize((VIEW_MATRIX * vec4(rn, 0.0)).xyz);
+		NORMAL = normalize((VIEW_MATRIX * vec4(own ? mat3(MODEL_MATRIX) * rn : rn, 0.0)).xyz);
 	}
 	AO_LIGHT_AFFECT = 0.4;
 }

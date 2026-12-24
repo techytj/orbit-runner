@@ -22,6 +22,7 @@ var crumbles: Array[Dictionary] = []  # {chain, t}: falls soon after you step on
 var pulses: Array[Dictionary] = []    # {chain, beats, on, len}: solid only on some beats
 var hazards: Array[Dictionary] = []   # {pos, r, a, b, secs, turn}: hurts to touch
 var waves: Array[Dictionary] = []     # {pos, dir, t}: shock waves along the floor
+var portals: Array[Dictionary] = []   # {pos, level, open}: doors in the hub
 var chase := {}                       # {x, from, speed, to}: a wall of light that hunts you
 var boss := {}                        # see _boss
 var bpm := 120.0
@@ -31,6 +32,14 @@ var events: Array = []                # [name, position] for effects and sound
 var watch := 0.0                      # creatures only wake up near this x
 var goal_x := INF
 var goal_y := 0.0
+## How far the course runs: to the goal, or to the end of the land where there is none (the hub).
+func reach() -> float:
+	if goal_x < INF:
+		return goal_x
+	var far := 0.0
+	for c in terrain.chains:
+		for p in c.pts: far = maxf(far, p.x)
+	return far
 var goal_bar := 0.0                   # height of the sliding star at the goal
 var kill_y := -30.0
 var start := Vector2(2, 0.5)

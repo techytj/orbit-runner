@@ -1,81 +1,189 @@
 class_name Hud
 extends CanvasLayer
-## Clean readouts plus a controls strip that follows whichever device was used last.
+## Readouts, level titles, results, the boss's health, and the pause and settings menus.
 
 signal restart
-signal next_course
-var _extra: Label
+signal go_hub
+signal changed      # a setting moved
+var pad := false
 var _speed: Label
 var _dust: Label
+var _extra: Label
 var _time: Label
 var _help: Label
-var _done: Label
+var _hint: Label
+var _title: Control
+var _title_name: Label
+var _title_sub: Label
+var _title_t := 9.0
+var _boss: Control
+var _boss_fill: Array[ColorRect] = []
+var _done: Control
+var _done_text: Array[Label] = []
+var _done_t := 0.0
 var _pause: Control
-var pad := false
+var _main_box: VBoxContainer
+var _set_box: VBoxContainer
+var _fade: ColorRect
+var _fade_to := 0.0
+var in_hub := false
+static var _fonts := {}
 
-func _label(size: int, preset: int, at: Vector2, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+static func font(weight: int) -> SystemFont:
+	if not _fonts.has(weight):
+		var f := SystemFont.new()
+		f.font_names = PackedStringArray(["Inter", "Noto Sans", "Segoe UI", "sans-serif"])
+		f.font_weight = weight
+		_fonts[weight] = f
+	return _fonts[weight]
+
+func _label(size: int, preset: int, at: Vector2, align := HORIZONTAL_ALIGNMENT_LEFT, up: Control = null, weight := 600) -> Label:
 	var l := Label.new()
-	var f := SystemFont.new()
-	f.font_names = PackedStringArray(["Inter", "Noto Sans", "sans-serif"])
-	f.font_weight = 600
-	l.add_theme_font_override("font", f)
+	l.add_theme_font_override("font", font(weight))
 	l.add_theme_font_size_override("font_size", size)
-	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+	l.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.55))
 	l.add_theme_constant_override("shadow_offset_y", 2)
+	l.add_theme_constant_override("shadow_outline_size", 6)
 	l.horizontal_alignment = align
-	add_child(l)
+	(up if up else self).add_child(l)
 	l.set_anchors_and_offsets_preset(preset)
 	l.grow_horizontal = Control.GROW_DIRECTION_BOTH if align == HORIZONTAL_ALIGNMENT_CENTER else (Control.GROW_DIRECTION_BEGIN if align == HORIZONTAL_ALIGNMENT_RIGHT else Control.GROW_DIRECTION_END)
 	l.position += at
 	return l
 
+func _layer() -> Control:
+	var c := Control.new()
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(c)
+	c.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	return c
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	const C := HORIZONTAL_ALIGNMENT_CENTER
 	_dust = _label(40, Control.PRESET_TOP_LEFT, Vector2(48, 32))
 	_dust.add_theme_color_override("font_color", Color(1.0, 0.85, 0.5))
 	_extra = _label(30, Control.PRESET_TOP_LEFT, Vector2(48, 88))
-	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 36), HORIZONTAL_ALIGNMENT_CENTER)
+	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 36), C)
 	_speed = _label(40, Control.PRESET_TOP_RIGHT, Vector2(-48, 32), HORIZONTAL_ALIGNMENT_RIGHT)
-	_help = _label(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -62), HORIZONTAL_ALIGNMENT_CENTER)
-	_help.modulate.a = 0.75
-	_done = _label(76, Control.PRESET_CENTER_TOP, Vector2(0, 120), HORIZONTAL_ALIGNMENT_CENTER)
+	_help = _label(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -62), C)
+	_hint = _label(34, Control.PRESET_CENTER_BOTTOM, Vector2(0, -190), C)
+	_title = _layer()
+	_title_name = _label(108, Control.PRESET_CENTER, Vector2(0, -190), C, _title, 800)
+	_title_sub = _label(30, Control.PRESET_CENTER, Vector2(0, -50), C, _title, 500)
+	_title_sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
+	_boss = _layer()
+	var bl := _label(28, Control.PRESET_CENTER_TOP, Vector2(0, 92), C, _boss, 700)
+	bl.text = "THE MAGNETAR"
+	for i in 3:
+		var back := ColorRect.new()
+		back.color = Color(0, 0, 0, 0.5)
+		_boss.add_child(back)
+		back.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		back.offset_left = -306 + i * 206; back.offset_right = back.offset_left + 200
+		back.offset_top = 136; back.offset_bottom = 150
+		var fill := ColorRect.new()
+		fill.color = Color(1.0, 0.32, 0.42)
+		fill.position = Vector2(2, 2)
+		fill.size = Vector2(196, 10)
+		back.add_child(fill)
+		_boss_fill.append(fill)
+	_boss.hide()
+	_done = _layer()
+	var shade := ColorRect.new()
+	shade.color = Color(0.01, 0.02, 0.06, 0.55)
+	_done.add_child(shade)
+	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for row: Array in [[92, -260, 800], [48, -110, 600], [48, -40, 600], [48, 30, 600], [28, 170, 500]]:
+		_done_text.append(_label(row[0], Control.PRESET_CENTER, Vector2(0, row[1]), C, _done, row[2]))
+	_done.hide()
 	pad = not Input.get_connected_joypads().is_empty()
 	_make_pause()
+	_fade = ColorRect.new()
+	_fade.color = Color(0.01, 0.01, 0.03, 0.0)
+	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_fade)
+	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
-func _make_pause() -> void:
-	_pause = ColorRect.new()
-	_pause.color = Color(0.02, 0.03, 0.08, 0.72)
-	add_child(_pause)
-	_pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+func _button(text: String, act: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(520, 68)
+	b.add_theme_font_override("font", font(600))
+	b.add_theme_font_size_override("font_size", 28)
+	for state: String in ["normal", "hover", "focus", "pressed"]:
+		var sb := StyleBoxFlat.new()
+		var hot := state != "normal"
+		sb.bg_color = Color(0.32, 0.55, 1.0, 0.32) if hot else Color(1, 1, 1, 0.06)
+		sb.border_color = Color(0.6, 0.8, 1.0, 0.9) if hot else Color(1, 1, 1, 0.14)
+		sb.set_border_width_all(2 if hot else 1)
+		sb.set_corner_radius_all(16)
+		b.add_theme_stylebox_override(state, sb)
+	b.pressed.connect(act)
+	return b
+
+func _box() -> VBoxContainer:
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 14)
 	_pause.add_child(box)
 	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
-	for item: Array in [["Resume", func() -> void: toggle_pause()], ["Start again", func() -> void: toggle_pause(); restart.emit()], ["Next course", func() -> void: toggle_pause(); next_course.emit()], ["Quit", func() -> void: get_tree().quit()]]:
-		var b := Button.new()
-		b.text = item[0]
-		b.custom_minimum_size = Vector2(380, 68)
-		b.add_theme_font_size_override("font_size", 28)
-		for state: String in ["normal", "hover", "focus", "pressed"]:
-			var sb := StyleBoxFlat.new()
-			var hot := state != "normal"
-			sb.bg_color = Color(0.32, 0.55, 1.0, 0.32) if hot else Color(1, 1, 1, 0.06)
-			sb.border_color = Color(0.6, 0.8, 1.0, 0.9) if hot else Color(1, 1, 1, 0.14)
-			sb.set_border_width_all(2 if hot else 1)
-			sb.set_corner_radius_all(16)
-			b.add_theme_stylebox_override(state, sb)
-		b.pressed.connect(item[1])
-		box.add_child(b)
+	return box
+
+func _make_pause() -> void:
+	_pause = ColorRect.new()
+	_pause.color = Color(0.02, 0.03, 0.08, 0.72)
+	add_child(_pause)
+	_pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_main_box = _box()
+	_main_box.add_child(_button("Resume", toggle_pause))
+	_main_box.add_child(_button("Start again", func() -> void: toggle_pause(); restart.emit()))
+	_main_box.add_child(_button("Back to the Halo", func() -> void: toggle_pause(); go_hub.emit()))
+	_main_box.add_child(_button("Settings", func() -> void: _show(_set_box)))
+	_main_box.add_child(_button("Quit", func() -> void: get_tree().quit()))
+	_set_box = _box()
+	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Sound", []], ["shake", "Camera shake", []]]:
+		var b := _button("", func() -> void: pass)
+		b.set_meta("row", row)
+		b.pressed.connect(func() -> void: _turn(b, 1, true))
+		b.gui_input.connect(func(e: InputEvent) -> void:
+			if e.is_action_pressed("ui_left"): _turn(b, -1, false); b.accept_event()
+			elif e.is_action_pressed("ui_right"): _turn(b, 1, false); b.accept_event())
+		_set_box.add_child(b)
+		_name(b)
+	_set_box.add_child(_button("Back", func() -> void: _show(_main_box)))
+	_set_box.hide()
 	_pause.hide()
+
+func _name(b: Button) -> void:
+	var row: Array = b.get_meta("row")
+	var v: Variant = Save.data.settings[row[0]]
+	b.text = "%s     ‹  %s  ›" % [row[1], row[2][int(v)] if not row[2].is_empty() else "%d%%" % roundi(float(v) * 100.0)]
+
+func _turn(b: Button, by: int, wrap: bool) -> void:
+	var row: Array = b.get_meta("row")
+	var top := (row[2] as Array).size() - 1 if not row[2].is_empty() else 5
+	var v: float = Save.data.settings[row[0]]
+	var i := roundi(v if not row[2].is_empty() else v * 5.0) + by
+	i = posmod(i, top + 1) if wrap else clampi(i, 0, top)
+	Save.data.settings[row[0]] = i if not row[2].is_empty() else i / 5.0
+	_name(b)
+	Save.store()
+	changed.emit()
+
+func _show(box: VBoxContainer) -> void:
+	for b in [_main_box, _set_box]:
+		b.visible = b == box
+	(box.get_child(0) as Button).grab_focus()
 
 func toggle_pause() -> void:
 	_pause.visible = not _pause.visible
 	get_tree().paused = _pause.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _pause.visible else Input.MOUSE_MODE_HIDDEN
 	if _pause.visible:
-		(_pause.get_child(0).get_child(0) as Button).grab_focus()
+		(_main_box.get_child(2) as Button).visible = not in_hub
+		_show(_main_box)
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventJoypadButton or (e is InputEventJoypadMotion and absf(e.axis_value) > 0.4):
@@ -86,16 +194,65 @@ func _input(e: InputEvent) -> void:
 		toggle_pause()
 		get_viewport().set_input_as_handled()
 
+func title(text: String, sub: String) -> void:
+	_title_name.text = text
+	_title_sub.text = sub
+	_title_t = 0.0
+	_done.hide()
+	_done_t = 0.0
+
+func fade(to: float) -> void:
+	_fade_to = to
+
+func results(p: PlayerSim, secs: float, best: Dictionary, note: String) -> void:
+	var slots := ""
+	for m in p.world.medals: slots += "★ " if m.taken else "☆ "
+	_done_text[0].text = "Star caught!" if p.bonus == 50 else "Level complete"
+	_done_text[1].text = "%s%s" % [clock(secs), "     New best time!" if best.get("record", false) else ""]
+	_done_text[2].text = "✦ %d" % p.dust
+	_done_text[3].text = slots
+	_done_text[4].text = note
+	_done_t = 0.001
+
+static func clock(secs: float) -> String:
+	return "%d:%05.2f" % [int(secs) / 60, fmod(secs, 60.0)]
+
+func _process(dt: float) -> void:
+	_fade.color.a = move_toward(_fade.color.a, _fade_to, dt * 3.2)
+	_title_t += dt
+	var show := smoothstep(0.2, 0.9, _title_t) * (1.0 - smoothstep(2.8, 3.6, _title_t))
+	_title.modulate.a = show
+	_title.position.y = (1.0 - smoothstep(0.2, 1.0, _title_t)) * 24.0
+	if _done_t > 0.0:
+		_done_t += dt
+		_done.visible = _done_t > 0.9
+		_done.modulate.a = smoothstep(0.9, 1.4, _done_t)
+		for i in _done_text.size():
+			_done_text[i].modulate.a = smoothstep(1.0 + i * 0.22, 1.3 + i * 0.22, _done_t)
+	else:
+		_done.hide()
+
 func update(p: PlayerSim, secs: float) -> void:
-	_dust.text = "✦ %d" % p.dust
-	_speed.text = "%d m/s" % roundi(p.speed())
+	_dust.text = "✦ %d" % (p.dust + (int(Save.data.dust) if in_hub else 0))
+	_speed.text = "" if in_hub else "%d m/s" % roundi(p.speed())
 	var slots := ""
 	for m in p.world.medals:
 		slots += "★" if m.taken else "☆"
 	_extra.text = slots + ("\nSpare: %s" % ["", "Star core", "Solar"][p.reserve] if p.reserve > 0 else "")
-	_time.text = "%d:%05.2f" % [int(secs) / 60, fmod(secs, 60.0)]
+	_time.text = "" if in_hub else clock(secs)
 	var riding := not p.ride.is_empty()
 	_help.text = ("A Jump, again in the air     X Charge     B or RB Gallop     Down + A Hop off" if pad else "Space Jump, again in the air     J Charge     K or Shift Gallop     ↓ + Space Hop off") if riding \
 		else "A Jump / Glide     X Strike / Carry     B or RB Run / Dash     RT Orbit     Down Roll / Slam / Enter     Menu Pause" if pad \
 		else "←→ or A D Run     Space Jump / Glide     J Strike / Carry     K or Shift Run / Dash     L Orbit     ↓ or S Roll / Slam / Enter     Esc Pause"
-	_done.text = "%s\n%s   +%d\n%s" % ["Star caught!" if p.bonus == 50 else "Course complete", _time.text, p.bonus, "A for the next course" if pad else "Space for the next course"] if p.finished else ""
+	# the controls strip bows out once you're under way
+	_help.modulate.a = 0.75 * (1.0 if in_hub or riding else 1.0 - smoothstep(20.0, 24.0, secs))
+	_hint.text = ""
+	for q in p.world.portals:
+		if p.pos.distance_to(q.pos) < 2.2:
+			var best := Save.level(q.level)
+			_hint.text = WorldOne.LEVELS[q.level] + ("\nPress %s to enter" % ("Down" if pad else "↓") if q.open else "\nFinish the level before to open") \
+				+ ("     Best %s" % clock(best.time) if not best.is_empty() else "")
+	var b := p.world.boss
+	_boss.visible = not b.is_empty() and not b.state in ["sleep", "dead"]
+	if _boss.visible:
+		for i in 3: _boss_fill[i].visible = i < b.hp

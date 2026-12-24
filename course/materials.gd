@@ -32,13 +32,13 @@ static func globe(centre: Vector3, r: float) -> ShaderMaterial:
 	m.set_shader_parameter("globe", Vector4(centre.x, centre.y, centre.z, r))
 	return m
 
-static func stone(name := "rock_tile_floor", scale := 0.5, tint := Color(0.80, 0.86, 1.0), track := false) -> ShaderMaterial:
-	var key := "%s%s%s%s" % [name, scale, tint, track]
+static func stone(name := "rock_tile_floor", scale := 0.5, tint := Color(0.80, 0.86, 1.0), track := false, own := false) -> ShaderMaterial:
+	var key := "%s%s%s%s%s" % [name, scale, tint, track, own]
 	if not _made.has(key):
 		_made[key] = _shader("res://render/stone.gdshader", {
 			tex_d = tex(name, "diff"), tex_n = tex(name, "nor"), tex_a = tex(name, "arm"),
 			metal_d = tex("metal_plate_02", "diff"), metal_a = tex("metal_plate_02", "arm"),
-			scale = scale, tint = tint, track = track, metal = name == "metal_plate_02"})
+			scale = scale, tint = tint, track = track, own = own, metal = name == "metal_plate_02"})
 	return _made[key]
 
 ## Woven cloth or worn metal over a plain colour, for the hero's outfit.
@@ -91,3 +91,15 @@ static func scans(name: String) -> Array[Mesh]:
 		s.free()
 		_made[key] = out
 	return _made[key]
+
+## New level, new colours: everything made from now on uses them.
+static func recolour(t: Dictionary) -> void:
+	for k: String in ["ground", "bare", "grass"]:
+		_made.erase(k)
+	for bare: bool in [false, true]:
+		var m := ground(bare)
+		m.set_shader_parameter("top_tint", t.top)
+		m.set_shader_parameter("side_tint", t.side)
+		m.set_shader_parameter("moss", 0.0 if bare else t.moss)
+	grass().set_shader_parameter("root", t.root)
+	grass().set_shader_parameter("tip", t.tip)

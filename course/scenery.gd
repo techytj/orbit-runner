@@ -6,6 +6,7 @@ var path: CoursePath
 var w: WorldSim
 var _rng := RandomNumberGenerator.new()
 var _grass: ShaderMaterial
+var _dust: GPUParticles3D
 var _drift: Array = []      # [node, home, phase]
 
 func setup(world: WorldSim, p: CoursePath) -> void:
@@ -20,6 +21,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 
 func follow(at: Vector3, dt: float) -> void:
 	_grass.set_shader_parameter("hero", at)
+	_dust.position = at + Vector3(0, 3, 0)
 	for d: Array in _drift:
 		d[0].position.y = d[1] + sin(w.time * 0.25 + d[2]) * 0.8
 
@@ -109,6 +111,7 @@ func _dress(c: Terrain.Chain) -> void:
 				continue
 			var lane := 1.0 - 0.45 * smoothstep(1.5, 0.4, absf(pz))
 			var size := _rng.randf_range(0.65, 1.25) * lane
+			if Themes.now.moss < 0.5 and _rng.randf() < 0.86: continue      # scorched ground
 			spots.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(size, size * _rng.randf_range(0.8, 1.3), size)), path.to3(Vector2(px, Land.height_at(line, px) + Land.swell(px, pz) - 0.02), pz)))
 		for i in int((to - x) * 34.0):      # long grass spilling over the lip
 			var px := _rng.randf_range(x, to)
@@ -149,7 +152,7 @@ func _dress(c: Terrain.Chain) -> void:
 	x = x0 + _rng.randf_range(4.0, 9.0)
 	while x < x1 - 3.0:
 		var pz := _rng.randf_range(-6.5, -3.2)
-		var col: Color = [Color(0.25, 0.75, 1.0), Color(0.62, 0.35, 1.0), Color(0.2, 0.95, 0.8)][_rng.randi() % 3]
+		var col: Color = Themes.now.crystals[_rng.randi() % Themes.now.crystals.size()]
 		var at := path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz)), pz)
 		var n := _put(crystals(_rng), at, _rng.randf() * TAU, _rng.randf_range(0.6, 1.3))
 		n.material_override = Materials.crystal(col)
@@ -161,7 +164,7 @@ func _dress(c: Terrain.Chain) -> void:
 		l.distance_fade_begin = 45.0
 		l.position = at + Vector3(0, 1.0, 0.4)
 		add_child(l)
-		x += _rng.randf_range(11.0, 22.0)
+		x += Themes.now.crystal_gap * _rng.randf_range(0.7, 1.4)
 	# quiver trees
 	var trees: Array[Mesh] = Materials.scans("quiver_tree_01") + Materials.scans("quiver_tree_02")
 	x = x0 + _rng.randf_range(2.0, 7.0)
@@ -181,7 +184,7 @@ func _dress(c: Terrain.Chain) -> void:
 		x += _rng.randf_range(18.0, 32.0)
 
 func _far() -> void:
-	var length := w.goal_x + 40.0
+	var length := w.reach() + 40.0
 	var isles: Array[ArrayMesh] = []
 	for i in 6:
 		isles.append(Land.island(i * 13.7, 9.0, 13.0))
@@ -226,7 +229,7 @@ func _far() -> void:
 				r.scale = Vector3.ONE * _rng.randf_range(0.7, 1.5)
 				r.rotation.y = _rng.randf() * TAU
 				n.add_child(r)
-			if _rng.randf() < 0.4:
+			if _rng.randf() < Themes.now.falls:
 				var fall := MeshInstance3D.new()
 				var q := QuadMesh.new()
 				q.size = Vector2(2.2, 26.0)
@@ -237,6 +240,25 @@ func _far() -> void:
 				fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				n.add_child(fall)
 			x += [_rng.randf_range(26, 48), _rng.randf_range(30, 60), _rng.randf_range(45, 90)][layer]
+	if Themes.now.roof:      # a cavern: rock hangs overhead, dripping with crystal
+		var x := -20.0
+		while x < length:
+			var floor_y := maxf(w.terrain.floor_below(Vector2(x, 30), 60.0), 0.0)
+			for k in 2:
+				var z: float = [_rng.randf_range(-15, -7), _rng.randf_range(-36, -22)][k]
+				var s: float = [_rng.randf_range(0.7, 1.1), _rng.randf_range(1.5, 2.6)][k]
+				var n := _put(isles[_rng.randi() % isles.size()], path.to3(Vector2(x + _rng.randf_range(-5, 5), floor_y + 25.0 + s * 7.0 + k * 3.0), z), _rng.randf() * TAU, s)
+				n.material_override = Materials.ground(true)
+				if k == 0:
+					var g := MeshInstance3D.new()
+					g.mesh = crystals(_rng)
+					g.position = Vector3(_rng.randf_range(-3, 3), -7.0, 2.0)
+					g.rotation.x = PI
+					g.scale = Vector3.ONE * _rng.randf_range(1.5, 2.8)
+					g.material_override = Materials.crystal(Themes.now.crystals[_rng.randi() % Themes.now.crystals.size()], 1.6)
+					n.add_child(g)
+			x += _rng.randf_range(12.0, 18.0)
+	_motes()
 	# broken arcs of the halo itself, and mountains, in one straight frame behind the whole course
 	var a := path.to3(Vector2(0, 0))
 	var axis := (path.to3(Vector2(length, 0)) - a).normalized()
@@ -252,6 +274,10 @@ func _far() -> void:
 	var m := ShaderMaterial.new()
 	m.shader = load("res://render/clouds.gdshader")
 	m.set_shader_parameter("noise", Materials.noise())
+	m.set_shader_parameter("lit", Themes.now.cloud)
+	m.set_shader_parameter("dark", Themes.now.cloud_dark)
+	m.set_shader_parameter("haze", Themes.now.cloud_haze)
+	m.set_shader_parameter("sun", (Themes.now.sun_dir as Vector3).normalized())
 	m.render_priority = -3
 	var n := _put(pl, a + axis * length * 0.5 + Vector3(0, sea + 8.0, 0), atan2(-axis.z, axis.x), 1.0)
 	n.material_override = m
@@ -300,3 +326,41 @@ func _mountains(a: Vector3, axis: Vector3, toward: Vector3, length: float) -> vo
 		m.set_shader_parameter("side_scale", 0.028)
 		m.set_shader_parameter("top_scale", 0.03)
 		n.material_override = m
+
+## Glowing specks drifting in the air around you.
+func _motes() -> void:
+	_dust = GPUParticles3D.new()
+	_dust.amount = 150
+	_dust.lifetime = 7.0
+	_dust.preprocess = 7.0
+	_dust.local_coords = false
+	_dust.visibility_aabb = AABB(Vector3(-40, -20, -30), Vector3(80, 40, 60))
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(26, 9, 9)
+	m.gravity = Vector3.ZERO
+	m.initial_velocity_min = 0.1; m.initial_velocity_max = 0.6
+	m.spread = 180.0
+	m.turbulence_enabled = true
+	m.turbulence_noise_strength = 0.6
+	m.scale_min = 0.4; m.scale_max = 1.3
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0)); g.set_color(1, Color(1, 1, 1, 0))
+	g.add_point(0.3, Color.WHITE); g.add_point(0.7, Color.WHITE)
+	var t := GradientTexture1D.new()
+	t.gradient = g
+	m.color_ramp = t
+	_dust.process_material = m
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * 0.09
+	var s := StandardMaterial3D.new()
+	s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	s.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	s.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	s.vertex_color_use_as_albedo = true
+	s.albedo_texture = Bursts._soft()
+	s.albedo_color = Themes.now.motes * 1.6
+	q.material = s
+	_dust.draw_pass_1 = q
+	add_child(_dust)

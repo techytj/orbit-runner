@@ -84,6 +84,7 @@ var sprint := false
 var warp := {}
 # riding
 var ride := {}
+var portal := -1               # level chosen in the hub
 var leaps := 0                 # mid-air leaps left
 var ram := 0.0                 # time left in a charge
 var _ram_wait := 0.0
@@ -834,6 +835,11 @@ func _hurt(away: float) -> void:
 
 ## Standing on a wormhole and pressing down takes you through it.
 func _wormhole() -> bool:
+	for q in world.portals:
+		if q.open and pos.distance_to(q.pos) < 1.7:
+			portal = q.level
+			events.append(&"warp")
+			return true
 	for w in world.warps:
 		if pos.distance_squared_to(w.pos) < 1.3 and not _was.down:
 			warp = w
