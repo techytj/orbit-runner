@@ -45,6 +45,7 @@ var _ribbon := ImmediateMesh.new()
 var _model: Node3D
 var seat := Vector3.ZERO       # set by the ride each frame
 var seat_tilt := 0.0
+var _hang := 0.0               # 0 free, 1 holding a rope
 var _up := 0.0                 # 0 on foot, 1 in the saddle
 var _light: OmniLight3D
 var _size := 0.82
@@ -431,6 +432,8 @@ func update(f: float, dt: float) -> void:
 	if _up > 0.01:      # hips sit in the saddle, whatever his size
 		low += (seat + Vector3(0, 1.10 - 0.47 * shown, 0)) * _up
 		rot = Basis(Vector3.BACK, seat_tilt * _up) * rot
+	_hang = lerpf(_hang, 1.0 if p.mode == PlayerSim.ROPE else 0.0, 1.0 - exp(-16.0 * dt))
+	rot = Basis(Vector3.BACK, 0.30 * _hang) * rot      # he leans back from the rope, so it runs past his face to his feet
 	_pivot.transform = Transform3D(rot.scaled(Vector3(1.0 / sqrt(tall), tall, 1.0 / sqrt(tall)) * shown), (mid - rot * mid) * shown + low + Vector3(shiver, (tall * shown - 1.0) * PlayerSim.R, 0))
 
 	# limbs
@@ -459,6 +462,46 @@ func update(f: float, dt: float) -> void:
 	_eyes(s, dt)
 	_swing_tail(dt)
 	_draw_trail(dt)
+
+## Where his fists want the rope to be.
+func grip() -> Vector3:
+	return sk.global_transform * Vector3(0.225, 0.715, 0.0)
+
+## Where his feet hold it.
+func clamp_at() -> Vector3:
+	return sk.global_transform * Vector3(0.20, 0.19, 0.0)
+
+## Arms and legs reach for the rope itself, wherever it has got to.
+func clasp(rope: RopeView) -> void:
+	if _hang < 0.02: return
+	var to := sk.global_transform.affine_inverse()
+	var size := sk.global_basis.y.length()
+	for k in 2:
+		var tag: String = ["_L", "_R"][k]
+		var side := -1.0 if k == 0 else 1.0
+		_reach("arm" + tag, "forearm" + tag, "hand" + tag, to * rope.point(side * 0.052 * size) + Vector3(-0.030, 0, side * 0.012), Vector3(-0.1, -0.6, side), _hang)
+		_reach("thigh" + tag, "shin" + tag, "foot" + tag, to * rope.point((0.50 + side * 0.03) * size) + Vector3(-0.02, 0, side * 0.060), Vector3(1, 0.2, side * 0.5), _hang * 0.9)
+
+## Two bones and a target: the joint between them bends towards `pole`.
+func _reach(a: String, b: String, c: String, target: Vector3, pole: Vector3, much: float) -> void:
+	var pa := sk.get_bone_global_pose(_bone[a])
+	var pb := sk.get_bone_global_pose(_bone[b])
+	var pc := sk.get_bone_global_pose(_bone[c])
+	target = pc.origin.lerp(target, much)
+	var one := pa.origin.distance_to(pb.origin)
+	var two := pb.origin.distance_to(pc.origin)
+	var way := target - pa.origin
+	var far := clampf(way.length(), absf(one - two) + 0.01, one + two - 0.002)
+	way = way.normalized()
+	var x := (one * one - two * two + far * far) / (2.0 * far)
+	var out := (pole - way * pole.dot(way)).normalized()
+	var joint := pa.origin + way * x + out * sqrt(maxf(one * one - x * x, 0.0))
+	pa.basis = Basis(Quaternion((pb.origin - pa.origin).normalized(), (joint - pa.origin).normalized())) * pa.basis
+	sk.set_bone_global_pose(_bone[a], pa)
+	pb = sk.get_bone_global_pose(_bone[b])
+	pc = sk.get_bone_global_pose(_bone[c])
+	pb.basis = Basis(Quaternion((pc.origin - pb.origin).normalized(), (pa.origin + way * far - pb.origin).normalized())) * pb.basis
+	sk.set_bone_global_pose(_bone[b], pb)
 
 ## Turn a bone by a rotation given in model axes, on top of its rest pose.
 func _turn_bone(b: String, q: Quaternion) -> void:

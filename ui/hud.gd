@@ -308,6 +308,10 @@ func _lessons(p: PlayerSim) -> void:
 	_lesson_text[1].text = "✓  %s" % l.title if done else l.title
 	_lesson_text[1].add_theme_color_override("font_color", Color(0.60, 1.0, 0.80) if done else Color.WHITE)
 	_lesson_text[2].text = "Well done! Carry on through the veil" if done else (l.pad if pad else l.keys) + ("     %d of %d" % [l.count, l.need] if l.need > 1 else "")
+	if l.what == "jump3" and not done:      # say how far along he is
+		var at := 0
+		if p.mode == PlayerSim.AIR or p._since_land < PlayerSim.TRIPLE_WINDOW: at = p.jump_count + 1 if absf(p.vel.x) > 6.0 else 0
+		_lesson_text[2].text += "\n" + "     ".join([1, 2, 3].map(func(k: int) -> String: return ("● Jump %d" if k <= at else "○ Jump %d") % k))
 
 func _tell(kind: int, title: String, words: String) -> void:
 	_card_text[0].text = title

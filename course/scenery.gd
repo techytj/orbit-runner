@@ -289,6 +289,7 @@ func _far() -> void:
 	var quiver: Array[Mesh] = Materials.scans("quiver_tree_01") + Materials.scans("quiver_tree_02")
 	var water := ShaderMaterial.new()
 	water.shader = load("res://render/fall.gdshader")
+	water.render_priority = -4      # behind any pool in front of it
 	water.set_shader_parameter("noise", Materials.noise())
 	# floating islands in three depths
 	for layer in 3:

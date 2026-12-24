@@ -208,7 +208,7 @@ func moonlock(style: int) -> void:
 			platform(o + Vector2(10.5, 5.6), 4.5)
 			hazard_move(o + Vector2(12.8, 0.5), o + Vector2(12.8, 2.6), 2.6)
 			stones = [Vector2(19.5, 5.0), Vector2(12.8, 7.8), Vector2(6.0, 5.0)]
-		3:      # a rope of light between two ledges
+		3:      # a rope between two ledges
 			rope(o + Vector2(13.5, 11.0), 6.0)
 			platform(o + Vector2(3.5, 2.8), 4.0)
 			platform(o + Vector2(19.5, 6.2), 4.0)
@@ -284,7 +284,7 @@ func iron(p: Vector2, size: Vector2, reach := 4.6) -> void:
 	_zone("magnet", p - Vector2(0, reach), Vector2(size.x, reach))
 
 func rope(p: Vector2, length: float) -> void:
-	w.ropes.append({pos = p, len = length, ang = 0.45, spin = 0.0, held = false})
+	w.ropes.append({pos = p, len = length, ang = 0.03, spin = 0.0, held = false, hold = length, off = Vector2.ZERO})
 
 ## A great wheel that turns under his feet; spin is the speed of its rim, positive to the right along the top.
 func gear(p: Vector2, r: float, spin: float) -> void:

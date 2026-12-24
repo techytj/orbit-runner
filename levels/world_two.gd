@@ -19,7 +19,7 @@ static func _pool(c: Course, deep: float, length: float, push := Vector2.ZERO) -
 	c.water(Vector2(a.x + 1.0, foot.y - 2.0), Vector2(length + 22.0, deep + 0.8), push)
 	return Rect2(foot, Vector2(length, deep))
 
-## Level 1: ropes of light, a first swim, a wind that lifts you.
+## Level 1: ropes, a first swim, a wind that lifts you.
 static func frostfall() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-12, 0))
@@ -28,7 +28,7 @@ static func frostfall() -> WorldSim:
 	c.row(Vector2(19, 3.0), "?P?")
 	c.creature("trundler", Vector2(24, 0))
 	var x := c.at.x
-	c.sign_at(Vector2(x - 9, 5.4), "Ropes of light: jump into one, swing, then jump off")
+	c.sign_at(Vector2(x - 9, 5.4), "Jump onto a rope, swing, then jump off")
 	c.rope(Vector2(x + 7.5, 9.4), 6.4)      # the first rope hangs low over a short gap
 	c.dust_line(Vector2(x + 11, 5.0), Vector2(x + 16, 3.4), 4)
 	c.gap(16)

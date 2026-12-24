@@ -723,19 +723,26 @@ func _blown(dt: float) -> void:
 		var now := vel.dot(way)
 		if now < most: vel += way * minf((105.0 if way.y > 0.5 else 46.0) * dt, most - now)
 
-# ---------------------------------------------------------------- ropes of light
+# ---------------------------------------------------------------- ropes
 
 func _bob(r: Dictionary) -> Vector2:
-	return r.pos + Vector2(sin(r.ang), -cos(r.ang)) * r.len
+	return r.pos + Vector2(sin(r.ang), -cos(r.ang)) * r.hold
 
+## Anywhere on the lower half will do.
 func _catch() -> bool:
 	for i in world.ropes.size():
 		var r := world.ropes[i]
-		if r.held or pos.distance_squared_to(_bob(r)) > 2.2: continue
+		if r.held: continue
+		var way := Vector2(sin(r.ang), -cos(r.ang))
+		var down := clampf((pos - r.pos).dot(way), r.len * 0.5, r.len)
+		var off: Vector2 = pos - (r.pos + way * down)
+		if off.length_squared() > (2.2 if down > r.len - 0.01 else 0.9): continue
 		rope = i
 		mode = ROPE
 		r.held = true
-		r.spin = clampf(vel.dot(Vector2(cos(r.ang), sin(r.ang))) / r.len, -2.6, 2.6)
+		r.hold = down
+		r.off = off      # drawn in to it over the next moment, not all at once
+		r.spin = clampf(vel.dot(Vector2(cos(r.ang), sin(r.ang))) / down, -2.8, 2.8)
 		gliding = false
 		rolling = false
 		_air_dashed = false
@@ -749,13 +756,18 @@ func _let_go() -> void:
 
 func _swing(inp: PlayerInput, jump_down: bool, dt: float) -> void:
 	var r := world.ropes[rope]
-	r.spin += (-34.0 / r.len * sin(r.ang) + inp.x * 9.0 / r.len * (1.0 if r.spin * inp.x >= 0.0 else 0.4)) * dt
+	var was: float = r.hold      # he slides down to the knot, and slows as he goes, as a longer pendulum does
+	r.hold = move_toward(r.hold, r.len, 2.6 * dt)
+	r.spin *= was * was / (r.hold * r.hold)
+	r.spin += (-34.0 * world.pull * sin(r.ang) + inp.x * 9.0 * (1.0 if r.spin * inp.x >= 0.0 else 0.4)) / r.hold * dt
+	if inp.x == 0.0: r.spin -= r.spin * 0.12 * dt
+	if absf(r.ang) > 1.05:      # near the top his weight goes light and the swing dies by itself
+		r.spin -= signf(r.ang) * (absf(r.ang) - 1.05) * 60.0 * dt
+		if r.spin * r.ang > 0.0: r.spin -= r.spin * 7.0 * dt
 	r.ang += r.spin * dt
-	if absf(r.ang) > 1.25:
-		r.ang = signf(r.ang) * 1.25
-		r.spin = 0.0
-	pos = _bob(r)
-	vel = Vector2(cos(r.ang), sin(r.ang)) * r.spin * r.len
+	r.off *= exp(-13.0 * dt)
+	pos = _bob(r) + r.off
+	vel = Vector2(cos(r.ang), sin(r.ang)) * r.spin * r.hold
 	normal = Vector2(-sin(r.ang), cos(r.ang))
 	if absf(vel.x) > 1.5: facing = signf(vel.x)
 	if jump_down or inp.down and not _was.down:

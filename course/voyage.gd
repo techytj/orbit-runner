@@ -558,7 +558,7 @@ func path_x(l: Dictionary) -> float:
 func label(cam: Camera3D, on: bool) -> void:
 	var at := _planet.global_position - cam.global_basis.y * 5.7 * _zoom
 	var seen := on and not cam.is_position_behind(at) and (film < 0.05 or _steps.is_empty() or not hide_hero)
-	_note.modulate.a = move_toward(_note.modulate.a, 0.95 if seen else 0.0, 0.05)
+	_note.modulate.a = move_toward(_note.modulate.a, 0.95 if seen else 0.0, get_process_delta_time() * 3.0)
 	if seen: _note.position = cam.unproject_position(at) - Vector2(_note.size.x * 0.5, 0)
 
 func _play(n: StringName) -> void:

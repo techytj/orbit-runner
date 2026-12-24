@@ -24,7 +24,7 @@ var hazards: Array[Dictionary] = []   # {pos, r, a, b, secs, turn}: hurts to tou
 var waves: Array[Dictionary] = []     # {pos, dir, t}: shock waves along the floor
 var locks: Array[Dictionary] = []     # {x, x0, y, chain, stones, open}: a veil that parts once its three moonstones are lit
 var zones: Array[Dictionary] = []     # {rect, kind, push}: water, wind, flip (gravity upside down), magnet (the same, but only with the Magnet power)
-var ropes: Array[Dictionary] = []     # {pos, len, ang, spin, held}: ropes of light to swing on
+var ropes: Array[Dictionary] = []     # {pos, len, ang, spin, held, hold, off}: ropes to swing on; hold is how far down he has it
 var bolts: Array[Dictionary] = []     # {pos, vel, wait, t}: things a boss drops or throws
 var seen := 0                         # stars of this level caught on an earlier visit, one bit each; they show dim
 var pull := 1.0                       # how strong gravity is here
@@ -166,7 +166,7 @@ func reset() -> void:
 	waves.clear()
 	bolts.clear()
 	for r in ropes:
-		r.ang = 0.45; r.spin = 0.0; r.held = false
+		r.ang = 0.03; r.spin = 0.0; r.held = false; r.hold = r.len; r.off = Vector2.ZERO
 	for b in blocks:      # a level that needs the Magnet always gives you another
 		if b.item == "magnet" and b.kind == "pod": b.done = 1
 	for k in crumbles:
@@ -183,14 +183,13 @@ func reset() -> void:
 		c.pos = c.home; c.vel = Vector2.ZERO; c.dir = c.dir0
 		c.state = "walk"; c.alive = true; c.t = 0.0; c.grace = 0.0
 
-## A rope left alone keeps swaying, so there is always something to time.
+## A rope let go swings on, loses its swing little by little, and ends up stirring in the breeze.
 func _ropes(dt: float) -> void:
 	for r in ropes:
 		if r.held: continue
-		r.spin += -34.0 / r.len * sin(r.ang) * dt
-		var most := sqrt(maxf(2.0 * 34.0 / r.len * (1.0 - cos(0.5)), 0.01))
-		var now: float = sqrt(r.spin * r.spin + 2.0 * 34.0 / r.len * (1.0 - cos(r.ang)))
-		r.spin *= 1.0 + clampf(most / maxf(now, 0.05) - 1.0, -0.6, 0.6) * dt
+		r.hold = r.len
+		r.spin += (-34.0 * pull * sin(r.ang) + 0.5 * sin(time * 0.9 + r.pos.x)) / r.len * dt
+		r.spin -= r.spin * 0.45 * dt
 		r.ang += r.spin * dt
 
 func _bolts(dt: float) -> void:

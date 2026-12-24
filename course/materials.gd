@@ -75,6 +75,22 @@ static func noise() -> NoiseTexture2D:
 		_made.noise = t
 	return _made.noise
 
+## Cells with bright walls, for the light that ripples throw on the bed of a pool.
+static func cells() -> NoiseTexture2D:
+	if not _made.has("cells"):
+		var n := FastNoiseLite.new()
+		n.noise_type = FastNoiseLite.TYPE_CELLULAR
+		n.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+		n.fractal_type = FastNoiseLite.FRACTAL_NONE
+		n.frequency = 0.026
+		var t := NoiseTexture2D.new()
+		t.width = 512; t.height = 512
+		t.seamless = true
+		t.noise = n
+		t.generate_mipmaps = true
+		_made.cells = t
+	return _made.cells
+
 static func grass() -> ShaderMaterial:
 	if not _made.has("grass"):
 		_made.grass = _shader("res://render/grass.gdshader", {})

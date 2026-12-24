@@ -27,6 +27,7 @@ var fx: Bursts
 var bye: Farewell
 var joy: Triumph
 var tale: Epilogue
+var pace := Pace.new()        # draws as fast as it can, and keeps it above sixty
 var trip: Voyage             # rockets and beams, in a world's square
 var _flown := -1             # the way a rocket has just brought us
 var _shown := false
@@ -244,6 +245,7 @@ func _open_up() -> void:
 	loading = true
 	await get_tree().process_frame
 	music.play(Worlds.track(course))
+	Materials.cells()
 	Materials.noise()      # generated textures must be started on the main thread
 	await _load_level(true)
 	if course < 0 and not bot:
@@ -328,9 +330,7 @@ func _settings() -> void:
 	cam.shake_scale = set.shake
 	var q := int(set.quality)
 	var v := get_viewport()
-	v.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR2 if q < 2 else Viewport.SCALING_3D_MODE_BILINEAR
-	v.scaling_3d_scale = [0.59, 0.77, 1.0, 1.0][q]
-	v.use_taa = q >= 2
+	pace.begin(v, q, quick)
 	v.mesh_lod_threshold = [3.0, 2.0, 1.0, 0.7][q]
 	_env.sdfgi_enabled = q >= 2
 	_env.ssil_enabled = q >= 2
@@ -635,6 +635,9 @@ func _react() -> void:
 			&"stomp": _stop = 0.03; cam.bump(0.25); _rumble(0.3, 0.3, 0.08)
 			&"power": _stop = 0.16; cam.bump(0.35); _rumble(0.4, 0.6, 0.3); fx.burst(hero.position, &"power")
 			&"medal": fx.burst(hero.position, &"medal"); _starred()
+			&"splash", &"surface":
+				view.marvels.splash(player.pos, player.vel)
+				_rumble(0.25, 0.2, 0.12)
 			&"moonstone": fx.burst(hero.position, &"moonstone"); cam.bump(0.2); _rumble(0.2, 0.4, 0.12)
 			&"kick": cam.bump(0.2)
 			&"mount": _stop = 0.04; cam.bump(0.35); _rumble(0.3, 0.5, 0.12); fx.burst(hero.position, &"land")
@@ -771,12 +774,18 @@ func _process(dt: float) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	if loading or player == null:
 		return
+	pace.update(dt / maxf(Engine.time_scale, 0.01))
 	var t0 := Time.get_ticks_usec()
 	var real := dt / maxf(Engine.time_scale, 0.01)
 	Engine.time_scale = minf(Farewell.pace(player), joy.pace())
 	hero.update(Engine.get_physics_interpolation_fraction(), dt)
 	if friend: friend.update(Engine.get_physics_interpolation_fraction(), dt)
+	view.marvels.grips.clear()
+	for q: Array in [[player, hero], [buddy, friend]]:
+		if q[1] and q[0].mode == PlayerSim.ROPE: view.marvels.grips[q[0].rope] = q[1]
 	view.creatures(dt)
+	view.marvels.touch(player, hero, minf(dt, 0.05))
+	if friend: view.marvels.touch(buddy, friend, minf(dt, 0.05))
 	if trip:
 		if not _shown and not hud.waiting and not trip.busy and not get_tree().paused:
 			_shown = true

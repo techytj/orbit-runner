@@ -18,19 +18,10 @@ void fragment() {
 	vec3 c = tint;
 	float a = 0.0;
 	if (kind == 0) {
-		float down = clamp((size.y - p.y) / 16.0, 0.0, 1.0);
-		vec2 q = p * 0.09;
-		float n1 = texture(noise, q + vec2(TIME * 0.018, TIME * 0.011) - push * TIME * 0.02).r;
-		float n2 = texture(noise, q * 1.7 - vec2(TIME * 0.015, -TIME * 0.013) - push * TIME * 0.03).r;
-		float net = pow(1.0 - abs(n1 - n2) * 2.4, 9.0);
-		float ray = smoothstep(0.52, 0.80, texture(noise, vec2((p.x + p.y * 0.35) * 0.05 + TIME * 0.006, 0.3)).r);
-		float line = smoothstep(0.30, 0.05, abs(size.y - p.y - 0.12 - 0.10 * sin(p.x * 1.3 + TIME * 1.8)));
-		c = mix(tint * 0.62, deep, down) + tint * (net * 0.30 * (1.0 - down * 0.7) + ray * 0.28 * (1.0 - down)) + vec3(0.75, 0.95, 1.0) * line * 0.5;
-		a = (mix(0.22, 0.46, down) + net * 0.10 + line * 0.5) * smoothstep(0.0, 1.0, min(p.x, size.x - p.x));
 		if (length(push) > 0.1) {
 			vec2 w = normalize(push); vec2 s = vec2(dot(p, w), dot(p, vec2(-w.y, w.x)));
 			float st = smoothstep(0.60, 0.78, texture(noise, vec2(s.x * 0.035 - TIME * length(push) * 0.035, s.y * 0.55)).r);
-			c += vec3(0.35, 0.75, 0.9) * st * 0.35; a += st * 0.12 * edge(p, 1.2);
+			c = vec3(0.65, 0.92, 1.0); a = st * 0.20 * edge(p, 1.2);
 		}
 	} else if (kind == 1) {
 		vec2 w = normalize(push); vec2 s = vec2(dot(p, w), dot(p, vec2(-w.y, w.x)));

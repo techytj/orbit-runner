@@ -22,7 +22,7 @@ static func build() -> WorldSim:
 	_bay(c, "jump", 3, "Jump", "Press A. Hold it longer to jump higher", "Press Space. Hold it longer to jump higher", x)
 	x = c.at.x
 	c.checkpoint(Vector2(x + 2, 0)); c.flat(44)
-	_bay(c, "jump3", 1, "Triple jump", "While running, jump again each time you land. The third goes highest", "While running, jump again each time you land. The third goes highest", x)
+	_bay(c, "jump3", 1, "Triple jump", "Keep running one way. The moment you land, press A again, then once more", "Keep running one way. The moment you land, press Space again, then once more", x)
 	x = c.at.x
 	c.checkpoint(Vector2(x + 2, 0)); c.flat(12)
 	c.dust_line(Vector2(x + 13, 4), Vector2(x + 21, 2.2), 5)

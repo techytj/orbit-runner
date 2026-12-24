@@ -1,13 +1,16 @@
 class_name Marvels
 extends Node3D
-## Draws what the later worlds are made of: water, wind, reversed gravity, iron, ropes of light, wheels, belts and falling things.
+## Draws what the later worlds are made of: water, wind, reversed gravity, iron, ropes, wheels, belts and falling things.
 
-var _tides: Array[Array] = []
 var _geysers: Array[Array] = []
 var w: WorldSim
 var path: CoursePath
 var _gears: Array = []      # [node, turn per second]
-var _ropes: Array[Node3D] = []
+var _ropes: Array[RopeView] = []
+var _waters: Array[Water] = []
+var grips := {}               # rope -> the hero holding it
+var _near := Vector2.INF
+var _near_vel := Vector2.ZERO
 var _bolts: Array[Node3D] = []
 var _marks: Array[MeshInstance3D] = []
 
@@ -28,7 +31,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for c in w.terrain.chains:
 		if c.kind == "gear": _gear(c, brass, iron)
 		elif c.kind == "belt": _belt(c, brass)
-	for r in w.ropes: _rope(r, brass)
+	for r in w.ropes: _rope(r)
 
 ## An upright sheet that follows the bend of the course.
 func _sheet(r: Rect2, z: float, mat: Material) -> MeshInstance3D:
@@ -66,16 +69,17 @@ func _flow(z: Dictionary, strength: float) -> ShaderMaterial:
 
 func _zone(z: Dictionary) -> void:
 	var r: Rect2 = z.rect
-	if z.has("tide"):
-		_tides.append([z, r, [_sheet(r, -4.4, _flow(z, 1.0)), _sheet(r, 3.4, _flow(z, 0.62))], _surface(r)])
+	if z.kind == "water" and (z.push == Vector2.ZERO or r.size.y > 6.0):
+		var q := Water.new()
+		add_child(q)
+		q.setup(w, path, z)
+		_waters.append(q)
+		if z.push != Vector2.ZERO: _sheet(r, 0.9, _flow(z, 0.8))
 	elif z.has("full"):
 		var mats := [_flow(z, 0.0), _flow(z, 0.0)]
 		_sheet(r, -1.7, mats[0]); _sheet(r, 1.5, mats[1])
 		_geysers.append([z, mats, _vent(z)])
-	elif z.kind == "water":
-		_sheet(r, -4.4, _flow(z, 1.0))
-		_sheet(r, 3.4, _flow(z, 0.62))
-		if z.push == Vector2.ZERO or r.size.y > 6.0: _surface(r)
+	elif z.kind == "water": _sheet(r, 0.9, _flow(z, 0.8))      # a current inside a larger pool: only its streaks
 	else:
 		_sheet(r, -1.7, _flow(z, 0.8))
 		_sheet(r, 1.5, _flow(z, 0.6))
@@ -123,30 +127,6 @@ func _vent(z: Dictionary) -> GPUParticles3D:
 	g.visibility_aabb = AABB(Vector3.ONE * -40.0, Vector3.ONE * 80.0)
 	add_child(g)
 	return g
-
-func _surface(r: Rect2) -> MeshInstance3D:
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var n := maxi(int(r.size.x / 2.0), 1)
-	for i in n:
-		var x0 := r.position.x + r.size.x * i / n
-		var x1 := r.position.x + r.size.x * (i + 1) / n
-		for q: Array in [[x0, -4.4], [x1, -4.4], [x1, 3.4], [x0, -4.4], [x1, 3.4], [x0, 3.4]]:
-			st.set_normal(Vector3.UP)
-			st.set_uv(Vector2(q[0], q[1]) * 0.12)
-			st.add_vertex(path.to3(Vector2(q[0], r.end.y - 0.12), q[1]))
-	st.generate_tangents()
-	var m := StandardMaterial3D.new()
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.albedo_color = Color(0.30, 0.72, 0.82, 0.42)
-	m.roughness = 0.08
-	m.metallic = 0.25
-	m.emission_enabled = true
-	m.emission = Color(0.10, 0.34, 0.42)
-	var n2 := _add(st.commit(), Vector3.ZERO, m)
-	n2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	return n2
 
 func _gear(c: Terrain.Chain, brass: Material, iron: Material) -> void:
 	var mid := Vector2.ZERO
@@ -211,38 +191,46 @@ func _belt(c: Terrain.Chain, brass: Material) -> void:
 		var q := _add(roll, path.to3(Vector2(x, mid.y - 0.32)), brass)
 		q.basis = Basis(Vector3.UP, path.yaw(x)) * Basis(Vector3.RIGHT, PI / 2.0)
 
-func _rope(r: Dictionary, brass: Material) -> void:
-	var n := Node3D.new()
-	add_child(n)
-	n.position = path.to3(r.pos)
-	n.rotation.y = path.yaw(r.pos.x)
-	var hook := TorusMesh.new()
-	hook.inner_radius = 0.42; hook.outer_radius = 0.60
-	_add(hook, Vector3.ZERO, brass, n).rotation.x = PI / 2.0
-	_add(CourseView.gem_mesh(), Vector3.ZERO, Materials.crystal(Color(0.40, 0.85, 1.0), 3.0), n).scale = Vector3.ONE * 0.6
-	var arm := Node3D.new()
-	n.add_child(arm)
-	for k in 2:
-		var line := CylinderMesh.new()
-		line.top_radius = [0.045, 0.13][k]; line.bottom_radius = line.top_radius; line.height = r.len
-		var m := CourseView.glow(Color(0.55, 0.90, 1.0), [4.0, 0.5][k])
-		if k == 1:
-			m = m.duplicate()
-			(m as StandardMaterial3D).transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-			(m as StandardMaterial3D).albedo_color.a = 0.22
-		_add(line, Vector3(0, -r.len * 0.5, 0), m, arm).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var ring := TorusMesh.new()
-	ring.inner_radius = 0.30; ring.outer_radius = 0.42
-	_add(ring, Vector3(0, -r.len - 0.2, 0), CourseView.glow(Color(1.0, 0.82, 0.42), 2.6), arm).rotation.x = PI / 2.0
-	_ropes.append(arm)
+func _rope(r: Dictionary) -> void:
+	var v := RopeView.new()
+	add_child(v)
+	v.setup(r, w, path)
+	_ropes.append(v)
+
+## A body in the water or among the ropes.
+func touch(p: PlayerSim, him: Node3D, dt: float) -> void:
+	_near = p.pos
+	_near_vel = p.vel
+	for q in _waters: q.wake(p.pos, p.vel, dt)
+	if not him.has_meta("drip"):
+		var g := GPUParticles3D.new()      # water running off him once he is out
+		var m := ParticleProcessMaterial.new()
+		m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		m.emission_box_extents = Vector3(0.24, 0.5, 0.2)
+		m.gravity = Vector3(0, -17, 0)
+		m.initial_velocity_max = 0.4
+		m.particle_flag_align_y = true
+		m.scale_min = 0.25; m.scale_max = 0.6
+		g.process_material = m
+		g.draw_pass_1 = Water.bead()
+		g.amount = 26
+		g.lifetime = 0.7
+		g.local_coords = false
+		g.emitting = false
+		him.add_child(g)
+		him.set_meta("drip", g)
+		him.set_meta("damp", 0.0)
+	var damp: float = 1.6 if p.wet else maxf(him.get_meta("damp") - dt, 0.0)
+	him.set_meta("damp", damp)
+	var g: GPUParticles3D = him.get_meta("drip")
+	g.emitting = damp > 0.0 and not p.wet and p.dead_t <= 0.0
+	g.amount_ratio = clampf(damp / 1.6, 0.1, 1.0)
+
+func splash(at: Vector2, vel: Vector2) -> void:
+	for q in _waters:
+		if q.holds(at.x) and absf(at.y - q.level) < 3.0: q.splash(at, vel)
 
 func update(dt: float) -> void:
-	for q: Array in _tides:
-		var k: float = (q[0].rect as Rect2).size.y / (q[1] as Rect2).size.y
-		for n: MeshInstance3D in q[2]:
-			n.scale.y = k
-			n.position.y = q[1].position.y * (1.0 - k)
-		q[3].position.y = q[1].size.y * (k - 1.0)
 	for q: Array in _geysers:
 		var z: Dictionary = q[0]
 		var at := fposmod(w.time - z.lag, z.secs)
@@ -252,7 +240,13 @@ func update(dt: float) -> void:
 		q[2].emitting = on > 0.3 or soon > 0.1
 		q[2].amount_ratio = maxf(on, soon * 0.25)
 	for g in _gears: (g[0] as Node3D).rotation.z += g[1] * dt
-	for i in _ropes.size(): _ropes[i].rotation.z = w.ropes[i].ang
+	for i in _ropes.size():
+		var q := _ropes[i]
+		if absf(q.r.pos.x - _near.x) > 42.0: continue
+		var him: Hero = grips.get(i)
+		q.update(dt, _near, _near_vel, him)
+		if him: him.clasp(q)
+	for q in _waters: q.update(dt, _near.x)
 	while _bolts.size() < w.bolts.size():
 		var hot: bool = w.boss.get("kind", 1) == 2
 		var n := Node3D.new()
