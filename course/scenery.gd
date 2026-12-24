@@ -15,7 +15,10 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	path = p
 	_rng.seed = 20261224
 	_grass = Materials.grass()
+	var some := 0
 	for c in w.terrain.chains:
+		some += 1
+		CourseView.built = 0.5 + 0.3 * some / w.terrain.chains.size()
 		if c.base < INF:
 			_dress(c)
 	for k in w.crags:
@@ -274,7 +277,6 @@ func _far() -> void:
 					g.material_override = Materials.crystal(Themes.now.crystals[_rng.randi() % Themes.now.crystals.size()], 1.6)
 					n.add_child(g)
 			x += _rng.randf_range(12.0, 18.0)
-	_motes()
 	# broken arcs of the halo itself, and mountains, in one straight frame behind the whole course
 	var a := path.to3(Vector2(0, 0))
 	var axis := (path.to3(Vector2(length, 0)) - a).normalized()
@@ -344,7 +346,8 @@ func _mountains(a: Vector3, axis: Vector3, toward: Vector3, length: float) -> vo
 		n.material_override = m
 
 ## Glowing specks drifting in the air around you.
-func _motes() -> void:
+## Floating motes. Particles have to be made on the main thread, so this runs once the level is in place.
+func motes() -> void:
 	_dust = GPUParticles3D.new()
 	_dust.amount = 150
 	_dust.lifetime = 7.0

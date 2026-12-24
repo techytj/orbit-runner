@@ -1,0 +1,175 @@
+class_name Curtain
+extends CanvasLayer
+## The opening of the game, and the moment between levels. A star flies once round a planet
+## while things load, drawing its ring; then the night sky opens on to the next place.
+
+const O := Vector3(0.0823, 0.4995, 0.0385)      # where the planet sits in the logo (tools/logo.py prints this)
+const LEAST := 2.6                              # the opening orbit is never faster than this
+
+var busy := false          # covering the screen, or about to
+var progress := 0.0        # how much is really loaded, 0 to 1
+var _shown := 0.0          # how much the star has drawn
+var _sky: ColorRect
+var _m: ShaderMaterial
+var _logo: TextureRect
+var _name: Label
+var _sub: Label
+var _t := 0.0
+var _cover := 0.0
+var _want := 0.0
+var _open := 0.0
+var opening := false
+var _first := false
+var _fly := -1.0           # the planet's flight into the logo, seconds
+var _flash := 0.0
+var _skip := false
+signal covered
+signal ringed              # the ring has closed
+signal opened
+
+static func logo_box(size: Vector2) -> Rect2:
+	var w := minf(1380.0, size.x * 0.86)
+	return Rect2(Vector2((size.x - w) * 0.5, 74.0), Vector2(w, w * 520.0 / 2400.0))
+
+static func logo_node() -> TextureRect:
+	var l := TextureRect.new()
+	l.texture = load("res://art/ui/logo.png")
+	l.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	l.stretch_mode = TextureRect.STRETCH_SCALE
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var m := ShaderMaterial.new()
+	m.shader = load("res://render/logo.gdshader")
+	l.material = m
+	return l
+
+func _ready() -> void:
+	layer = 20
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	_sky = ColorRect.new()
+	_m = ShaderMaterial.new()
+	_m.shader = load("res://render/curtain.gdshader")
+	_m.set_shader_parameter("planet", load("res://art/ui/planet.png"))
+	_sky.material = _m
+	_sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_sky)
+	_sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_logo = logo_node()
+	add_child(_logo)
+	for row: Array in [[64, 800, Color(1, 1, 1)], [26, 500, Color(1.0, 0.86, 0.6)]]:
+		var l := Label.new()
+		l.add_theme_font_override("font", Hud.font(row[1]))
+		l.add_theme_font_size_override("font_size", row[0])
+		l.add_theme_color_override("font_color", row[2])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(l)
+		l.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+		l.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		if _name: _sub = l
+		else: _name = l
+	_name.position.y += 170
+	_sub.position.y += 262
+	hide()
+
+## The very first thing you see.
+func begin() -> void:
+	_first = true
+	_reset()
+	_name.text = ""
+	_sub.text = ""
+	_cover = 1.0
+	_want = 1.0
+	_process(0.0)
+
+## Night falls over the level; "covered" is sent once nothing shows through.
+func close(title: String, sub: String) -> void:
+	_first = false
+	_reset()
+	_name.text = title
+	_sub.text = sub
+	_cover = 0.0
+	_want = 1.0
+
+func _reset() -> void:
+	busy = true
+	progress = 0.0
+	_shown = 0.0
+	_t = 0.0
+	_fly = -1.0
+	_flash = 0.0
+	_open = 0.0
+	opening = false
+	_skip = false
+	show()
+
+## Everything is ready: finish the orbit and open.
+func finish() -> void:
+	progress = 1.0
+	while _shown < 1.0:
+		await get_tree().process_frame
+	_flash = 1.0
+	ringed.emit()
+	if _first:
+		_fly = 0.0
+		while _fly < 1.55 and not _skip:
+			await get_tree().process_frame
+		_fly = 9.0
+	opening = true
+
+func _input(e: InputEvent) -> void:
+	if not busy:
+		return
+	if e.is_pressed() and not e.is_echo() and not e is InputEventMouseMotion:      # any button hurries the opening along
+		_skip = _t > 0.3
+	get_viewport().set_input_as_handled()
+
+func _process(dt: float) -> void:
+	if not visible:
+		return
+	dt = minf(dt, 0.05)
+	_t += dt
+	_flash = maxf(_flash - dt * 1.7, 0.0)
+	var was := _cover
+	_cover = move_toward(_cover, _want, dt * 2.8)
+	if was < 1.0 and _cover >= 1.0:
+		covered.emit()
+	# follow the real loading, but always as one smooth flight
+	var pace := 1.0 / LEAST if _first and not _skip else 2.6
+	var goal := progress if progress >= 1.0 else minf(progress, 0.94)
+	var ease := clampf(_t / 0.7, 0.05, 1.0) if _first else 1.0
+	_shown = minf(_shown + dt * minf(pace * ease, maxf(goal - _shown, 0.0) * 9.0 + (0.4 if goal >= 1.0 else 0.0)), 1.0)
+	if opening:
+		_open += dt * (0.35 + _open * 3.4)
+		if _open > 1.6:
+			hide()
+			busy = false
+			opening = false
+			opened.emit()
+	var size := _sky.size
+	var box := logo_box(size)
+	var land := Vector3(box.position.x + O.x * box.size.x, box.position.y + O.y * box.size.y, O.z * box.size.x)
+	var from := Vector3(size.x * 0.5, size.y * (0.46 if _first else 0.42), size.y * (0.15 if _first else 0.085))
+	var k := 0.0
+	if _fly > 0.0 or _first and _fly >= 0.0:
+		_fly += dt
+		k = smoothstep(0.18, 0.95, _fly)
+		k = k * k * (3.0 - 2.0 * k)
+	var at := from.lerp(land, k)
+	at.y -= sin(k * PI) * size.y * 0.035
+	_m.set_shader_parameter("size", size)
+	_m.set_shader_parameter("orb", Vector2(at.x, at.y))
+	_m.set_shader_parameter("r", at.z)
+	_m.set_shader_parameter("progress", _shown)
+	_m.set_shader_parameter("flash", _flash)
+	_m.set_shader_parameter("now", _t + 40.0)
+	_m.set_shader_parameter("cover", smoothstep(0.0, 1.0, _cover))
+	_m.set_shader_parameter("open", _open)
+	var arrive := smoothstep(0.92, 1.0, _fly) if _fly >= 0.0 else 0.0
+	var dark := smoothstep(0.0, 0.7, _t) if _first else smoothstep(0.5, 1.0, _cover)
+	_m.set_shader_parameter("show", dark * (1.0 - arrive) * (1.0 if _first else 1.0 - smoothstep(0.0, 0.12, _open)))
+	_logo.visible = _first and _fly >= 0.0
+	_logo.position = box.position
+	_logo.size = box.size
+	_logo.material.set_shader_parameter("wipe", smoothstep(0.55, 1.5, _fly))
+	_logo.material.set_shader_parameter("hide_o", 1.0 - arrive)
+	_name.modulate.a = smoothstep(0.55, 1.0, _cover) * (1.0 - smoothstep(0.0, 0.18, _open))
+	_sub.modulate.a = _name.modulate.a

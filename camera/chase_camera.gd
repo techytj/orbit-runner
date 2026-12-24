@@ -13,6 +13,9 @@ var friend: PlayerSim
 var _floor_y := 0.0
 var shake_scale := 1.0
 static var close := false
+var stage := 0.0           # 1 behind the title screen: further back, drifting
+var on_stage := false
+var _drift := 0.0
 
 func snap(p: PlayerSim) -> void:
 	focus = p.pos
@@ -46,7 +49,7 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 			var mid := Vector2(l.x, l.y)
 			focus = focus.lerp(mid * 0.5 + at * 0.5, 1.0 - exp(-4.0 * dt))
 	if p.dead_t > 0.0:      # hold still and lean in; over a drop, look down from above the clouds
-		focus = focus.lerp(p.pos + Vector2(0, 5.5 if p.cause == &"fall" else 0.0), 1.0 - exp(-13.0 * dt))
+		focus = focus.lerp(p.pos + Vector2(0, 5.5 if p.cause == &"fall" else 0.0), 1.0 - exp(-24.0 * dt))
 		_look = _look.lerp(Vector2.ZERO, 1.0 - exp(-8.0 * dt))
 	var want := 11.5 + clampf(p.speed() - 10.0, 0.0, 28.0) * 0.38 + near_planet * 0.7
 	if p.mode == PlayerSim.ORBIT:
@@ -63,7 +66,7 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 	_duel = lerpf(_duel, 1.0 if duel else 0.0, 1.0 - exp(-3.0 * dt))
 	if p.dead_t > 0.0:
 		want = 14.0 if p.cause == &"fall" else 5.6
-	_dist = lerpf(_dist, want, 1.0 - exp(-(11.0 if p.dead_t > 0.0 else 2.2) * dt))
+	_dist = lerpf(_dist, want, 1.0 - exp(-(20.0 if p.dead_t > 0.0 else 2.2) * dt))
 	fov = 42.0
 
 	var c := focus + _look + Vector2(0, 1.5) + _pair
@@ -73,9 +76,13 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 		c = at + Vector2(0, 0.15)
 		_dist = 4.2
 		_look = Vector2.ZERO
+	_drift += dt
+	stage = move_toward(stage, 1.0 if on_stage else 0.0, dt * 0.8)
+	var wide := stage * stage * (3.0 - 2.0 * stage)
+	c += Vector2(10.5 + sin(_drift * 0.11) * 3.0, 3.4 + sin(_drift * 0.17) * 0.4) * wide
 	var target := path.to3(c)
 	var back := path.side(c.x)
-	position = target + back * _dist + Vector3(0, _dist * 0.13, 0)
+	position = target + back * (_dist + 9.0 * wide) + Vector3(0, _dist * 0.13 * (1.0 - 1.5 * wide), 0)
 	# lead the view slightly into bends
 	position -= path.dir3(Vector2(1, 0), c.x) * _look.x * 0.12
 	look_at(target, Vector3.UP)

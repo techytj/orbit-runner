@@ -1,0 +1,12 @@
+# Maintainer: TechyTJ <https://github.com/techytj>
+pkgname=orbit-runner
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc="2.5D space platformer with loops, slingshots and a boss"
+arch=('x86_64')
+url="https://github.com/techytj/orbit-runner"
+license=('MIT' 'OFL-1.1' 'CC0-1.0')
+depends=('vulkan-icd-loader' 'libx11' 'libxcursor' 'libxext' 'libxinerama' 'libxrandr' 'libxi' 'libxkbcommon' 'alsa-lib' 'hicolor-icon-theme')
+optdepends=('vulkan-driver: a graphics driver with Vulkan (needed, if you do not have one yet)' 'libpulse: sound through PulseAudio or PipeWire')
+options=('!strip' '!debug')
+package() { cp -a /stage/root/. "$pkgdir/"; }

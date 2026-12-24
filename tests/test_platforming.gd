@@ -75,7 +75,8 @@ func _initialize() -> void:
 	check("strike in the air spins, no lock-on to creatures", p.twirl > 0.0 and p.mode == PlayerSim.AIR and w.creatures[0].alive)
 
 	scene(func(c: Course) -> void: c.creature("trundler", Vector2(9, 0)))
-	run(2.5)
+	for i in 300:
+		if p.dead_t == 0.0: run(DT)
 	check("touching one ends the run when small", p.dead_t > 0.0 and p.deaths == 0)
 	for i in 240:
 		if p.deaths == 0: run(DT)

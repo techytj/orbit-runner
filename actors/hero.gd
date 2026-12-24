@@ -355,10 +355,10 @@ func update(f: float, dt: float) -> void:
 	_flip = move_toward(_flip, 0.0, 13.0 * dt) if not ground else 0.0
 	var yaw_spin := (1.0 - p.twirl / 0.32) * TAU * 2.0 if p.twirl > 0.0 else 0.0
 	var rot := Basis(Vector3.UP, yaw_spin) * Basis(Vector3.BACK, _spin)
-	if s == "gone": rot = Basis(Vector3.BACK, p.dead_t * 7.5) * Basis(Vector3.RIGHT, -0.35)
+	if s == "gone": rot = Basis(Vector3.BACK, p.dead_t * 15.0) * Basis(Vector3.RIGHT, -0.35)
 	# small until powered up; growing and shrinking pops between sizes
 	_size = lerpf(_size, 0.82 if p.power == 0 else 1.0, 1.0 - exp(-14.0 * dt))
-	_born = minf(_born + dt / 0.45, 1.0)
+	_born = minf(_born + dt / 0.25, 1.0)
 	var shown := _size * lerpf(0.05, 1.0, 1.0 - pow(1.0 - _born, 3.0))
 	if p.mode == PlayerSim.WARP:
 		shown *= maxf(absf(p.warp_t * 2.0 - 1.0), 0.02)
@@ -366,7 +366,7 @@ func update(f: float, dt: float) -> void:
 	for s2: Array in _suit:
 		s2[0].albedo_color = (s2[1] as Color).lerp(s2[2], _heat)
 	_light.light_color = Color(0.75, 0.85, 1.0).lerp(Color(1.0, 0.55, 0.25), _heat)
-	_light.light_energy = 1.1 + (6.0 * smoothstep(0.12, 0.43, p.dead_t) if not p.burst else -1.1) + 9.0 * (1.0 - _born)
+	_light.light_energy = 1.1 + (6.0 * smoothstep(0.06, 0.21, p.dead_t) if not p.burst else -1.1) + 9.0 * (1.0 - _born)
 	_model.visible = not p.burst and (p.hurt_t <= 0.0 or _born < 1.0 or fmod(p.hurt_t, 0.14) < 0.09)
 	var mid := Vector3(0, 0.13, 0)      # spin round his middle, not his feet
 	var low := Vector3(0, -0.10, 0) if balled else Vector3.ZERO

@@ -1,27 +1,30 @@
-# Orbit Runner
+<p align="center"><img src="art/ui/logo.png" width="760" alt="Orbit Runner"></p>
 
-A 2.5D platformer about a tiny star-born runner. Built for Fedora Linux first, Windows second.
+A 2.5D space platformer about a small star-born runner on a broken moon. Some of it is careful jumping, some of it is pure speed, and some of it is swinging round planets and letting go at the right moment. It's free, works offline and collects nothing.
 
-**Status:** World 1, The Shattered Halo, can be played from start to finish: a hub, five levels, a boss, a hidden exit, original music, saves and two-player co-op.
+![Start screen](docs/title.jpg)
 
-- Play: `./play.sh`
-- Go straight to a level (1 to 5; 6 and 7 are practice courses): `./play.sh -- --course=2`
-- Watch the bot play a level: `./play.sh -- --bot --course=1`
-- Make the sound again (needs numpy and ffmpeg): `tools/sound/score.py` for music, `tools/sound/ambience.py` for the air of each level, `tools/sound/effects.py` for effects. Add names to redo only some
-- Fetch the scanned rocks, plants and cloth (`play.sh` does this the first time): `tools/fetch_assets.py`
-- Run every check: `tools/regress.sh`
-- Take a picture: `tools/shot.sh out.png 18.5`
-- Measure speed: `tools/shot.sh bench 12 2560 1440`
+## Download
 
-**Two players:** with two controllers, press A on the second to join and View to leave. With one, choose "Second player: join" in the pause menu: player one has the controller, player two the keyboard.
+Get it for Windows, Fedora, Debian/Ubuntu or Arch from the [Releases page](https://github.com/techytj/orbit-runner/releases/latest). The install steps are there too.
 
-**Menus:** left stick, d-pad or arrows to move, A or Enter to choose, B or Esc to go back, left and right to change a setting. Music, effects and world sounds each have their own volume.
+You need a graphics card with Vulkan (most from the last eight years or so) and about 550 MB of space. A controller is best, but the keyboard works for everything.
 
-**Graphics settings** (pause, Settings), measured at 1440p on an RTX 3070 Ti: Low 4.9 ms a frame, Medium 5.8, High 7 to 9, Ultra 11.4. 60 fps needs 16.7 or less.
+## What's in it
 
-Progress is saved in `~/.local/share/godot/app_userdata/Orbit Runner/progress.json`.
+World 1, The Shattered Halo:
 
-The engine is Godot 4.7.1, kept in `.tools/` (not in git). All movement numbers are at the top of `sim/player_sim.gd`.
+| | |
+|---|---|
+| ![First Light](docs/first-light.jpg) **First Light**: learn to run, jump and stomp | ![Ringway](docs/ringway.jpg) **Ringway**: loops, rails and speed |
+| ![Hollow Moon](docs/hollow-moon.jpg) **Hollow Moon**: caves, secrets and a hidden exit | ![Starfall Symphony](docs/starfall.jpg) **Starfall Symphony**: platforms that move to the beat |
+| ![The Magnetar](docs/magnetar.jpg) **The Magnetar**: a chase, then a boss | |
+
+There are five medals to find in each level, best times to beat, power-ups, a creature you can ride, and two-player co-op.
+
+This is an early version. It has one world so far.
+
+## Controls
 
 | | Controller | Keyboard |
 |---|---|---|
@@ -29,12 +32,44 @@ The engine is Godot 4.7.1, kept in `.tools/` (not in git). All movement numbers 
 | Jump, hold in the air to glide | A | Space |
 | Strike: spin, home in on drones, throw fire with solar power | X | J |
 | Carry a shell (hold), throw it (let go) | X | J |
-| Run (hold); hold when still to charge a dash | B or RB | K or Shift |
-| Orbit (hold) | RT or Y | L or E |
-| Roll, slam, enter a wormhole | Down | Down or S |
+| Run faster (hold); hold when still to charge a dash | B or RB | K or Shift |
+| Orbit (hold near a planet or anchor, let go to sling away) | RT or Y | L or E |
+| Roll, slam, enter a door | Down | Down or S |
 | Riding: second leap in the air | A | Space |
 | Riding: charge | X | J |
 | Riding: hop off | Down + A | Down + Space |
 | Back to checkpoint | View | R |
-| Skip the rest of losing a life | A | Space |
 | Pause | Menu | Esc |
+| Full screen or window | | F11 |
+
+In menus, use the stick, d-pad or arrows to move, A or Enter to choose, and B or Esc to go back.
+
+**Two players:** with two controllers, press A on the second one to join and View to leave. With one controller, choose "Second player: join" in the pause menu. Player one keeps the controller and player two gets the keyboard.
+
+**If it runs slowly:** open Settings and lower Graphics. High is meant for a mid-range gaming card at 1440p. On an RTX 3070 Ti it takes 7 to 10 ms a frame there, and 60 fps needs under 16.7.
+
+Your progress is saved in `~/.local/share/godot/app_userdata/Orbit Runner` on Linux and `%APPDATA%\Godot\app_userdata\Orbit Runner` on Windows.
+
+## Building it yourself
+
+You need Linux, Python 3 and [Godot 4.7.1](https://godotengine.org/download/archive/4.7.1-stable/).
+
+1. Put the Godot program at `.tools/godot/godot`.
+2. Run `./play.sh`. The first time, it downloads the scanned rocks and plants from Poly Haven (about 200 MB).
+
+| | |
+|---|---|
+| Go straight to a level (1 to 5) | `./play.sh -- --course=2` |
+| Watch a bot play it | `./play.sh -- --bot --course=1` |
+| Run every check | `tools/regress.sh` |
+| Take a picture without a window (needs gamescope) | `tools/shot.sh out.png 18.5` |
+| Measure speed | `tools/shot.sh bench 12 2560 1440` |
+| Make the sound again (needs numpy and ffmpeg) | `tools/sound/score.py`, `ambience.py`, `effects.py` |
+| Draw the logo and icon again | `tools/logo.py` |
+| Build all the packages | `packaging/build.sh` |
+
+The game rules are in `sim/`, which knows nothing about graphics, so a bot can play whole levels in a second or two for testing. The movement numbers are at the top of `sim/player_sim.gd`.
+
+## Credits and licence
+
+The code, characters, music and sounds were made for this game and are under the [MIT licence](LICENSE). The scanned rocks, plants and cloth are from [Poly Haven](https://polyhaven.com) (CC0), the typeface is [Inter](https://rsms.me/inter/), and it runs on the [Godot Engine](https://godotengine.org).

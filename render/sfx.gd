@@ -93,7 +93,13 @@ func play(e: StringName, step := 0, at := Vector3.INF, gain := 0.0) -> void:
 		p.pitch_scale = pitch
 		p.play()
 		return
+	if e == &"reborn":      # he is back: whatever was still ringing gets out of the way
+		for old in _flat:
+			if old.playing and old.has_meta("dying"):
+				create_tween().tween_property(old, "volume_db", -50.0, 0.6)
 	var a := _flat[_nf]
+	a.remove_meta("dying")
+	if e in [&"death", &"burst"]: a.set_meta("dying", true)
 	_nf = (_nf + 1) % _flat.size()
 	a.stream = takes[k]
 	a.bus = "Menu" if String(e).begins_with("menu") else "Effects"

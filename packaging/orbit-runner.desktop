@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Orbit Runner
+GenericName=Platform game
+Comment=Run, loop and slingshot across a shattered moon
+Exec=orbit-runner
+Icon=orbit-runner
+Terminal=false
+Categories=Game;ArcadeGame;
+Keywords=platformer;platform;space;runner;
+StartupWMClass=Orbit Runner

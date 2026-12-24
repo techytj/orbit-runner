@@ -2,6 +2,7 @@ class_name Hud
 extends CanvasLayer
 ## Readouts, level titles, results, the boss's health, and the pause and settings menus.
 
+signal begun      # Play was chosen on the title screen
 signal restart
 signal go_hub
 signal second       # player two in or out
@@ -39,7 +40,9 @@ var _main_box: VBoxContainer
 var _set_box: VBoxContainer
 var _fade: ColorRect
 var _intro: Control
-var _intro_go: Label
+var _logo: TextureRect
+var _play_box: VBoxContainer
+var busy := false         # the curtain is moving: nothing can be pressed
 var hush := false         # clear the screen while he is dying
 var waiting := false      # on the title screen
 var _wait_t := 0.0
@@ -47,12 +50,10 @@ var _fade_to := 0.0
 var in_hub := false
 static var _fonts := {}
 
-static func font(weight: int) -> SystemFont:
+static func font(weight: int) -> Font:
 	if not _fonts.has(weight):
-		var f := SystemFont.new()
-		f.font_names = PackedStringArray(["Inter", "Noto Sans", "Segoe UI", "sans-serif"])
-		f.font_weight = weight
-		_fonts[weight] = f
+		var name := "ExtraBold" if weight >= 700 else "SemiBold" if weight >= 600 else "Medium" if weight >= 500 else "Regular"
+		_fonts[weight] = load("res://art/fonts/Inter-%s.ttf" % name)
 	return _fonts[weight]
 
 func _label(size: int, preset: int, at: Vector2, align := HORIZONTAL_ALIGNMENT_LEFT, up: Control = null, weight := 600) -> Label:
@@ -129,17 +130,13 @@ func _ready() -> void:
 	veil.stretch_mode = TextureRect.STRETCH_SCALE
 	_intro.add_child(veil)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var big := _label(176, Control.PRESET_CENTER_TOP, Vector2(0, 130), C, _intro, 800)
-	big.text = "ORBIT RUNNER"
-	big.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
-	big.add_theme_color_override("font_shadow_color", Color(0.25, 0.5, 1.0, 0.45))
-	big.add_theme_constant_override("shadow_offset_y", 0)
-	big.add_theme_constant_override("shadow_outline_size", 34)
-	var sub := _label(34, Control.PRESET_CENTER_TOP, Vector2(0, 340), C, _intro, 500)
-	sub.text = "World 1: The Shattered Halo"
+	_logo = Curtain.logo_node()
+	_intro.add_child(_logo)
+	var sub := _label(26, Control.PRESET_CENTER_TOP, Vector2(0, 372), C, _intro, 600)
+	sub.text = "T H E   S H A T T E R E D   H A L O"
 	sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
-	_intro_go = _label(38, Control.PRESET_CENTER_BOTTOM, Vector2(0, -170), C, _intro, 600)
 	_intro.hide()
+	move_child(_intro, _pause.get_index())      # the menu sits on top of the shading
 	_fade = ColorRect.new()
 	_fade.color = Color(0.01, 0.01, 0.03, 0.0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -155,7 +152,7 @@ func _button(text: String, act: Callable) -> Button:
 	for state: String in ["normal", "hover", "focus", "pressed"]:
 		var sb := StyleBoxFlat.new()
 		var hot := state != "normal"
-		sb.bg_color = Color(0.32, 0.55, 1.0, 0.32) if hot else Color(1, 1, 1, 0.06)
+		sb.bg_color = Color(0.20, 0.40, 0.92, 0.72) if hot else Color(0.03, 0.05, 0.12, 0.55)
 		sb.border_color = Color(0.6, 0.8, 1.0, 0.9) if hot else Color(1, 1, 1, 0.14)
 		sb.set_border_width_all(2 if hot else 1)
 		sb.set_corner_radius_all(16)
@@ -188,6 +185,11 @@ func _make_pause() -> void:
 	_main_box.add_child(_two_button)
 	_main_box.add_child(_button("Settings", func() -> void: _show(_set_box)))
 	_main_box.add_child(_button("Quit", func() -> void: get_tree().quit()))
+	_play_box = _box()
+	_play_box.add_child(_button("Play", _play))
+	_play_box.add_child(_button("Settings", func() -> void: _show(_set_box)))
+	_play_box.add_child(_button("Quit", func() -> void: get_tree().quit()))
+	_play_box.hide()
 	_set_box = _box()
 	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []]]:
 		var b := _button("", func() -> void: pass)
@@ -195,7 +197,7 @@ func _make_pause() -> void:
 		b.pressed.connect(func() -> void: _turn(b, 1, true))
 		_set_box.add_child(b)
 		_name(b)
-	_set_box.add_child(_button("Back", func() -> void: _show(_main_box)))
+	_set_box.add_child(_button("Back", func() -> void: _show(_home())))
 	_set_box.hide()
 	_foot = Label.new()
 	_foot.add_theme_font_override("font", font(500))
@@ -225,21 +227,45 @@ func _turn(b: Button, by: int, wrap: bool) -> void:
 	changed.emit()
 
 func _show(box: VBoxContainer) -> void:
-	for b in [_main_box, _set_box]:
+	for b in [_main_box, _set_box, _play_box]:
 		b.visible = b == box
 	(box.get_child(0) as Button).grab_focus()
 
+## The menu that settings goes back to.
+func _home() -> VBoxContainer:
+	return _play_box if waiting else _main_box
+
+func _play() -> void:
+	waiting = false
+	closed = true
+	_pause.hide()
+	_pause.color.a = 0.72
+	_lower(0.0)
+	_title_t = 0.0
+	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+	begun.emit()
+
+## On the title screen the menus sit lower, under the logo.
+func _lower(by: float) -> void:
+	for b: Control in [_play_box, _set_box]:
+		b.offset_top = by
+		b.offset_bottom = by
+
 ## One step back: from settings to the menu, from the menu to the game.
 func back() -> void:
+	if waiting and not _set_box.visible:
+		return
 	tick.emit(&"menu_back")
 	if _set_box.visible:
-		_show(_main_box)
-		(_main_box.get_child(4) as Button).grab_focus()
+		_show(_home())
+		(_home().get_child(1 if waiting else 4) as Button).grab_focus()
 	else:
 		toggle_pause()
 
 ## Move through the menu with stick, d-pad or arrow keys; holding a direction repeats.
 func _steer(dt: float) -> void:
+	if busy:
+		return
 	var v := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
 	var way := Vector2i.ZERO
 	if _centre:
@@ -265,7 +291,7 @@ func _steer(dt: float) -> void:
 		return
 	var at := get_viewport().gui_get_focus_owner()
 	if at == null or not at.is_visible_in_tree():
-		(_set_box if _set_box.visible else _main_box).get_child(0).grab_focus()
+		(_set_box if _set_box.visible else _home()).get_child(0).grab_focus()
 		return
 	if way.x != 0 and at.has_meta("row"):
 		_turn(at as Button, way.x, false)
@@ -293,12 +319,8 @@ func _input(e: InputEvent) -> void:
 		pad = true
 	elif e is InputEventKey:
 		pad = false
-	if waiting:
-		if _wait_t > 0.4 and (e.is_action_pressed("jump") or e.is_action_pressed("ui_accept")):
-			waiting = false
-			_title_t = 0.0
-		if not e.is_action_pressed("pause"):
-			return
+	if busy:
+		return
 	if _pause.visible:
 		if e.is_action_pressed("ui_cancel"):      # B or Esc
 			back()
@@ -311,7 +333,7 @@ func _input(e: InputEvent) -> void:
 					_tap = {"ui_up": Vector2i.UP, "ui_down": Vector2i.DOWN, "ui_left": Vector2i.LEFT, "ui_right": Vector2i.RIGHT}[a]
 				get_viewport().set_input_as_handled()
 				return
-	if e.is_action_pressed("pause"):
+	if e.is_action_pressed("pause") and not waiting:
 		tick.emit(&"menu_back" if _pause.visible else &"menu_pick")
 		toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -329,6 +351,12 @@ func intro() -> void:
 	_wait_t = 0.0
 	_intro.modulate.a = 1.0
 	_intro.show()
+	_centre = true
+	_lower(190.0)
+	_pause.color.a = 0.0
+	_pause.show()
+	_show(_play_box)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func fade(to: float) -> void:
 	_fade_to = to
@@ -351,12 +379,14 @@ func _process(dt: float) -> void:
 	_title_t += dt
 	_wait_t += dt
 	if _pause.visible:
-		Mixer.muffle(0.75, dt)      # the world goes on behind a door
-		_foot.text = ("A  Choose      B  Back" if pad else "Enter  Choose      Esc  Back") + ("      ‹ ›  Change" if _set_box.visible else "")
+		if not waiting: Mixer.muffle(0.75, dt)      # the world goes on behind a door
+		_foot.text = ("A  Choose" if pad else "Enter  Choose") + ("" if _play_box.visible else "      B  Back" if pad else "      Esc  Back") + ("      ‹ ›  Change" if _set_box.visible else "")
 		_steer(dt)
 	if _intro.visible:
-		_intro_go.text = "Press A" if pad else "Press Space"
-		_intro_go.modulate.a = 0.65 + 0.35 * sin(_wait_t * 2.6)
+		var at := Curtain.logo_box(_intro.size)
+		_logo.position = at.position
+		_logo.size = at.size
+		_logo.material.set_shader_parameter("glint", fmod(_wait_t, 7.0) * 0.9 - 2.6)
 		if not waiting:
 			_intro.modulate.a -= dt * 2.5
 			_intro.visible = _intro.modulate.a > 0.0

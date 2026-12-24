@@ -6,12 +6,23 @@ var _hold := 0.0
 var _strike := false
 var _way := 0.0
 
+var _lost := 0
+var _rest := 0.0
+
 func think(p: PlayerSim, dt: float) -> PlayerInput:
 	var w := p.world
 	var i := PlayerInput.new()
 	i.x = 1.0
 	_hold = maxf(_hold - dt, 0.0)
 	i.dash = p.mode != PlayerSim.GROUND and p._was.dash or absf(p.gs) > 5.0
+	if p.deaths != _lost:      # like a person, never set off twice on quite the same beat
+		_lost = p.deaths
+		_rest = fmod(p.deaths * 0.41, 1.7) if p.deaths > 1 else 0.0
+	if _rest > 0.0 and p.mode == PlayerSim.GROUND and p.dead_t == 0.0:
+		_rest -= dt
+		i.x = 0.0
+		i.dash = false
+		return i
 	if p.deaths % 2 == 1:      # that didn't work, so take it slower this time
 		i.dash = false
 	i.jump = _hold > 0.0

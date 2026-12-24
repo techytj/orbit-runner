@@ -21,6 +21,8 @@ var _shots: Array[MeshInstance3D] = []
 var _star: Node3D
 var _shot_mesh: SphereMesh
 
+static var built := 0.0      # how far the level being made has got, for the curtain
+
 static func glow(c: Color, e := 2.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -33,7 +35,10 @@ static func glow(c: Color, e := 2.0) -> StandardMaterial3D:
 func setup(world: WorldSim, p: CoursePath) -> void:
 	w = world
 	path = p
+	var some := 0
 	for c in w.terrain.chains:
+		some += 1
+		built = 0.05 + 0.25 * some / w.terrain.chains.size()
 		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate"]:
 			if c.base < INF:
 				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
@@ -41,13 +46,17 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 				_planet(c)
 			else:
 				_chain(c)
+	built = 0.30
 	_platforming()
+	built = 0.42
 	extras = Extras.new()
 	add_child(extras)
 	extras.setup(w, path)
+	built = 0.5
 	scenery = Scenery.new()
 	add_child(scenery)
 	scenery.setup(w, path)
+	built = 0.95
 	var dust_mesh := _star_mesh(0.27, Color(1.0, 0.74, 0.30))
 	for d in w.dust:
 		_dust.append(_mesh(dust_mesh, path.to3(d.pos)))

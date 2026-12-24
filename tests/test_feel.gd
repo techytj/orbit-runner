@@ -93,7 +93,7 @@ func _init() -> void:
 		check("lost to a %s: bursts, then back at the checkpoint" % why, burst and p.deaths == 1 and p.pos.distance_to(p.spawn) < 0.5 and absf(t - PlayerSim.FAREWELL) < 0.05, "%.2f s" % t)
 	p = flat()
 	p.die(&"hit")
-	go(p, 0.8)
+	go(p, 0.5)
 	var j := PlayerInput.new()
 	j.jump = true
 	p.step(j, DT)

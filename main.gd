@@ -56,6 +56,13 @@ var _frames: Array[float] = []
 var _cpu: Array[float] = []
 var _last_us := 0
 var _logic_us := 0
+var curtain: Curtain
+var quick := false         # no opening and no curtain: tests, pictures and timing runs
+var curtained := false     # for the test of the opening, which has no screen
+var loading := false       # a level is being built behind the curtain
+var _worker: Thread
+var ahead := 0.0           # share of the opening spent reading files
+var _keep: Array = []      # things loaded early, held so they stay ready
 
 static func bind(name: String, keys: Array, buttons: Array, axes: Array = []) -> void:
 	if InputMap.has_action(name):
@@ -137,9 +144,16 @@ func _ready() -> void:
 	_environment()
 	hud = Hud.new()
 	add_child(hud)
-	hud.restart.connect(_start)
+	quick = quick or _shot != "" or _bench > 0.0 or DisplayServer.get_name() == "headless" and not curtained
+	curtain = Curtain.new()
+	add_child(curtain)
+	if not quick: curtain.begin()
+	hud.restart.connect(func() -> void:
+		if quick: _start()
+		else: _go(course))
 	hud.go_hub.connect(func() -> void: _from = maxi(course, 0); _go(-1))
 	hud.changed.connect(_settings)
+	hud.begun.connect(func() -> void: cam.on_stage = false)
 	hud.two = two
 	hud.second.connect(func() -> void: _join(not two, -1))
 	Mixer.setup()
@@ -157,6 +171,10 @@ func _ready() -> void:
 	cam = ChaseCamera.new()
 	add_child(cam)
 	_settings()
+	if not quick:
+		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
+		_open_up()
+		return
 	_start()
 	if _shot == "" and _bench == 0.0:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
@@ -180,7 +198,83 @@ func _go(to: int) -> void:
 	if _leaving <= 0.0:
 		_to = to
 		_leaving = 0.45
-		hud.fade(1.0)
+		if quick:
+			hud.fade(1.0)
+		else:
+			hud.busy = true
+			var n := "The Halo" if to < 0 else WorldOne.LEVELS[to] if to < 5 else "Practice"
+			var best := Save.level(to)
+			var line := "World 1" if to < 0 else "World 1  ·  Level %d" % (to + 1) if to < 5 else ""
+			curtain.close(n, line + ("  ·  Best %s" % Hud.clock(best.time) if to >= 0 and best.has("time") else ""))
+
+## The opening: the star flies its orbit while the first level is made ready.
+func _open_up() -> void:
+	loading = true
+	await get_tree().process_frame
+	music.play("hub" if course < 0 else TRACKS[course])
+	Materials.noise()      # generated textures must be started on the main thread
+	await _load_level(true)
+	if course < 0 and not bot:
+		hud.intro()
+		cam.stage = 1.0
+		cam.on_stage = true
+	await _settle()
+	curtain.ringed.connect(func() -> void: sfx.play(&"reborn"), CONNECT_ONE_SHOT)
+	await _raise()
+
+func _raise() -> void:
+	await curtain.finish()
+	if course >= 0: music.restart()
+	await curtain.opened
+	hud.busy = false
+
+## True while the level waits, ready, behind the curtain.
+func _held() -> bool:
+	return curtain.busy and not curtain.opening and _leaving <= 0.0
+
+## Build the next level on another thread, so the curtain keeps moving.
+func _load_level(first := false) -> void:
+	loading = true
+	var out := {}
+	CourseView.built = 0.0
+	_worker = Thread.new()
+	_worker.start(_make.bind(course, _from, out, first))
+	while _worker.is_alive():
+		curtain.progress = ahead + (1.0 - ahead) * CourseView.built if first else CourseView.built
+		await get_tree().process_frame
+	_worker.wait_to_finish()
+	_start(out)
+
+## Let the first few pictures, which prepare the graphics card, happen out of sight.
+func _settle() -> void:
+	loading = false
+	hud.busy = true
+	var good := 0
+	for i in 90:
+		var t := Time.get_ticks_usec()
+		await get_tree().process_frame
+		good = good + 1 if Time.get_ticks_usec() - t < 30000 else 0
+		if i > 8 and good > 5: break
+
+func _make(which: int, door: int, out: Dictionary, first: bool) -> void:
+	if first:
+		var all := Materials.wanted()
+		all.append_array(["res://art/models/hero.glb", "res://art/models/ride.glb"])
+		for f in all: ResourceLoader.load_threaded_request(f, "", true)
+		for i in all.size():
+			_keep.append(ResourceLoader.load_threaded_get(all[i]))
+			ahead = 0.6 * (i + 1) / all.size()
+	out.world = _world(which)
+	Themes.use(out.world.theme)
+	out.path = CoursePath.new(out.world.bends, out.world.reach() + 60.0)
+	out.view = CourseView.new()
+	out.view.setup(out.world, out.path)
+
+static func _world(which: int) -> WorldSim:
+	return WorldOne.hub(Save.unlocked(), Save.early()) if which < 0 else WorldOne.build(which) if which < 5 else PlatformCourse.build() if which == 5 else TestCourse.build()
+
+func _exit_tree() -> void:
+	if _worker and _worker.is_started(): _worker.wait_to_finish()
 
 func _next() -> void:
 	_from = player.portal if player.secret else mini(course + 1, 4)
@@ -210,16 +304,18 @@ func _settings() -> void:
 	_sun.directional_shadow_max_distance = [60.0, 85.0, 110.0, 150.0][q]
 	_lens.dof_blur_far_enabled = q >= 1
 
-func _start() -> void:
+const TRACKS := ["dawn", "gold", "hollow", "aurora", "storm", "dawn", "gold"]
+
+func _start(ready := {}) -> void:
 	var began := Time.get_ticks_msec()
 	_done = 0.0
 	if view:
 		view.queue_free()
 		hero.queue_free()
 		if friend: friend.queue_free()
-	world = WorldOne.hub(Save.unlocked(), Save.early()) if course < 0 else WorldOne.build(course) if course < 5 else PlatformCourse.build() if course == 5 else TestCourse.build()
+	world = ready.world if ready else _world(course)
 	_light(world.theme)
-	path = CoursePath.new(world.bends, world.reach() + 60.0)
+	path = ready.path if ready else CoursePath.new(world.bends, world.reach() + 60.0)
 	if course < 0:
 		world.start = world.portals[_from].pos + Vector2(-3.0, 0.3)
 	player = PlayerSim.new(world)
@@ -230,9 +326,10 @@ func _start() -> void:
 		if _at.size() > 3:      # start in the saddle
 			world.creatures.append({kind = "ride", pos = player.pos, vel = Vector2.ZERO, dir = 1.0, state = "idle", alive = true, home = player.pos, grace = 0.0, r = 0.45, t = 0.0})
 			player._mount(world.creatures[-1])
-	view = CourseView.new()
+	view = ready.view if ready else CourseView.new()
 	add_child(view)
-	view.setup(world, path)
+	if not ready: view.setup(world, path)
+	view.scenery.motes()
 	hero = Hero.new()
 	add_child(hero)
 	hero.setup(player, path)
@@ -249,7 +346,8 @@ func _start() -> void:
 	hud.in_hub = course < 0
 	var best := Save.level(course)
 	hud.title(world.name if world.name != "" else "Practice", "World 1" if course < 0 else ("Best  %s" % Hud.clock(best.time) if best.has("time") else "World 1  ·  Level %d" % (course + 1)) if course < 5 else "")
-	music.play("hub" if course < 0 else ["dawn", "gold", "hollow", "aurora", "storm", "dawn", "gold"][course])
+	if not quick and course >= 0: hud._title_t = 9.0      # the curtain has already said where this is
+	music.play("hub" if course < 0 else TRACKS[course])
 	if course >= 0: music.restart()
 	sfx.tune(world.theme if course >= 0 else "hub")
 	air.level(world.theme if course >= 0 else "hub", world, path, view.scenery.falls)
@@ -479,7 +577,7 @@ func _react() -> void:
 			&"slam": _stop = 0.05; cam.bump(0.8); _rumble(0.9, 0.6, 0.2)
 			&"dash", &"boost", &"sling", &"spring": cam.bump(0.3); _rumble(0.2, 0.5, 0.14)
 			&"death":
-				_stop = 0.03      # in slow time, so about a tenth of a second
+				_stop = 0.012     # in slow time, so about a tenth of a second
 				bye.begin(player.power == 2)
 				cam.bump(0.9)
 				_rumble(1.0, 1.0, 0.45)
@@ -521,6 +619,8 @@ func _physics_process(dt: float) -> void:
 	_logic_us += Time.get_ticks_usec() - t0
 
 func _advance(dt: float) -> void:
+	if loading or player == null or _held():
+		return
 	if _stop > 0.0:
 		_stop -= dt
 		hero.remember()
@@ -537,8 +637,14 @@ func _advance(dt: float) -> void:
 		_leaving -= dt
 		if _leaving <= 0.0:
 			course = _to
-			_start()
-			hud.fade(0.0)
+			if quick:
+				_start()
+				hud.fade(0.0)
+			else:
+				await _load_level()
+				await _settle()
+				await _raise()
+			return
 	if player.finished:
 		if _done == 0.0:
 			var got := 0
@@ -554,6 +660,8 @@ func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("fullscreen"):
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
+	if loading or player == null:
+		return
 	var t0 := Time.get_ticks_usec()
 	var real := dt / maxf(Engine.time_scale, 0.01)
 	Engine.time_scale = Farewell.pace(player)
@@ -565,7 +673,7 @@ func _process(dt: float) -> void:
 	view.scenery.follow(hero.global_position, dt)
 	hud.hush = player.dead_t > 0.0
 	hud.update(player, secs)
-	if world.theme == "aurora" and course == 3:
+	if world.theme == "aurora" and course == 3 and not _held():
 		music.follow(world.time)
 	music.update(player, minf(real, 0.05))
 	air.update(player, cam.global_position, minf(real, 0.05))

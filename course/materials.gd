@@ -8,6 +8,18 @@ const TINT := {"rock_moss_set_01": Color(0.62, 0.74, 0.86), "rock_moss_set_02": 
 	"rock_face_01": Color(0.86, 0.94, 1.1), "rock_face_02": Color(0.90, 0.97, 1.12), "namaqualand_cliff_01": Color(0.52, 0.66, 0.92)}
 const DIR := "res://art/scans/"
 
+const SURFACES := ["rocky_terrain_02", "rock_face_03", "rock_boulder_dry", "rock_tile_floor", "metal_plate_02", "rough_linen", "denim_fabric", "fabric_leather_02"]
+const MODELS := ["moon_rock_01", "moon_rock_03", "moon_rock_05", "moon_rock_07", "rock_moss_set_01", "rock_moss_set_02", "rock_face_01", "rock_face_02",
+	"namaqualand_cliff_01", "fern_02", "shrub_sorrel_01", "flower_empodium", "modular_fort_01", "quiver_tree_01", "quiver_tree_02"]
+
+## Everything heavy a level can need, for reading side by side while the game opens.
+static func wanted() -> PackedStringArray:
+	var out := PackedStringArray()
+	for n: String in MODELS: out.append("%s%s/%s.gltf" % [DIR, n, n])
+	for n: String in SURFACES:
+		for p: String in ["diff", "nor", "arm"]: out.append("%s%s/%s_%s.jpg" % [DIR, n, n, p])
+	return out
+
 static func tex(name: String, part: String) -> Texture2D:
 	return load("%s%s/%s_%s.jpg" % [DIR, name, name, part])
 

@@ -7,6 +7,7 @@ func check(what: String, good: bool) -> void:
 func key(code: Key, on: bool) -> void:
 	var e := InputEventKey.new()
 	e.physical_keycode = code
+	e.keycode = code
 	e.pressed = on
 	Input.parse_input_event(e)
 func tap(code: Key) -> void:

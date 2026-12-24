@@ -185,7 +185,7 @@ func share(b: PlayerSim) -> void:
 
 ## Losing a life takes a moment: he is thrown up (or swallowed by the clouds), bursts into
 ## stardust, and only then does the level go back to the last checkpoint.
-const FAREWELL := 1.45
+const FAREWELL := 0.72
 var dead_t := 0.0          # 0 while alive
 var cause: StringName
 var burst := false         # he has turned to stardust
@@ -201,19 +201,19 @@ func die(why: StringName) -> void:
 	cause = why
 	burst = false
 	normal = Vector2(0, 1)
-	vel = Vector2(clampf(vel.x * 0.15, -2.0, 2.0) - facing * 1.5, 11.5) if why != &"fall" else Vector2(vel.x * 0.2, -9.0)
+	vel = Vector2(clampf(vel.x * 0.15, -2.0, 2.0) - facing * 2.5, 17.0) if why != &"fall" else Vector2(vel.x * 0.2, -9.0)
 	events.append(&"death")
 
 func _farewell(jump_down: bool, dt: float) -> void:
 	dead_t += dt
 	if not burst:
-		vel.y -= 27.0 * dt
+		vel.y -= 60.0 * dt
 		pos += vel * dt
-		if dead_t > (0.10 if cause == &"fall" else 0.43):
+		if dead_t > (0.05 if cause == &"fall" else 0.21):
 			burst = true
 			vel = Vector2.ZERO
 			events.append(&"burst")
-	if dead_t >= FAREWELL or (jump_down and dead_t > 0.75):      # jump again to hurry back
+	if dead_t >= FAREWELL or (jump_down and dead_t > 0.40):      # jump again to hurry back
 		respawn()
 
 func respawn() -> void:

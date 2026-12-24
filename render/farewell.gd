@@ -104,6 +104,8 @@ func _spray(n: int, secs: float, size: float, col: Color) -> GPUParticles3D:
 	add_child(g)
 	return g
 
+const SNAP := 2.0      # how briskly the light plays out
+
 func begin(second: bool) -> void:
 	_t = -1.0
 	var warm := Color(1.0, 0.74, 0.40) if second else Color(0.55, 0.76, 1.0)
@@ -138,18 +140,18 @@ static func pace(p: PlayerSim) -> float:
 	if p.dead_t <= 0.0:
 		return 1.0
 	if p.cause == &"fall":
-		return lerpf(0.5, 1.0, smoothstep(0.15, 0.4, p.dead_t))
-	return lerpf(0.26, 1.0, smoothstep(0.10, 0.36, p.dead_t)) if p.dead_t < 0.43 else lerpf(0.45, 1.0, smoothstep(0.43, 0.62, p.dead_t))
+		return lerpf(0.5, 1.0, smoothstep(0.08, 0.2, p.dead_t))
+	return lerpf(0.26, 1.0, smoothstep(0.05, 0.18, p.dead_t)) if p.dead_t < 0.21 else lerpf(0.45, 1.0, smoothstep(0.21, 0.31, p.dead_t))
 
 ## dt is real time, whatever the speed of the game.
 func update(p: PlayerSim, cam: Camera3D, hero_at: Vector3, dt: float) -> void:
 	_now += dt
-	_reborn += dt
+	_reborn += dt * SNAP
 	var dying := p.dead_t > 0.0
 	var active := dying or _reborn < 1.6
 	_veil.visible = active
 	_light.visible = active
-	if _t >= 0.0: _t += dt
+	if _t >= 0.0: _t += dt * SNAP
 	for i in 3:      # star, ring, pillar
 		var k: float = _t / [0.75, 0.85, 1.25][i]
 		var n := _cards[i]
@@ -180,6 +182,6 @@ func update(p: PlayerSim, cam: Camera3D, hero_at: Vector3, dt: float) -> void:
 	_v.set_shader_parameter("aspect", size.x / size.y)
 	_v.set_shader_parameter("now", _now)
 	_v.set_shader_parameter("ripple", _t * 1.5 if _t >= 0.0 and _t < 0.9 else -1.0)
-	var shut := smoothstep(0.92, 1.36, p.dead_t)
-	_v.set_shader_parameter("drain", smoothstep(0.0, 0.16, p.dead_t) if dying else 1.0 - smoothstep(0.0, 0.9, _reborn))
+	var shut := smoothstep(0.45, 0.68, p.dead_t)
+	_v.set_shader_parameter("drain", smoothstep(0.0, 0.08, p.dead_t) if dying else 1.0 - smoothstep(0.0, 0.9, _reborn))
 	_v.set_shader_parameter("open", lerpf(1.5, 0.0, shut) if dying else 1.7 * smoothstep(0.0, 0.75, _reborn) + 0.10)
