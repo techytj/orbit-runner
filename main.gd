@@ -160,6 +160,8 @@ func _ready() -> void:
 	hud.changed.connect(_settings)
 	hud.begun.connect(func() -> void: cam.on_stage = false)
 	hud.two = two
+	hud.learn.connect(func() -> void: _go(Worlds.TUTORIAL))
+	hud.skip.connect(func() -> void: Lessons.skip(world, player.pos.x))
 	hud.second.connect(func() -> void: _join(not two, -1))
 	Mixer.setup()
 	hud.tick.connect(func(n: StringName) -> void: sfx.play(n))
@@ -293,6 +295,7 @@ func _exit_tree() -> void:
 func _next() -> void:
 	var home := Worlds.world(course)
 	if player.secret: _from = player.portal
+	elif course == Worlds.TUTORIAL: _from = 0
 	elif course >= Worlds.SECRET or not Worlds.is_level(course): _from = course
 	elif course % 5 < 4: _from = course + 1
 	else: _from = Worlds.WAY + home + 1 if home < 2 else course      # the boss is beaten: out beside the way on
@@ -366,6 +369,10 @@ func _start(ready := {}) -> void:
 	_before = world.seen
 	hud.fresh(_before)
 	hud.in_hub = course < 0
+	hud.teaching = course == Worlds.TUTORIAL
+	if hud.teaching and Save.data.tutorial == 0:      # offered once, not every time
+		Save.data.tutorial = 1
+		Save.store()
 	var best := Save.level(course)
 	hud.title(world.name if world.name != "" else "Practice", "Best  %s" % Hud.clock(best.time) if best.has("time") else Worlds.place(course))
 	if not quick and course >= 0: hud._title_t = 9.0      # the curtain has already said where this is
@@ -585,7 +592,7 @@ func _react() -> void:
 		hero.react(e)
 		match e:
 			&"stomp": _stop = 0.03; cam.bump(0.25); _rumble(0.3, 0.3, 0.08)
-			&"power": _stop = 0.10; fx.burst(hero.position, &"power")
+			&"power": _stop = 0.16; cam.bump(0.35); _rumble(0.4, 0.6, 0.3); fx.burst(hero.position, &"power")
 			&"medal": fx.burst(hero.position, &"medal"); _starred()
 			&"moonstone": fx.burst(hero.position, &"moonstone"); cam.bump(0.2); _rumble(0.2, 0.4, 0.12)
 			&"kick": cam.bump(0.2)

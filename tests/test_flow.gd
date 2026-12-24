@@ -28,6 +28,7 @@ func _init() -> void:
 func _run() -> void:
 	await process_frame
 	Save.live = false
+	Save.data.tutorial = 1
 	var game: Node = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	for i in 90: await physics_frame

@@ -258,6 +258,11 @@ func respawn() -> void:
 	facing = 1.0
 
 func step(inp: PlayerInput, dt: float) -> void:
+	var had := events.size()
+	_step(inp, dt)
+	if not world.locks.is_empty() and world.locks[0].has("what"): Lessons.watch(self, events.slice(had))
+
+func _step(inp: PlayerInput, dt: float) -> void:
 	if lead and comet <= 0.0 and not finished and mode != WARP and pos.distance_to(lead.pos) > 26.0:
 		become_comet()
 	if comet > 0.0:

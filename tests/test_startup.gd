@@ -24,6 +24,7 @@ func _init() -> void:
 func _run() -> void:
 	await process_frame
 	Save.live = false
+	Save.data.tutorial = 1
 	game = load("res://main.tscn").instantiate()
 	game.curtained = true
 	root.add_child(game)
@@ -32,7 +33,7 @@ func _run() -> void:
 	var t: float = await until(func() -> bool: return not game.curtain.busy)
 	check("it ends on the start menu", game.hud.waiting and on() == "Play" and game.course == -1, "%.1f s, %s" % [t, on()])
 	check("pressing A during the opening does not press Play", game.hud.waiting)
-	await press(JOY_BUTTON_DPAD_DOWN)
+	for i in 2: await press(JOY_BUTTON_DPAD_DOWN)
 	check("d-pad moves to Settings", on() == "Settings", on())
 	await press(JOY_BUTTON_A)
 	check("A opens it", game.hud._set_box.visible and on() == "Graphics", on())

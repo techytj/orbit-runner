@@ -247,6 +247,11 @@ func _update_veils(dt: float) -> void:
 					q.body.material_override = Materials.crystal(MOON, 3.4)
 			q.ring.rotation += Vector3(1.1, 0.7, 0) * dt * (3.0 if q.on else 1.0)
 			q.halo.scale = Vector3.ONE * (1.25 if q.on else 1.0 + 0.10 * sin(_clock * 3.0))
+		if l.has("what"):      # a lesson: the gems fill as it is done
+			var part := ceili(3.0 * l.count / l.need)
+			while n < part:
+				v.gems[n].material_override = Materials.crystal(MOON, 3.0)
+				n += 1
 		v.lit = lerpf(v.lit, n / 3.0, 1.0 - exp(-4.0 * dt))
 		v.open = move_toward(v.open, 1.0 if l.open else 0.0, dt * 0.9)
 		v.mat.set_shader_parameter("lit", v.lit)

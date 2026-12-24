@@ -37,6 +37,7 @@ func _init() -> void:
 func _run() -> void:
 	await process_frame
 	Save.live = false
+	Save.data.tutorial = 1
 	game = load("res://main.tscn").instantiate()
 	game.course = 0
 	root.add_child(game)

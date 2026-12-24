@@ -48,13 +48,18 @@ var seat_tilt := 0.0
 var _up := 0.0                 # 0 on foot, 1 in the saddle
 var _light: OmniLight3D
 var _size := 0.82
-var _heat := 0.0
 var second := false
 var _born := 1.0              # 0 to 1 as he forms out of stardust
 var _step_at := 0.0
 signal stepped(hard: float)   # a foot touched down
-var _suit: Array = []       # [material, own colour, colour when solar]
+var _suit: Array = []       # [material, own colour, which part]
+var aura: Aura
+var _change := 9.0          # seconds since a power-up took hold
+## The hood and suit he wears with each power, and how much they shine.
+const WEAR := {hood = [Color.WHITE, Color(0.62, 0.76, 0.92), Color(0.62, 0.05, 0.01), Color(0.09, 0.07, 0.13)],
+	suit = [Color.WHITE, Color(0.02, 0.20, 0.72), Color(0.07, 0.035, 0.03), Color(0.25, 0.04, 0.50)]}
 
+var _phase_t := 0.0
 func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	p = sim
 	path = cp
@@ -80,13 +85,15 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 		var cloth: Array = {"hood": ["rough_linen", 5.0, 0.9], "suit": ["denim_fabric", 7.0, 0.8], "glove": ["fabric_leather_02", 4.0, 0.9], "armor": ["metal_plate_02", 1.5, 0.35], "gold": ["metal_plate_02", 2.0, 0.4]}.get(own.resource_name, [])
 		if not cloth.is_empty():
 			Materials.dress(own, cloth[0], cloth[1], cloth[2])
-		var hot: Variant = {"hood": Color(0.95, 0.90, 0.80), "suit": Color(0.70, 0.26, 0.03)}.get(own.resource_name)
-		if hot != null:
+		if own.resource_name in ["hood", "suit"]:
+			var part := own.resource_name
 			own = own.duplicate()
 			if second:      # the second runner wears gold and bronze
-				own.albedo_color = {"hood": Color(0.78, 0.44, 0.05), "suit": Color(0.20, 0.12, 0.07)}[own.resource_name]
+				own.albedo_color = {"hood": Color(0.78, 0.44, 0.05), "suit": Color(0.20, 0.12, 0.07)}[part]
 			mesh.set_surface_override_material(i, own)
-			_suit.append([own, own.albedo_color, hot])
+			own.emission_enabled = true
+			own.emission_energy_multiplier = 0.0
+			_suit.append([own, own.albedo_color, part])
 	_hip_rest = sk.get_bone_rest(_bone.hips).origin
 	_foot_y = sk.get_bone_global_rest(_bone.foot_L).origin.y
 	for i in 5:
@@ -103,6 +110,8 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	light.position = Vector3(0.6, 0.7, 1.5)
 	add_child(light)
 	_light = light
+	aura = Aura.new()
+	add_child(aura)
 	var r := MeshInstance3D.new()
 	r.mesh = _ribbon
 	r.top_level = true
@@ -125,7 +134,10 @@ func remember() -> void:
 func react(e: StringName) -> void:
 	match e:
 		&"jump", &"walljump", &"spring", &"hit", &"stomp": _squash_v = 4.5
-		&"power": _squash_v = 7.0
+		&"power":
+			_squash_v = 8.0
+			_change = 0.0
+			aura.begin(p.power)
 		&"jump3": _squash_v = 6.0; _flip = TAU
 		&"land": _squash_v = -2.5; _land = 0.5
 		&"land_hard", &"slam": _squash_v = -5.5; _land = 1.0
@@ -357,16 +369,28 @@ func update(f: float, dt: float) -> void:
 	var rot := Basis(Vector3.UP, yaw_spin) * Basis(Vector3.BACK, _spin)
 	if s == "gone": rot = Basis(Vector3.BACK, p.dead_t * 15.0) * Basis(Vector3.RIGHT, -0.35)
 	# small until powered up; growing and shrinking pops between sizes
-	_size = lerpf(_size, 0.82 if p.power == 0 else 1.0, 1.0 - exp(-14.0 * dt))
+	_change += dt
+	var big := 0.80 if p.power == 0 else 1.20
+	if _change < 0.42 and p.power > 0: big = 0.80 if fmod(_change, 0.14) > 0.07 else 1.32      # flickers between the two as it takes hold
+	_size = lerpf(_size, big, 1.0 - exp(-(40.0 if _change < 0.42 else 14.0) * dt))
 	_born = minf(_born + dt / 0.25, 1.0)
 	var shown := _size * lerpf(0.05, 1.0, 1.0 - pow(1.0 - _born, 3.0))
 	if p.mode == PlayerSim.WARP:
 		shown *= maxf(absf(p.warp_t * 2.0 - 1.0), 0.02)
-	_heat = move_toward(_heat, 1.0 if p.power == 2 else 0.0, dt * 4.0)
 	for s2: Array in _suit:
-		s2[0].albedo_color = (s2[1] as Color).lerp(s2[2], _heat)
-	_light.light_color = Color(0.75, 0.85, 1.0).lerp(Color(1.0, 0.55, 0.25), _heat)
-	_light.light_energy = 1.1 + (6.0 * smoothstep(0.06, 0.21, p.dead_t) if not p.burst else -1.1) + 9.0 * (1.0 - _born)
+		var m: StandardMaterial3D = s2[0]
+		var wear: Color = s2[1] if p.power == 0 else WEAR[s2[2]][p.power]
+		m.albedo_color = m.albedo_color.lerp(wear, 1.0 - exp(-10.0 * dt))
+		m.emission = Aura.TINT[p.power]
+		var shine: float = [0.0, 0.05, 0.10, 0.07][p.power] * (1.0 + 0.25 * sin(_phase_t * 5.0)) + 2.4 * maxf(1.0 - _change / 0.45, 0.0)
+		m.emission_energy_multiplier = lerpf(m.emission_energy_multiplier, shine, 1.0 - exp(-16.0 * dt))
+	_phase_t += dt
+	_light.light_color = _light.light_color.lerp(Aura.TINT[p.power], 1.0 - exp(-8.0 * dt))
+	_light.omni_range = 4.5 if p.power == 0 else 6.5
+	aura.scale = Vector3.ONE * maxf(shown, 0.02)
+	aura.position = Vector3(0, (shown - 1.0) * PlayerSim.R + 0.1, 0)
+	aura.update(p.power, not p.burst and p.dead_t <= 0.0 and p.mode != PlayerSim.WARP, balled, dt)
+	_light.light_energy = (1.1 if p.power == 0 else 1.3) + 6.0 * maxf(1.0 - _change / 0.5, 0.0) + (6.0 * smoothstep(0.06, 0.21, p.dead_t) if not p.burst else -1.1) + 9.0 * (1.0 - _born)
 	_model.visible = not p.burst and (p.hurt_t <= 0.0 or _born < 1.0 or fmod(p.hurt_t, 0.14) < 0.09)
 	var mid := Vector3(0, 0.13, 0)      # spin round his middle, not his feet
 	var low := Vector3(0, -0.10, 0) if balled else Vector3.ZERO

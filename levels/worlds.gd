@@ -10,6 +10,7 @@ const THEMES: Array[String] = ["dawn", "gold", "hollow", "aurora", "storm", "fro
 const HUBS: Array[String] = ["hub", "comet", "sun"]
 const ALL := 18
 const SECRET := 15
+const TUTORIAL := 102
 const WAY := 1000      # a door that leads to another world's hub: WAY + world
 
 static func is_level(i: int) -> bool:
@@ -20,6 +21,7 @@ static func world(i: int) -> int:
 
 static func name(i: int) -> String:
 	if i < 0: return NAMES[-1 - i]
+	if i == TUTORIAL: return "Learn the moves"
 	if i >= ALL: return "Practice"
 	if i >= SECRET: return Secrets.LEVELS[i - SECRET]
 	return ([WorldOne.LEVELS, WorldTwo.LEVELS, WorldThree.LEVELS][i / 5] as Array)[i % 5]
@@ -36,11 +38,12 @@ static func build(i: int) -> WorldSim:
 	if i < 5: return WorldOne.build(i)
 	if i < 10: return WorldTwo.build(i - 5)
 	if i < 15: return WorldThree.build(i - 10)
+	if i == TUTORIAL: return School.build()
 	return PlatformCourse.build() if i == 100 else TestCourse.build()
 
 static func track(i: int) -> String:
 	if i < 0: return HUBS[-1 - i]
-	return {15: "hollow", 16: "comet", 17: "engine", 100: "dawn", 101: "gold"}.get(i, THEMES[mini(i, ALL - 1)])
+	return {15: "hollow", 16: "comet", 17: "engine", 100: "dawn", 101: "gold", TUTORIAL: "dawn"}.get(i, THEMES[mini(i, ALL - 1)])
 
 ## Stars caught in a world's five levels, out of 25.
 static func stars(which: int) -> int:

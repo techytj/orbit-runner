@@ -5,6 +5,14 @@ extends CanvasLayer
 signal begun      # Play was chosen on the title screen
 signal restart
 signal go_hub
+signal learn      # the tutorial was chosen
+signal skip       # past the lesson in front of him
+var teaching := false
+var _ask_box: VBoxContainer
+var _ask_note: Label
+var _lesson: PanelContainer
+var _lesson_text: Array[Label] = []
+var _skip_button: Button
 signal second       # player two in or out
 var two := false:
 	set(v):
@@ -146,6 +154,7 @@ func _ready() -> void:
 	_done.hide()
 	_make_joy()
 	_make_card()
+	_make_lesson()
 	pad = not Input.get_connected_joypads().is_empty()
 	_make_pause()
 	_intro = _layer()
@@ -259,6 +268,41 @@ func _make_card() -> void:
 	_card.offset_top = -126.0; _card.offset_bottom = -126.0
 	_card.hide()
 
+## The tutorial's card: what to do now, in the buttons of whatever he is holding.
+func _make_lesson() -> void:
+	_lesson = PanelContainer.new()
+	var sb: StyleBoxFlat = (_card.get_theme_stylebox("panel") as StyleBoxFlat).duplicate()
+	sb.content_margin_left = 40; sb.content_margin_right = 40
+	sb.border_color = Color(0.62, 0.78, 1.0, 0.45)
+	_lesson.add_theme_stylebox_override("panel", sb)
+	add_child(_lesson)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 4)
+	_lesson.add_child(words)
+	for f: Array in [[20, 600, Color(1.0, 0.86, 0.6)], [40, 800, Color.WHITE], [27, 500, Color(0.90, 0.95, 1.0)]]:
+		var l := Label.new()
+		l.add_theme_font_override("font", font(f[1]))
+		l.add_theme_font_size_override("font_size", f[0])
+		l.add_theme_color_override("font_color", f[2])
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		words.add_child(l)
+		_lesson_text.append(l)
+	_lesson.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_lesson.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_lesson.offset_top = 96.0
+	_lesson.hide()
+
+func _lessons(p: PlayerSim) -> void:
+	var l := Lessons.now(p.world, p.pos.x)
+	_lesson.visible = teaching and _hint.visible and not l.is_empty()
+	if not _lesson.visible: return
+	var all := p.world.locks.filter(func(o: Dictionary) -> bool: return o.has("what"))
+	var done: bool = l.open
+	_lesson_text[0].text = "LESSON %d OF %d" % [all.find(l) + 1, all.size()]
+	_lesson_text[1].text = "✓  %s" % l.title if done else l.title
+	_lesson_text[1].add_theme_color_override("font_color", Color(0.60, 1.0, 0.80) if done else Color.WHITE)
+	_lesson_text[2].text = "Well done! Carry on through the veil" if done else (l.pad if pad else l.keys) + ("     %d of %d" % [l.count, l.need] if l.need > 1 else "")
+
 func _tell(kind: int, title: String, words: String) -> void:
 	_card_text[0].text = title
 	_card_text[0].add_theme_color_override("font_color", POWERS[kind][2])
@@ -313,6 +357,8 @@ func _make_pause() -> void:
 	_pause.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_main_box = _box()
 	_main_box.add_child(_button("Resume", toggle_pause))
+	_skip_button = _button("Skip this lesson", func() -> void: toggle_pause(); skip.emit())
+	_main_box.add_child(_skip_button)
 	_main_box.add_child(_button("Start again", func() -> void: toggle_pause(); restart.emit()))
 	_main_box.add_child(_button("Leave the level", func() -> void: toggle_pause(); go_hub.emit()))
 	_two_button = _button("Second player: join", func() -> void: toggle_pause(); second.emit())
@@ -321,9 +367,19 @@ func _make_pause() -> void:
 	_main_box.add_child(_button("Quit", func() -> void: get_tree().quit()))
 	_play_box = _box()
 	_play_box.add_child(_button("Play", _play))
+	_play_box.add_child(_button("Learn the moves", func() -> void: _play(true); learn.emit()))
 	_play_box.add_child(_button("Settings", func() -> void: _show(_set_box)))
 	_play_box.add_child(_button("Quit", func() -> void: get_tree().quit()))
 	_play_box.hide()
+	_ask_box = _box()      # only the very first time
+	_ask_box.add_child(_button("Yes, show me the moves", func() -> void: _play(true); learn.emit()))
+	_ask_box.add_child(_button("No, straight to the game", func() -> void:
+		Save.data.tutorial = 1
+		Save.store()
+		_play(true)))
+	_ask_box.hide()
+	_ask_note = _label(32, Control.PRESET_CENTER, Vector2(0, 66), HORIZONTAL_ALIGNMENT_CENTER, _pause, 600)
+	_ask_note.text = "New here? A short lesson teaches every move"
 	_set_box = _box()
 	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []], ["fps", "Show FPS", ["Off", "On"]]]:
 		var b := _button("", func() -> void: pass)
@@ -361,15 +417,19 @@ func _turn(b: Button, by: int, wrap: bool) -> void:
 	changed.emit()
 
 func _show(box: VBoxContainer) -> void:
-	for b in [_main_box, _set_box, _play_box]:
+	for b in [_main_box, _set_box, _play_box, _ask_box]:
 		b.visible = b == box
+	_ask_note.visible = box == _ask_box
 	(box.get_child(0) as Button).grab_focus()
 
 ## The menu that settings goes back to.
 func _home() -> VBoxContainer:
 	return _play_box if waiting else _main_box
 
-func _play() -> void:
+func _play(sure := false) -> void:
+	if not sure and Save.data.tutorial == 0 and Save.data.levels.is_empty():
+		_show(_ask_box)
+		return
 	waiting = false
 	closed = true
 	_pause.hide()
@@ -381,18 +441,22 @@ func _play() -> void:
 
 ## On the title screen the menus sit lower, under the logo.
 func _lower(by: float) -> void:
-	for b: Control in [_play_box, _set_box]:
+	for b: Control in [_play_box, _set_box, _ask_box]:
 		b.offset_top = by
 		b.offset_bottom = by
 
 ## One step back: from settings to the menu, from the menu to the game.
 func back() -> void:
+	if waiting and _ask_box.visible:
+		tick.emit(&"menu_back")
+		_show(_play_box)
+		return
 	if waiting and not _set_box.visible:
 		return
 	tick.emit(&"menu_back")
 	if _set_box.visible:
 		_show(_home())
-		(_home().get_child(1 if waiting else 4) as Button).grab_focus()
+		(_home().get_child(2 if waiting else 5) as Button).grab_focus()
 	else:
 		toggle_pause()
 
@@ -425,7 +489,7 @@ func _steer(dt: float) -> void:
 		return
 	var at := get_viewport().gui_get_focus_owner()
 	if at == null or not at.is_visible_in_tree():
-		(_set_box if _set_box.visible else _home()).get_child(0).grab_focus()
+		(_set_box if _set_box.visible else _ask_box if _ask_box.visible else _home()).get_child(0).grab_focus()
 		return
 	if way.x != 0 and at.has_meta("row"):
 		_turn(at as Button, way.x, false)
@@ -445,7 +509,9 @@ func toggle_pause() -> void:
 	get_tree().paused = _pause.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _pause.visible else Input.MOUSE_MODE_HIDDEN
 	if _pause.visible:
-		(_main_box.get_child(2) as Button).visible = not in_hub
+		(_main_box.get_child(3) as Button).visible = not in_hub
+		(_main_box.get_child(3) as Button).text = "Leave the lesson" if teaching else "Leave the level"
+		_skip_button.visible = teaching
 		_show(_main_box)
 
 func _input(e: InputEvent) -> void:
@@ -552,7 +618,9 @@ func _process(dt: float) -> void:
 	_done_row.visible = _done_row.reveal >= 0.0
 	for l in [_stars, _chip, _card, _dust, _extra, _time, _speed, _help, _hint]:
 		l.visible = not waiting and _done_t == 0.0 and not hush and not _pause.visible
-	_stars.visible = _stars.visible and not in_hub
+	_stars.visible = _stars.visible and not in_hub and not teaching
+	if teaching: _help.visible = false
+	if not _hint.visible: _lesson.hide()
 	_card.visible = _card.visible and card > 0.0
 	_help.visible = _help.visible and card == 0.0
 	var show := smoothstep(0.2, 0.9, _title_t) * (1.0 - smoothstep(2.8, 3.6, _title_t))
@@ -583,8 +651,9 @@ func update(p: PlayerSim, secs: float) -> void:
 	# the controls strip bows out once you're under way
 	_help.modulate.a = 0.75 * (1.0 if in_hub or riding else 1.0 - smoothstep(20.0, 24.0, secs))
 	_hint.text = ""
+	_lessons(p)
 	for l in p.world.locks:
-		if not l.open and p.pos.x > l.x0 - 1.0 and p.pos.x < l.x + 1.0 and absf(p.pos.y - l.y) < 16.0 and _card_t > 6.0:
+		if not l.has("what") and not l.open and p.pos.x > l.x0 - 1.0 and p.pos.x < l.x + 1.0 and absf(p.pos.y - l.y) < 16.0 and _card_t > 6.0:
 			_hint.text = "Light the moonstones to part the veil     %d of 3" % l.stones.filter(func(s: Dictionary) -> bool: return s.lit).size()
 	for q in p.world.portals:
 		if p.pos.distance_to(q.pos) < 2.2:

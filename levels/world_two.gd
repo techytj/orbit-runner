@@ -28,12 +28,14 @@ static func frostfall() -> WorldSim:
 	c.row(Vector2(19, 3.0), "?P?")
 	c.creature("trundler", Vector2(24, 0))
 	var x := c.at.x
+	c.sign_at(Vector2(x - 9, 5.4), "Ropes of light: jump into one, swing, then jump off")
 	c.rope(Vector2(x + 7.5, 9.4), 6.4)      # the first rope hangs low over a short gap
 	c.dust_line(Vector2(x + 11, 5.0), Vector2(x + 16, 3.4), 4)
 	c.gap(16)
 	c.flat(24)
 	c.checkpoint(c.at + Vector2(-20, 0))
 	c.creature("shellback", c.at + Vector2(-8, 0))
+	c.sign_at(c.at + Vector2(-9, 5.4), "In water, each jump is a stroke  ·  hold down to dive")
 	var q := _pool(c, 9.0, 34.0)
 	c.medal(q.position + Vector2(17, 1.6))
 	c.dust_line(q.position + Vector2(4, 4.5), q.position + Vector2(30, 4.5), 9, 1.0)
@@ -209,6 +211,7 @@ static func ironvein() -> WorldSim:
 	c.row(Vector2(15, 3.0), "bMb")
 	var x := c.at.x
 	c.checkpoint(Vector2(10, 0))
+	c.sign_at(Vector2(x - 16, 5.6), "With the Magnet, jump up to the iron and walk on it")
 	c.iron(Vector2(x - 6, 6.6), Vector2(38, 1.6))      # the first walk upside down
 	c.dust_line(Vector2(x + 2, 5.6), Vector2(x + 24, 5.6), 9)
 	c.gap(26)

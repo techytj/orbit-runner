@@ -155,6 +155,7 @@ static func gravity_loom() -> WorldSim:
 	c.row(Vector2(12, 3.0), "?P?")
 	c.checkpoint(c.at + Vector2(-8, 0))
 	var x := c.at.x
+	c.sign_at(Vector2(x - 11, 5.4), "In violet light, down is up")
 	var r := _loom(c, 34)      # first: over a pit
 	c.ceiling(Vector2(x - 1, r), Vector2(36, 2.5))
 	c.dust_line(Vector2(x + 6, r - 0.9), Vector2(x + 26, r - 0.9), 9)
