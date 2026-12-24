@@ -2,7 +2,7 @@
 
 A 2.5D platformer about a tiny star-born runner. Built for Fedora Linux first, Windows second.
 
-**Status:** stage 1, a plain grey course for tuning how movement feels.
+**Status:** stage 2. The animated hero is in, still on the plain grey test course.
 
 - Play: `./play.sh`
 - Watch the bot play: `./play.sh -- --bot`

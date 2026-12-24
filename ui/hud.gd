@@ -35,7 +35,7 @@ func _ready() -> void:
 	_speed = _label(40, Control.PRESET_TOP_RIGHT, Vector2(-48, 32), HORIZONTAL_ALIGNMENT_RIGHT)
 	_help = _label(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -62), HORIZONTAL_ALIGNMENT_CENTER)
 	_help.modulate.a = 0.75
-	_done = _label(76, Control.PRESET_CENTER, Vector2(0, -120), HORIZONTAL_ALIGNMENT_CENTER)
+	_done = _label(76, Control.PRESET_CENTER_TOP, Vector2(0, 120), HORIZONTAL_ALIGNMENT_CENTER)
 	pad = not Input.get_connected_joypads().is_empty()
 	_make_pause()
 

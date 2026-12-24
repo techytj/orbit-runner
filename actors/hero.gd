@@ -1,0 +1,427 @@
+class_name Hero
+extends Node3D
+## The hero on screen. Poses are worked out from the movement logic every frame, so they
+## always match real speed and direction. Model space: +X forward, +Y up, his left is -Z.
+## Angles are in radians: x tilts sideways, y twists, z swings (positive = forward/up).
+
+const MODEL := preload("res://art/models/hero.glb")
+const TRAIL_TIME := 0.32
+
+var p: PlayerSim
+var path: CoursePath
+var draw_pos := Vector2.ZERO
+var force := ""              # hold one pose, for pictures
+var sk: Skeleton3D
+var _prev := Vector2.ZERO
+var _prev_n := Vector2(0, 1)
+var _prev_z := 0.0
+var _squash := 0.0
+var _squash_v := 0.0
+var _spin := 0.0
+var _flip := 0.0
+var _turn := 0.0
+var _angle := 0.0
+var _phase := 0.0
+var _clock := 0.0
+var _still := 0.0
+var _land := 0.0
+var _blink := 2.0
+var _pivot: Node3D
+var _bone := {}
+var _rest := {}              # bone -> [parent rest basis, own local rest]
+var _now := {}               # bone -> current angles
+var _want := {}              # bone -> wanted angles
+var _hip_rest := Vector3.ZERO
+var _hip_y := 0.0
+var _foot_y := 0.0
+var _tail_ids: Array[int] = []
+var _tail_dir: Array[Vector3] = []
+var _tail_len: Array[float] = []
+var _tp: Array[Vector3] = []
+var _tv: Array[Vector3] = []
+var _trail: Array[Vector3] = []
+var _trail_age: Array[float] = []
+var _ribbon := ImmediateMesh.new()
+
+func setup(sim: PlayerSim, cp: CoursePath) -> void:
+	p = sim
+	path = cp
+	_prev = p.pos
+	_pivot = Node3D.new()
+	add_child(_pivot)
+	var model := MODEL.instantiate()
+	model.position.y = -PlayerSim.R
+	_pivot.add_child(model)
+	sk = model.find_children("*", "Skeleton3D", true, false)[0]
+	for i in sk.get_bone_count():
+		var n := sk.get_bone_name(i).replace(".", "_")
+		_bone[n] = i
+		var par := sk.get_bone_parent(i)
+		var pb := sk.get_bone_global_rest(par).basis.orthonormalized() if par >= 0 else Basis.IDENTITY
+		_rest[n] = [pb, sk.get_bone_rest(i).basis.orthonormalized()]
+		_now[n] = Vector3.ZERO
+		_want[n] = Vector3.ZERO
+	_hip_rest = sk.get_bone_rest(_bone.hips).origin
+	_foot_y = sk.get_bone_global_rest(_bone.foot_L).origin.y
+	for i in 5:
+		_tail_ids.append(_bone["tail%d" % (i + 1)])
+	for i in 5:
+		var a := sk.get_bone_global_rest(_tail_ids[i]).origin
+		var b := sk.get_bone_global_rest(_tail_ids[i + 1]).origin if i < 4 else a + _tail_dir[3] * _tail_len[3]
+		_tail_dir.append((b - a).normalized())
+		_tail_len.append(a.distance_to(b))
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.75, 0.85, 1.0)
+	light.light_energy = 1.1
+	light.omni_range = 4.5
+	light.position = Vector3(0.6, 0.7, 1.5)
+	add_child(light)
+	var r := MeshInstance3D.new()
+	r.mesh = _ribbon
+	r.top_level = true
+	r.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.vertex_color_use_as_albedo = true
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	r.material_override = m
+	add_child(r)
+
+## Call before each logic step so drawing can blend between steps.
+func remember() -> void:
+	_prev = p.pos
+	_prev_n = p.normal
+	_prev_z = p.z
+
+func react(e: StringName) -> void:
+	match e:
+		&"jump", &"walljump", &"spring", &"hit": _squash_v = 4.5
+		&"jump3": _squash_v = 6.0; _flip = TAU
+		&"land": _squash_v = -2.5; _land = 0.5
+		&"land_hard", &"slam": _squash_v = -5.5; _land = 1.0
+		&"dash", &"airdash", &"boost": _squash_v = -2.0
+		&"lost": _trail.clear(); _trail_age.clear(); _tp.clear(); _prev = p.pos; _flip = 0.0
+
+func state() -> String:
+	if force != "":
+		return force
+	if p.charging:
+		return "charge"
+	match p.mode:
+		PlayerSim.ORBIT: return "orbit"
+		PlayerSim.HOMING: return "strike"
+		PlayerSim.POUND: return "ball" if p._float > 0.0 else "pound"
+		PlayerSim.AIR:
+			if p.gliding: return "glide"
+			if p.wall_t > 0.0 and p.vel.dot(p.up) < 0.5: return "slide"
+			if p.rolling and p._air_dashed and absf(p.vel.dot(p.right())) > 15.0: return "strike"
+			if p.rolling or _flip > 0.4: return "ball"
+			return "rise" if p.vel.dot(p.up) > 1.0 else "fall"
+	if p.rolling:
+		return "ball"
+	if p.finished and absf(p.gs) < 1.0:
+		return "victory"
+	if p._was.x * p.gs < 0.0 and absf(p.gs) > 3.0:
+		return "skid"
+	if absf(p.gs) > 0.6:
+		return "run"
+	return "idle"
+
+# ---------------------------------------------------------------- poses
+
+func _pair(b: String, left: Vector3, right: Vector3) -> void:
+	_want[b + "_L"] = left
+	_want[b + "_R"] = right
+
+## Same pose on both sides (sideways tilt and twist are mirrored).
+func _both(b: String, v: Vector3) -> void:
+	_pair(b, v, Vector3(-v.x, -v.y, v.z))
+
+func _pose(s: String) -> void:
+	for b: String in _want:
+		_want[b] = Vector3.ZERO
+	var t := _clock
+	_both("arm", Vector3(-0.42, 0, 0.05))
+	_both("forearm", Vector3(-0.15, 0, 0.45))
+	match s:
+		"idle":
+			var br := sin(t * 2.2)
+			_want.spine = Vector3(0, 0, -0.03 + br * 0.025)
+			_want.head = Vector3(0, sin(t * 0.7) * 0.12, -br * 0.03)
+			_pair("thigh", Vector3(0.06, 0, 0.10), Vector3(-0.10, 0, -0.06))
+			_pair("shin", Vector3(0, 0, -0.16), Vector3(0, 0, -0.06))
+			_pair("foot", Vector3(-0.06, 0, 0.06), Vector3(0.10, -0.2, 0.12))
+			_both("arm", Vector3(-0.36 + br * 0.03, 0, -0.02))
+			if fmod(_still, 9.0) > 6.0:      # waiting: hands on hips, looks at you, taps a foot
+				_both("arm", Vector3(0.10, 0.5, -0.35))
+				_both("forearm", Vector3(-1.35, 0, 0.9))
+				_want.head = Vector3(0, -0.75, 0.05)
+				_want.foot_R = Vector3(0, -0.2, 0.12 + maxf(sin(t * 11.0), 0.0) * 0.45)
+		"run":
+			var k := clampf(absf(p.gs) / PlayerSim.RUN_TOP, 0.0, 1.0)
+			var fast := clampf((absf(p.gs) - 17.0) / 7.0, 0.0, 1.0)
+			var amp := lerpf(0.45, 1.05, k)
+			for side in 2:
+				var tag := "_L" if side == 0 else "_R"
+				var m := 1.0 if side == 0 else -1.0
+				var ph := _phase + PI * side
+				var swing := sin(ph)
+				# the knee folds while the leg comes forward and straightens to land
+				var fold := maxf(cos(ph), 0.0)
+				_want["thigh" + tag] = Vector3(0, 0, swing * amp + 0.18 * k)
+				_want["shin" + tag] = Vector3(0, 0, -0.15 - fold * 1.7 * k - 0.35 * maxf(-swing, 0.0) * k)
+				_want["foot" + tag] = Vector3(0, 0, 0.10 - 0.55 * maxf(-swing, 0.0) * k + 0.25 * maxf(swing, 0.0) * k)
+				var arm := Vector3(-0.40 * m, 0, -swing * 0.95 * k)
+				var fore := Vector3(0, -0.25 * m, 0.5 + 0.95 * k + maxf(-swing, 0.0) * 0.3)
+				# flat out: arms sweep back like fins
+				_want["arm" + tag] = arm.lerp(Vector3(0.18 * m, 0, -1.25 + sin(t * 31.0 + side) * 0.05), fast)
+				_want["forearm" + tag] = fore.lerp(Vector3(0, 0, 0.12), fast)
+			_want.hips = Vector3(0, sin(_phase) * 0.16 * k, -0.08 * k - 0.10 * fast)
+			_want.spine = Vector3(0, -sin(_phase) * 0.30 * k * (1.0 - fast), -0.17 * k - 0.24 * fast)
+			_want.head = Vector3(0, sin(_phase) * 0.12 * k, 0.20 * k + 0.26 * fast)
+		"skid":
+			_want.hips = Vector3(0, 0, 0.32)
+			_want.spine = Vector3(0, 0.15, 0.12)
+			_want.head = Vector3(0, -0.2, -0.30)
+			_pair("thigh", Vector3(0, 0, 0.55), Vector3(0, 0, 0.05))
+			_pair("shin", Vector3(0, 0, -0.05), Vector3(0, 0, -0.75))
+			_pair("foot", Vector3(0, 0, 0.0), Vector3(0, 0, 0.1))
+			_pair("arm", Vector3(0.35, 0, 0.9), Vector3(-0.3, 0, -0.8))
+		"rise":
+			_want.spine = Vector3(0, 0.15, -0.05)
+			_want.head = Vector3(0, 0, 0.22)
+			_pair("arm", Vector3(-0.25, 0, 2.65), Vector3(-0.05, 0, -0.75))
+			_pair("forearm", Vector3(0, 0, 0.25), Vector3(0, 0, 0.6))
+			_pair("thigh", Vector3(0, 0, -0.35), Vector3(0, 0, 1.15))
+			_pair("shin", Vector3(0, 0, -0.35), Vector3(0, 0, -1.55))
+			_both("foot", Vector3(0, 0, -0.55))
+		"fall":
+			var w := sin(t * 17.0) * 0.16
+			_want.spine = Vector3(0, 0, 0.06)
+			_want.head = Vector3(0, 0, -0.20)
+			_pair("arm", Vector3(0.95 + w, 0, 0.25), Vector3(-0.95 + w, 0, 0.25))
+			_both("forearm", Vector3(0.35, 0, 0.3))
+			_pair("thigh", Vector3(0, 0, 0.60), Vector3(0, 0, 0.05))
+			_pair("shin", Vector3(0, 0, -0.75), Vector3(0, 0, -0.55))
+			_both("foot", Vector3(0, 0, -0.15))
+		"glide":
+			var w := sin(t * 9.0) * 0.07
+			_want.hips = Vector3(w * 0.6, 0, -0.75)
+			_want.spine = Vector3(0, 0, -0.12)
+			_want.head = Vector3(0, 0, 0.70)
+			_pair("arm", Vector3(0.95 + w, 0, 0.0), Vector3(-0.95 + w, 0, 0.0))
+			_both("forearm", Vector3(0.55, 0, 0.0))
+			_pair("thigh", Vector3(0, 0, -0.25 + w), Vector3(0, 0, -0.10 - w))
+			_pair("shin", Vector3(0, 0, -0.30), Vector3(0, 0, -0.55))
+			_both("foot", Vector3(0, 0, -0.7))
+		"slide":
+			_want.spine = Vector3(0, 0, 0.10)
+			_want.head = Vector3(0, -0.6, 0.1)
+			_pair("arm", Vector3(-0.3, 0, 2.2), Vector3(-0.3, 0, 1.1))
+			_both("forearm", Vector3(0, 0, 0.35))
+			_pair("thigh", Vector3(0, 0, 0.9), Vector3(0, 0, 0.25))
+			_pair("shin", Vector3(0, 0, -1.4), Vector3(0, 0, -0.9))
+		"strike":
+			_want.hips = Vector3(0, 0, -1.30)
+			_want.head = Vector3(0, 0, 1.05)
+			_pair("arm", Vector3(-0.35, 0, 2.95), Vector3(-0.1, 0, -0.4))
+			_pair("forearm", Vector3(0, 0, 0.05), Vector3(0, 0, 0.7))
+			_pair("thigh", Vector3(0, 0, -0.10), Vector3(0, 0, 0.55))
+			_pair("shin", Vector3(0, 0, -0.15), Vector3(0, 0, -1.3))
+			_both("foot", Vector3(0, 0, -0.8))
+		"ball", "charge":
+			_want.hips = Vector3(0, 0, -0.25)
+			_want.spine = Vector3(0, 0, -0.75)
+			_want.head = Vector3(0, 0, -0.55)
+			_both("arm", Vector3(-0.45, 0, 1.15))
+			_both("forearm", Vector3(0, 0.5, 1.2))
+			_both("thigh", Vector3(0, 0, 1.9))
+			_both("shin", Vector3(0, 0, -2.2))
+		"pound":
+			_want.head = Vector3(0, 0, -0.35)
+			_both("arm", Vector3(0.6, 0, -0.6))
+			_both("forearm", Vector3(0, 0, 0.4))
+			_both("thigh", Vector3(0, 0, 0.08))
+			_both("foot", Vector3(0, 0, 0.1))
+		"orbit":
+			# his head points at the ring: both hands hold the light, legs trail behind
+			_want.head = Vector3(0, -0.25, 0.15)
+			_want.spine = Vector3(0, 0, -0.10)
+			_pair("arm", Vector3(-0.35, 0, 2.95), Vector3(0.35, 0, 2.75))
+			_both("forearm", Vector3(0, 0, 0.1))
+			_pair("thigh", Vector3(0, 0, -0.55), Vector3(0, 0, -0.15))
+			_pair("shin", Vector3(0, 0, -0.35), Vector3(0, 0, -0.95))
+			_both("foot", Vector3(0, 0, -0.6))
+		"victory":
+			var hop := absf(sin(t * 5.0))
+			_want.head = Vector3(0, -0.55, 0.12)
+			_want.spine = Vector3(0, -0.35, 0.05)
+			_pair("arm", Vector3(-0.1, 0, 0.0), Vector3(-0.25, 0, 2.75 + hop * 0.25))
+			_pair("forearm", Vector3(-1.35, 0, 0.9), Vector3(0, 0, 0.2))
+			_pair("thigh", Vector3(0.15, 0, 0.05), Vector3(-0.15, 0, 0.0))
+
+func update(f: float, dt: float) -> void:
+	_clock += dt
+	dt = minf(dt, 0.05)
+	draw_pos = _prev.lerp(p.pos, f) if _prev.distance_to(p.pos) < 3.0 else p.pos
+	var n := _prev_n.lerp(p.normal, f).normalized()
+	var s := state()
+	var ground := p.mode == PlayerSim.GROUND
+	_still = _still + dt if s == "idle" else 0.0
+
+	position = path.to3(draw_pos, lerpf(_prev_z, p.z, f))
+	_angle = lerp_angle(_angle, Vector2(0, 1).angle_to(n), 1.0 - exp(-(26.0 if ground else 11.0) * dt))
+	_turn = lerpf(_turn, 0.0 if p.facing > 0.0 else PI, 1.0 - exp(-16.0 * dt))
+	var open := 0.75 if s in ["idle", "victory"] else 0.38     # how far he turns to the camera
+	basis = Basis(Vector3.UP, path.yaw(draw_pos.x)) * Basis(Vector3.BACK, _angle) * Basis(Vector3.UP, _turn - open * cos(_turn))
+
+	# whole-body stretch and spin
+	_squash_v += (-_squash * 420.0 - _squash_v * 24.0) * dt
+	_squash = clampf(_squash + _squash_v * dt, -0.22, 0.24)
+	var shiver := sin(_clock * 70.0) * 0.02 * p.charge if s == "charge" else 0.0
+	var tall := 1.0 + _squash
+	var balled := s == "ball" or s == "charge"
+	if s == "ball" and force == "":
+		_spin -= maxf(p.speed() * 1.5, 14.0) * dt
+	elif s == "charge":
+		_spin -= (6.0 + 34.0 * p.charge) * dt
+	else:
+		_spin = lerpf(_spin - TAU * roundf(_spin / TAU), 0.0, 1.0 - exp(-14.0 * dt))
+	_flip = move_toward(_flip, 0.0, 13.0 * dt) if not ground else 0.0
+	var rot := Basis(Vector3.BACK, _spin)
+	var mid := Vector3(0, 0.13, 0)      # spin round his middle, not his feet
+	var low := Vector3(0, -0.10, 0) if balled else Vector3.ZERO
+	_pivot.transform = Transform3D(rot.scaled(Vector3(1.0 / sqrt(tall), tall, 1.0 / sqrt(tall))), mid - rot * mid + low + Vector3(shiver, (tall - 1.0) * 0.45, 0))
+
+	# limbs
+	_phase = fmod(_phase + clampf(absf(p.gs) * 1.55, 3.0, 27.0) * dt * signf(p.gs * p.facing + 0.001), TAU)
+	_pose(s)
+	_land = move_toward(_land, 0.0, dt * 4.5)
+	if ground and not balled and s != "run":
+		_want.spine += Vector3(0, 0, -0.5 * _land)
+		for tag in ["_L", "_R"]:
+			_want["thigh" + tag] += Vector3(0, 0, 0.9 * _land)
+			_want["shin" + tag] += Vector3(0, 0, -1.5 * _land)
+	var quick := 1.0 - exp(-(34.0 if s in ["run", "ball", "strike"] else 17.0) * dt)
+	for b: String in _now:
+		if b.begins_with("tail") or b.begins_with("eye"):
+			continue
+		_now[b] = (_now[b] as Vector3).lerp(_want[b], quick)
+		var a: Vector3 = _now[b]
+		_turn_bone(b, Quaternion(Vector3.BACK, a.z) * Quaternion(Vector3.UP, a.y) * Quaternion(Vector3.RIGHT, a.x))
+	_plant(ground and not balled, dt)
+	_eyes(s, dt)
+	_swing_tail(dt)
+	_draw_trail(dt)
+
+## Turn a bone by a rotation given in model axes, on top of its rest pose.
+func _turn_bone(b: String, q: Quaternion) -> void:
+	var r: Array = _rest[b]
+	var pb: Basis = r[0]
+	sk.set_bone_pose_rotation(_bone[b], (pb.inverse() * Basis(q) * pb * (r[1] as Basis)).orthonormalized().get_rotation_quaternion())
+
+## Raise or lower the hips so the lower foot is exactly on the ground.
+func _plant(on: bool, dt: float) -> void:
+	sk.set_bone_pose_position(_bone.hips, _hip_rest + Vector3(0, _hip_y, 0))
+	var drop := 0.0
+	if on:
+		var low := minf(sk.get_bone_global_pose(_bone.foot_L).origin.y, sk.get_bone_global_pose(_bone.foot_R).origin.y)
+		drop = _hip_y + _foot_y - low
+		if absf(p.gs) > 8.0:
+			drop += absf(sin(_phase)) * 0.045      # a little air in every stride
+	_hip_y = lerpf(_hip_y, clampf(drop, -0.28, 0.12), 1.0 - exp(-30.0 * dt))
+	sk.set_bone_pose_position(_bone.hips, _hip_rest + Vector3(0, _hip_y, 0))
+
+func _eyes(s: String, dt: float) -> void:
+	_blink -= dt
+	if _blink < -0.13:
+		_blink = randf_range(1.6, 4.5)
+	var open := 1.0
+	if _blink < 0.0:
+		open = 0.08
+	elif s in ["strike", "pound", "charge"]:
+		open = 0.62
+	elif s in ["fall", "skid"]:
+		open = 1.14
+	for e in ["eye_L", "eye_R"]:
+		var c := sk.get_bone_pose_scale(_bone[e])
+		sk.set_bone_pose_scale(_bone[e], Vector3(1, lerpf(c.y, open, 1.0 - exp(-45.0 * dt)), 1))
+
+## The hood's tail is a chain of springs in the world, so it streams, whips and settles.
+func _swing_tail(dt: float) -> void:
+	var world := sk.global_transform
+	world.basis = world.basis.orthonormalized()
+	var head := sk.get_bone_global_pose(_bone.head)
+	var head_rest := sk.get_bone_global_rest(_bone.head)
+	var turn := (head.basis.orthonormalized() * head_rest.basis.orthonormalized().inverse()).orthonormalized()
+	var root := world * (head * (head_rest.affine_inverse() * sk.get_bone_global_rest(_tail_ids[0]).origin))
+	if _tp.is_empty() or _tp[0].distance_to(root) > 3.0:
+		_tp.clear(); _tv.clear()
+		var at := root
+		for i in 6:
+			_tp.append(at); _tv.append(Vector3.ZERO)
+			if i < 5: at += world.basis * turn * _tail_dir[i] * _tail_len[i]
+	var from := _tp[0]
+	var steps := maxi(ceili(dt / 0.004), 1)
+	var h := dt / steps
+	var flutter := path.side(p.pos.x) * sin(_clock * 16.0) * clampf(p.speed() / 20.0, 0.0, 1.0) * 7.0
+	var a := world.basis * turn
+	for k in steps:
+		_tp[0] = from.lerp(root, float(k + 1) / steps)   # glide the root along, or fast moves crack the whip
+		for i in 5:
+			var goal := _tp[i] + a * _tail_dir[i] * _tail_len[i]
+			var acc := (goal - _tp[i + 1]) * (300.0 - 40.0 * i) - _tv[i + 1] * 26.0 + Vector3(0, -5.0, 0) + flutter * (i / 4.0)
+			_tv[i + 1] += acc * h
+			var q := _tp[i + 1] + _tv[i + 1] * h
+			q = _tp[i] + (q - _tp[i]).normalized() * _tail_len[i]
+			_tv[i + 1] = ((q - _tp[i + 1]) / h).limit_length(60.0)
+			_tp[i + 1] = q
+	var frame := turn
+	for i in 5:
+		var d := (frame.inverse() * (world.basis.inverse() * (_tp[i + 1] - _tp[i]))).normalized()
+		var axis := _tail_dir[i].cross(d)
+		var q := Quaternion.IDENTITY
+		if axis.length() > 0.0005:
+			q = Quaternion(axis.normalized(), minf(_tail_dir[i].angle_to(d), 1.1))
+		_turn_bone("tail%d" % (i + 1), q)
+		frame = (frame * Basis(q)).orthonormalized()
+
+## A soft ribbon of light from the star on his tail, smoothed so it never shows corners.
+func _draw_trail(dt: float) -> void:
+	_trail_age.push_front(0.0)
+	_trail.push_front(_tp[5])
+	for i in _trail_age.size():
+		_trail_age[i] += dt
+	while _trail.size() > 2 and _trail_age[-1] > TRAIL_TIME:
+		_trail.pop_back(); _trail_age.pop_back()
+	_ribbon.clear_surfaces()
+	var power := clampf((p.speed() - 9.0) / 16.0, 0.0, 1.0)
+	if _trail.size() < 4 or power <= 0.01:
+		return
+	var pts: Array[Vector3] = []
+	var fade: Array[float] = []
+	for i in _trail.size() - 1:
+		var a := _trail[maxi(i - 1, 0)]
+		var d := _trail[mini(i + 2, _trail.size() - 1)]
+		var cuts := clampi(ceili(_trail[i].distance_to(_trail[i + 1]) / 0.12), 1, 8)
+		for c in cuts:
+			var t := float(c) / cuts
+			pts.append(_trail[i].cubic_interpolate(_trail[i + 1], a, d, t))
+			fade.append(clampf(1.0 - lerpf(_trail_age[i], _trail_age[i + 1], t) / TRAIL_TIME, 0.0, 1.0))
+	# two strips that are bright in the middle and vanish at the edges
+	for half: float in [1.0, -1.0]:
+		_ribbon.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for i in pts.size():
+			var k := fade[i]
+			var along := pts[maxi(i - 1, 0)] - pts[mini(i + 1, pts.size() - 1)]
+			var side := along.cross(path.side(p.pos.x)).normalized() * 0.12 * k * half
+			var c := Color(0.12, 0.30, 1.0).lerp(Color(1.0, 0.62, 0.22), k * k)
+			c.a = k * k * power * 0.85
+			_ribbon.surface_set_color(c)
+			_ribbon.surface_add_vertex(pts[i])
+			c.a = 0.0
+			_ribbon.surface_set_color(c)
+			_ribbon.surface_add_vertex(pts[i] + side)
+		_ribbon.surface_end()

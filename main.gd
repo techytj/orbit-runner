@@ -2,18 +2,24 @@ extends Node3D
 ## Runs a course. Options after "--":
 ##   --bot               let the bot play
 ##   --shot=FILE,SECS    play SECS with the bot, save a picture and quit
+##   --close             near camera, for looking at the hero
+##   --burst=N           with --shot: N more pictures, three frames apart
+##   --pose=NAME         hold one pose at the start
 ##   --bench=SECS        bot plays with vsync off, prints frame times and quits
 
 var world: WorldSim
 var player: PlayerSim
 var path: CoursePath
 var view: CourseView
-var hero: HeroStandIn
+var hero: Hero
 var cam: ChaseCamera
 var hud: Hud
 var sfx: Sfx
 var bot: Bot
 var secs := 0.0
+var _played := 0.0
+var _pose := ""
+var _burst := 0
 var _stop := 0.0       # hit-stop
 var _shot := ""
 var _shot_at := 0.0
@@ -57,6 +63,12 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--bot":
 			bot = Bot.new()
+		elif a == "--close":
+			ChaseCamera.close = true
+		elif a.begins_with("--burst="):
+			_burst = int(a.trim_prefix("--burst="))
+		elif a.begins_with("--pose="):
+			_pose = a.trim_prefix("--pose=")
 		elif a.begins_with("--shot="):
 			_shot = a.trim_prefix("--shot=").get_slice(",", 0)
 			_shot_at = float(a.get_slice(",", 1))
@@ -93,9 +105,10 @@ func _start() -> void:
 	view = CourseView.new()
 	add_child(view)
 	view.setup(world, path)
-	hero = HeroStandIn.new()
+	hero = Hero.new()
 	add_child(hero)
 	hero.setup(player, path)
+	hero.force = _pose
 	cam.path = path
 	cam.snap(player)
 	secs = 0.0
@@ -145,7 +158,8 @@ func _read() -> PlayerInput:
 
 func _tick(dt: float) -> void:
 	hero.remember()
-	player.step(bot.think(player, dt) if bot else _read(), dt)
+	_played += dt
+	player.step(PlayerInput.new() if _pose != "" or (bot and player.finished) else (bot.think(player, dt) if bot else _read()), dt)
 	world.step(dt)
 	if not player.finished:
 		secs += dt
@@ -190,11 +204,16 @@ func _process(dt: float) -> void:
 	cam.update(player, hero.draw_pos, dt)
 	hud.update(player, secs)
 	_logic_us += Time.get_ticks_usec() - t0
-	if _shot != "" and secs >= _shot_at:
+	if _shot != "" and _played >= _shot_at:
 		var file := _shot
 		_shot = ""
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(file)
+		for i in _burst:      # more pictures, three frames apart, to judge a movement
+			for k in 3:
+				await get_tree().process_frame
+			await RenderingServer.frame_post_draw
+			get_viewport().get_texture().get_image().save_png(file.replace(".png", "_%02d.png" % (i + 1)))
 		get_tree().quit()
 	if _bench > 0.0:
 		var now := Time.get_ticks_usec()

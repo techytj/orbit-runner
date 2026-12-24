@@ -9,6 +9,7 @@ var _dist := 15.0
 var _shake := 0.0
 var _floor_y := 0.0
 var shake_scale := 1.0
+static var close := false
 
 func snap(p: PlayerSim) -> void:
 	focus = p.pos
@@ -39,13 +40,17 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 			near_planet = l.r * 1.5
 			var mid := Vector2(l.x, l.y)
 			focus = focus.lerp(mid * 0.5 + at * 0.5, 1.0 - exp(-4.0 * dt))
-	var want := 14.5 + clampf(p.speed() - 10.0, 0.0, 28.0) * 0.30 + near_planet * 0.7
+	var want := 11.5 + clampf(p.speed() - 10.0, 0.0, 28.0) * 0.38 + near_planet * 0.7
 	if p.mode == PlayerSim.ORBIT:
 		want += 2.5
 	_dist = lerpf(_dist, want, 1.0 - exp(-2.2 * dt))
 	fov = 42.0
 
 	var c := focus + _look + Vector2(0, 1.5)
+	if close:
+		c = at + Vector2(0, 0.15)
+		_dist = 4.2
+		_look = Vector2.ZERO
 	var target := path.to3(c)
 	var back := path.side(c.x)
 	position = target + back * _dist + Vector3(0, _dist * 0.13, 0)
