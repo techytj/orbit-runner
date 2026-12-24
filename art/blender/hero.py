@@ -22,19 +22,41 @@ def material(name, color, rough=0.5, metal=0.0, emit=0.0, coat=0.0, sheen=0.0, s
         b.inputs["Emission Strength"].default_value = emit
     return m
 
-HOOD = material("hood", (0.022, 0.045, 0.19), 0.62, sheen=0.5)
-SUIT = material("suit", (0.05, 0.11, 0.36), 0.55, sheen=0.3)
+HOOD = material("hood", (0.016, 0.030, 0.125), 0.55, sheen=0.3)
+SUIT = material("suit", (0.030, 0.046, 0.125), 0.42)
 FACE = material("face", (0.93, 0.80, 0.70), 0.42, sss=0.15)
 GOLD = material("gold", (1.0, 0.58, 0.16), 0.26, metal=0.9)
-GLOVE = material("glove", (0.93, 0.92, 0.88), 0.55)
+GLOVE = material("glove", (0.045, 0.055, 0.095), 0.38, coat=0.3)
+ARMOR = material("armor", (0.80, 0.83, 0.90), 0.30, metal=0.15, coat=0.6)
+SEAM = material("seam", (0.12, 0.62, 1.0), 0.3, emit=3.0)
 EYE = material("eye", (0.008, 0.012, 0.045), 0.06, coat=1.0)
-IRIS = material("iris", (0.16, 0.55, 1.0), 0.2, emit=0.9)
+IRIS = material("iris", (0.10, 0.60, 1.0), 0.2, emit=1.8)
 SHINE = material("shine", (1.0, 1.0, 1.0), 0.2, emit=1.6)
 BLUSH = material("blush", (0.95, 0.42, 0.38), 0.6)
 STAR = material("star", (1.0, 0.70, 0.24), 0.3, emit=3.5)
 MOUTH = material("mouth", (0.25, 0.05, 0.07), 0.5)
 
 parts = []
+NECK = Vector((0, 0, .58))
+def body_z(z):
+    """Boots stay put, legs double in length, torso stretches a little."""
+    if z < .16: return z
+    if z < .30: return .16 + (z - .16) * 2.05
+    return .447 + (z - .30) * 1.12
+def grow(p, bone):
+    p = Vector(p)
+    if bone.startswith(("head", "tail", "eye")):
+        q = p - NECK
+        return Vector((0, 0, body_z(.58))) + Vector((q.x * .76, q.y * .70, q.z * .76))
+    if bone.startswith("hand"):      # hands keep their shape and just follow the wrist
+        wr = Vector((.03, math.copysign(.275, p.y), .335))
+        return grow(wr, "forearm") + (p - wr) * .86
+    if bone.startswith(("arm", "forearm", "hand")):
+        sh = Vector((0, math.copysign(.105, p.y), .515))
+        q = p - sh
+        return Vector((0, sh.y * 1.02, body_z(.515))) + Vector((q.x * 1.1, q.y * .92, q.z * 1.34))
+    k = 1 + .10 * ramp(p.z, .40, .50) - .10 * (1 - abs(ramp(p.z, .30, .44) * 2 - 1)) if p.z > .29 else (.86 if p.z > .165 else .92)
+    return Vector((p.x * k, p.y * k, body_z(p.z)))
 def finish(bm, name, mat, weights, subsurf=0, smooth=True):
     """weights: function(position) -> {bone: weight}"""
     me = bpy.data.meshes.new(name)
@@ -50,7 +72,10 @@ def finish(bm, name, mat, weights, subsurf=0, smooth=True):
     for p in me.polygons: p.use_smooth = smooth
     groups = {}
     for v in me.vertices:
-        for bone, w in weights(v.co).items():
+        wd = weights(v.co)
+        lead = max(wd, key=wd.get)
+        old = v.co.copy(); v.co = grow(old, lead)
+        for bone, w in wd.items():
             if w > 0.001:
                 g = groups.get(bone) or groups.setdefault(bone, ob.vertex_groups.new(name=bone))
                 g.add([v.index], w, "REPLACE")
@@ -94,7 +119,7 @@ def curve(ctrl, n):
         out.append(0.5 * (2 * b + (d - a) * t + (2 * a - 5 * b + 4 * d - e) * t * t + (3 * b - a - 3 * d + e) * t ** 3))
     return out
 
-def star(name, at, r, depth, mat, weights, facing="X", points=5):
+def star(name, at, r, depth, mat, weights, facing="X", points=5, inner=.56):
     """Plump rounded star."""
     bm = bmesh.new()
     n = points * 2
@@ -102,13 +127,13 @@ def star(name, at, r, depth, mat, weights, facing="X", points=5):
     rim = []
     for i in range(n):
         a = math.pi / 2 + i * math.tau / n
-        q = r if i % 2 == 0 else r * 0.56
+        q = r if i % 2 == 0 else r * inner
         rim.append(bm.verts.new((0, math.cos(a) * q, math.sin(a) * q)))
     for i in range(n):
         bm.faces.new((front, rim[i], rim[(i + 1) % n])); bm.faces.new((back, rim[(i + 1) % n], rim[i]))
     if facing == "Y": bmesh.ops.rotate(bm, verts=bm.verts, matrix=Matrix.Rotation(math.pi / 2, 3, "Z"))
     bmesh.ops.translate(bm, verts=bm.verts, vec=at)
-    return finish(bm, name, mat, weights, subsurf=2)
+    return finish(bm, name, mat, weights, subsurf=1 if points == 4 else 2)
 
 def ramp(x, a, b): return max(0.0, min(1.0, (x - a) / (b - a)))
 
@@ -116,7 +141,7 @@ def ramp(x, a, b): return max(0.0, min(1.0, (x - a) / (b - a)))
 HC = Vector((0.015, 0, 0.80))
 head = only("head")
 def cheeks(p):
-    k = 1 + 0.07 * max(0, -p.z) * (1 - abs(p.z))      # fuller cheeks, soft chin
+    k = 1 - 0.16 * max(0, -p.z) ** 1.5      # leaner jaw
     return Vector((p.x * k, p.y * k, p.z))
 ball("face", HC, (0.262, 0.285, 0.255), FACE, head, 48, shape=cheeks)
 
@@ -124,12 +149,12 @@ ball("face", HC, (0.262, 0.285, 0.255), FACE, head, 48, shape=cheeks)
 def opening(d):
     """>0 inside the opening"""
     y, z = d.y, d.z + 0.10
-    return 0 if d.x < 0 else 1 - math.sqrt((y / 0.80) ** 2 + (z / (0.66 - 0.16 * max(0, 1 - abs(y) * 3.2) * (z > 0))) ** 2)
+    return 0 if d.x < 0 else 1 - math.sqrt((y / 0.80) ** 2 + (z / ((0.50 - 0.24 * max(0, 1 - abs(y) * 2.4) if z > 0 else 0.70))) ** 2)
 bm = bmesh.new()
 bmesh.ops.create_uvsphere(bm, u_segments=96, v_segments=64, radius=1)
 bmesh.ops.rotate(bm, verts=bm.verts, matrix=Matrix.Rotation(math.pi / 2, 3, "Y"))   # poles face forward
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if opening(v.co) > 0], context="VERTS")
-for _ in range(6):
+for _ in range(3):
     edge = [v for v in bm.verts if v.is_boundary]
     new = {v: sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2 for v in edge}
     for v, c in new.items(): v.co = v.co.lerp(c, 0.6).normalized()
@@ -155,23 +180,27 @@ for i in range(len(rings)):
     for k in range(seg): bm.faces.new((r[k], r[(k + 1) % seg], s[(k + 1) % seg], s[k]))
 finish(bm, "hood_trim", GOLD, head)
 
-# eyes sit on the face and are separate bones, so they can blink and squash
+# eyes: narrow, with a straight upper lid slanting down to the nose. Separate bones, so they can blink
 for s, side in ((1, "L"), (-1, "R")):
     e = only("eye." + side)
-    at = HC + Vector((0.236, 0.103 * s, 0.000))
-    turn = Matrix.Rotation(0.36 * s, 3, "Z")
-    ball("eye" + side, at, (0.030, 0.060, 0.088), EYE, e, 32, turn)
+    at = HC + Vector((0.243, 0.108 * s, -0.022))
+    turn = Matrix.Rotation(0.38 * s, 3, "Z")
+    def lid(p, s=s, top=.56, slope=.24):
+        lim = top + slope * p.y * s
+        return Vector((p.x, p.y, min(p.z, lim)))
+    ball("eye" + side, at, (0.026, 0.070, 0.082), EYE, e, 48, turn, lid)
     f = turn @ Vector((1, 0, 0)); r = turn @ Vector((0, 1, 0))
-    ball("iris" + side, at + f * 0.0105 + Vector((0, 0, -0.030)), (0.0215, 0.040, 0.044), IRIS, e, 24, turn)
-    ball("shineA" + side, at + f * 0.026 + r * 0.016 + Vector((0, 0, 0.034)), (0.008, 0.017, 0.023), SHINE, e, 16, turn)
-    ball("shineB" + side, at + f * 0.029 - r * 0.018 + Vector((0, 0, -0.030)), (0.005, 0.008, 0.010), SHINE, e, 12, turn)
-    turn2 = Matrix.Rotation(0.72 * s, 3, "Z")
-    ball("blush" + side, HC + Vector((0.197, 0.186 * s, -0.078)), (0.010, 0.036, 0.021), BLUSH, head, 20, turn2)
-smile = [HC + Vector((0.266 - abs(t) ** 2 * 0.006, t * 0.036, -0.100 + t * t * 0.018)) for t in [i / 6 - 1 for i in range(13)]]
-tube("mouth", smile, [0.0055 * math.sqrt(max(0.05, 1 - (i / 6 - 1) ** 2)) for i in range(13)], MOUTH, head, 10)
+    ball("iris" + side, at + f * 0.0100 + r * -.004 * s + Vector((0, 0, -0.016)), (0.0205, 0.044, 0.054), IRIS, e, 32, turn, lambda p, s=s: lid(p, s, .80, .22))
+    ball("pupil" + side, at + f * 0.0165 + r * -.004 * s + Vector((0, 0, -0.016)), (0.0180, 0.022, 0.030), EYE, e, 24, turn)
+    ball("shine" + side, at + f * 0.0290 + r * 0.013 + Vector((0, 0, 0.012)), (0.0060, 0.0115, 0.0140), SHINE, e, 16, turn)
+    brow = curve([at + f * .031 + r * s * y + Vector((-.012 * abs(y) * 12, 0, z)) for y, z in ((-.062, .048), (-.02, .066), (.035, .078), (.080, .070))], 16)
+    tube("brow" + side, brow, [.0030 + .0078 * math.sin(math.pi * (.12 + .80 * i / 16)) for i in range(17)], HOOD, head, 14)
+# a hint of a one-sided smile
+smile = [HC + Vector((0.262 - t * t * 0.007, t * 0.040 - .010, -0.128 + .016 * max(0, -t) ** 1.5 + .002 * t * t)) for t in [i / 6 - 1 for i in range(13)]]
+tube("mouth", smile, [0.0048 * math.sqrt(max(0.05, 1 - (i / 6 - 1) ** 2)) for i in range(13)], MOUTH, head, 10)
 
 # comet tail of the hood: grows out of the crown and sweeps back
-TAIL = [(-0.03, 0, 1.03), (-0.17, 0, 1.12), (-0.33, 0, 1.13), (-0.48, 0, 1.05), (-0.60, 0, 0.93), (-0.70, 0, 0.84)]
+TAIL = [(-0.06, 0, 1.00), (-0.24, 0, 1.07), (-0.44, 0, 1.06), (-0.64, 0, 0.99), (-0.83, 0, 0.93), (-1.02, 0, 0.93)]
 tp = curve([(0.03, 0, 0.93)] + TAIL, 48)
 tail_x = [Vector(p) for p in TAIL]
 def tail_weights(p):
@@ -183,22 +212,24 @@ def tail_weights(p):
     best = sorted(w.items(), key=lambda kv: -kv[1])[:4]; s = sum(v for _, v in best)
     return {k: v / s for k, v in best}
 # starts narrow and buried in the crown, so it swells out of the hood without a seam
-tr = [(0.215 * (1 - i / 48) ** 1.25 + 0.022) * (0.45 + 0.55 * math.sin(min(1, i / 11) * math.pi / 2)) for i in range(49)]
+tr = [(0.185 * (1 - i / 48) ** 1.15 + 0.012) * (0.45 + 0.55 * math.sin(min(1, i / 11) * math.pi / 2)) for i in range(49)]
 tube("hood_tail", tp, tr, HOOD, tail_weights, 28)
 for k in (24, 32, 39):       # gold bands
     a, b = tp[k], tp[k + 1]; d = (b - a).normalized()
     tube("band%d" % k, [a - d * 0.012, a - d * 0.006, a + d * 0.006, a + d * 0.012], [tr[k] * .98, tr[k] + 0.009, tr[k] + 0.008, tr[k] * .97], GOLD, tail_weights, 28)
-star("tail_star", Vector(TAIL[-1]) + Vector((-0.045, 0, -0.035)), 0.088, 0.036, STAR, only("tail5"), "Y")
+star("tail_star", Vector(TAIL[-1]) + Vector((-0.045, 0, -0.035)), 0.135, 0.034, STAR, only("tail5"), "Y", 4, .34)
 
 # ------------------------------------------------------------------ body
 def body_w(p):
     k = ramp(p.z, 0.34, 0.50); return {"hips": 1 - k, "spine": k}
 prof = [(0.255, .04), (0.27, .098), (0.31, .132), (0.36, .145), (0.42, .142), (0.48, .126), (0.53, .102), (0.57, .078), (0.60, .06)]
 tube("torso", [(0, 0, z) for z, _ in prof], [r for _, r in prof], SUIT, body_w, 32)
-tube("belt", [(0, 0, z) for z in (.315, .322, .346, .353)], [.134, .151, .153, .142], GOLD, body_w, 32)
+tube("belt", [(0, 0, z) for z in (.318, .323, .339, .344)], [.134, .148, .149, .140], GOLD, body_w, 32)
 collar = [(0.532, .112), (0.545, .134), (0.565, .136), (0.578, .10)]
 tube("collar", [(0, 0, z) for z, _ in collar], [r for _, r in collar], GOLD, only("spine"), 32)
-star("core", (0.136, 0, 0.452), 0.054, 0.022, STAR, only("spine"))
+for s in (1, -1):    # chest seams running from the core to the shoulders
+    tube("chestseam%d" % s, curve([(.137, .034 * s, .462), (.122, .062 * s, .490), (.090, .088 * s, .520)], 8), [.0055] * 9, SEAM, only("spine"), 10)
+star("core", (0.136, 0, 0.452), 0.066, 0.020, STAR, only("spine"), "X", 4, .34)
 
 for s, side in ((1, "L"), (-1, "R")):
     sh, el, wr = Vector((0, .105 * s, .515)), Vector((0, .205 * s, .425)), Vector((.03, .275 * s, .335))
@@ -215,22 +246,26 @@ for s, side in ((1, "L"), (-1, "R")):
          [.030 + .034 * math.sin(min(1, i / 9) * math.pi / 2) if i < 10 else .064 * math.sqrt(max(.02, 1 - ((i - 9) / 7) ** 2)) for i in range(17)], GLOVE, hw, 24)
     ball("thumb" + side, wr + d * .060 + Vector((.056, -.010 * s, .012)), (.024, .023, .038), GLOVE, hw, 20, Matrix.Rotation(.75, 3, "Y"))
 
+    ball("pauldron" + side, sh + Vector((0, .026 * s, .010)), (.068, .060, .050), ARMOR, only("arm." + side), 28, Matrix.Rotation(-.55 * s, 3, "X"), lambda p: Vector((p.x, p.y, max(p.z, -.25))))
+    fm = el.lerp(wr, .45)
+    tube("bracer" + side, [el.lerp(wr, k) for k in (.18, .22, .5, .74, .78)], [.040, .050, .052, .049, .038], ARMOR, only("forearm." + side), 24)
     hip, kn, an = Vector((0, .068 * s, .300)), Vector((.012, .076 * s, .205)), Vector((0, .080 * s, .115))
     def leg_w(p, side=side):
         k = 1 - ramp(p.z, .175, .235); return {"thigh." + side: 1 - k, "shin." + side: k}
     tube("leg" + side, curve([hip, kn, an], 12), [.064 - .014 * i / 12 for i in range(13)], SUIT, leg_w)
+    tube("legseam" + side, curve([(p[0], p[1] + r * s, p[2]) for p, r in ((hip, .058), (kn, .054), (an + Vector((0, 0, .055)), .050))], 12), [.0065] * 13, SEAM, leg_w, 10)
     tube("bootcuff" + side, [(0, .08 * s, z) for z in (.118, .126, .150, .158)], [.055, .073, .074, .058], GOLD, only("shin." + side))
     fw = only("foot." + side)
     def boot(p): return Vector((p.x * (1 + .10 * (p.x > 0)), p.y * (1 + .16 * p.x), p.z if p.z > 0 else p.z * .72))
-    ball("boot" + side, (.036, .084 * s, .070), (.124, .080, .084), GLOVE, fw, 32, shape=boot)
-    ball("sole" + side, (.038, .084 * s, .021), (.134, .087, .021), GOLD, fw, 32, shape=lambda p: Vector((p.x, p.y * (1 + .16 * p.x), p.z)))
+    ball("boot" + side, (.036, .084 * s, .070), (.128, .070, .076), ARMOR, fw, 32, shape=boot)
+    ball("sole" + side, (.038, .084 * s, .021), (.137, .076, .017), GOLD, fw, 32, shape=lambda p: Vector((p.x, p.y * (1 + .16 * p.x), p.z)))
 
 # ------------------------------------------------------------------ skeleton
 arm = bpy.data.armatures.new("rig"); rig = bpy.data.objects.new("Hero", arm)
 scene.collection.objects.link(rig); bpy.context.view_layer.objects.active = rig
 bpy.ops.object.mode_set(mode="EDIT")
 def bone(name, a, b, parent=None):
-    e = arm.edit_bones.new(name); e.head, e.tail = Vector(a), Vector(b)
+    e = arm.edit_bones.new(name); e.head, e.tail = grow(a, name), grow(b, name)
     if parent: e.parent = arm.edit_bones[parent]
 bone("hips", (0, 0, .30), (0, 0, .40))
 bone("spine", (0, 0, .40), (0, 0, .57), "hips")
@@ -269,7 +304,8 @@ if len(args) > 1:
     light((2, -2, 2.4), 48, (1, .93, .84), 1.4); light((-1.6, -1, 1.8), 34, (.5, .7, 1), .8); light((-.5, 2.2, 1.5), 42, (.75, .55, 1), 1)
     bpy.ops.mesh.primitive_plane_add(size=200); p = bpy.context.object; p.data.materials.append(material("floor", (.09, .10, .17), .5))
     cam = bpy.data.objects.new("c", bpy.data.cameras.new("c")); scene.collection.objects.link(cam); scene.camera = cam
-    cam.data.lens = 70; scene.render.resolution_x = 630; scene.render.resolution_y = 720
-    for i, at in enumerate([(3.6, -1.5, 1.05), (.6, -4, .95), (-2.9, -2.7, 1.4)]):
-        cam.location = at; cam.rotation_euler = (Vector((-.10, 0, .62)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+    cam.data.lens = 66; scene.render.resolution_x = 630; scene.render.resolution_y = 720
+    for i, at in enumerate([(3.2, -1.6, 1.0), (.5, -3.7, .95), (2.0, -.9, 1.08)]):
+        cam.location = at; cam.rotation_euler = (Vector((-.16, 0, .66) if i < 2 else (.02, 0, .99)) - Vector(at)).to_track_quat("-Z", "Y").to_euler()
+        cam.data.lens = 66 if i < 2 else 125
         scene.render.filepath = args[1].replace(".png", "%d.png" % i); bpy.ops.render.render(write_still=True)
