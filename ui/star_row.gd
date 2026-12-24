@@ -7,6 +7,7 @@ const TEAL := Color(0.55, 1.0, 0.94)
 var size_px := 15.0
 var states: Array[int] = [0, 0, 0, 0, 0]
 var centred := false
+var dim_old := true        # stars from earlier visits are shown dim
 var gold := false          # all five: the row turns to gold
 var reveal := -1.0         # seconds into lighting up one by one, below 0 for all at once
 var _pop: Array[float] = [0.0, 0.0, 0.0, 0.0, 0.0]
@@ -46,7 +47,13 @@ func _draw() -> void:
 			draw_polyline(line, Color(1, 1, 1, 0.55), maxf(size_px * 0.11, 1.5), true)
 			continue
 		var col := GOLD if gold else TEAL
-		if s == 1 and not gold: col = Color(0.45, 0.66, 0.78)      # found on an earlier visit
+		if s == 1 and dim_old:      # caught on an earlier visit
+			var old := Color(col.lerp(Color(0.45, 0.55, 0.66), 0.45), 0.38)
+			draw_colored_polygon(_shape(at, r), old)
+			var edge := _shape(at, r)
+			edge.append(edge[0])
+			draw_polyline(edge, Color(old, 0.6), 1.5, true)
+			continue
 		var glow := 0.16 + 0.05 * sin(_now * 2.4 + i) if s == 2 or gold else 0.0
 		for g in 3: draw_circle(at, r * (1.0 + g * 0.35), Color(col, glow * (0.7 - g * 0.2) + hop * 0.12))
 		draw_colored_polygon(_shape(at, r), col)

@@ -39,8 +39,46 @@ const ALL := {
 		cloud = Color(0.80, 0.42, 0.34), cloud_dark = Color(0.13, 0.07, 0.13), cloud_haze = Color(0.26, 0.15, 0.20),
 		crystals = [Color(1.0, 0.25, 0.18), Color(0.75, 0.25, 1.0)], crystal_gap = 9.0, roof = false, motes = Color(1.0, 0.45, 0.15), falls = 0.0},
 }
+## The later levels: which look each starts from, and what is different about it.
+const MORE := {
+	"comet": ["dawn", {biome = "ice", sun = Color(0.86, 0.93, 1.0), sun_power = 3.0, zenith = Color(0.16, 0.26, 0.48), mid = Color(0.22, 0.42, 0.62), far = Color(0.55, 0.74, 0.86), near_sun = Vector3(0.85, 0.95, 1.05),
+		nebula_a = Color(0.25, 0.45, 0.90), nebula_b = Color(0.35, 0.90, 0.95), nebula = 1.2, giant = Vector3(0.30, 0.26, -0.92), giant_size = 0.20, giant_tint = Color(0.62, 0.82, 1.0),
+		fog = Color(0.34, 0.50, 0.68), mist_col = Color(0.86, 0.95, 1.0), top = Color(0.86, 0.95, 1.0), side = Color(0.55, 0.70, 0.90), moss = 0.25, root = Color(0.12, 0.30, 0.42), tip = Color(0.70, 0.92, 1.0),
+		cloud = Color(0.86, 0.94, 1.0), cloud_dark = Color(0.16, 0.26, 0.46), cloud_haze = Color(0.42, 0.60, 0.78), crystals = [Color(0.35, 0.80, 1.0), Color(0.60, 0.95, 1.0), Color(0.45, 0.55, 1.0)], crystal_gap = 9.0, motes = Color(0.85, 0.95, 1.0), falls = 0.3}],
+	"frost": ["comet", {aurora = 0.55, sun_dir = Vector3(0.62, 0.42, 0.50), zenith = Color(0.10, 0.18, 0.40), mid = Color(0.18, 0.36, 0.60), giant = Vector3(-0.34, 0.24, -0.91), giant_size = 0.26, crystal_gap = 7.0}],
+	"reef": ["hollow", {biome = "reef", sun = Color(0.62, 0.95, 1.0), sun_power = 2.5, zenith = Color(0.04, 0.20, 0.32), mid = Color(0.05, 0.32, 0.42), far = Color(0.18, 0.58, 0.60), nebula_a = Color(0.90, 0.35, 0.60), nebula_b = Color(0.20, 0.90, 0.80), nebula = 0.7,
+		fog = Color(0.08, 0.30, 0.38), fog_density = 0.0030, top = Color(0.95, 0.62, 0.72), side = Color(0.45, 0.66, 0.78), moss = 0.6, root = Color(0.36, 0.08, 0.24), tip = Color(1.0, 0.50, 0.62), crystals = [Color(1.0, 0.45, 0.60), Color(0.25, 1.0, 0.85), Color(1.0, 0.72, 0.35)], crystal_gap = 7.0, motes = Color(0.7, 1.0, 0.95), roof = false}],
+	"abyss": ["hollow", {biome = "reef", sun = Color(0.55, 0.72, 1.0), sun_power = 2.2, zenith = Color(0.04, 0.07, 0.20), mid = Color(0.06, 0.12, 0.30), far = Color(0.16, 0.26, 0.50), nebula_a = Color(0.35, 0.25, 0.80), nebula_b = Color(0.20, 0.60, 0.95),
+		fog = Color(0.08, 0.13, 0.30), fog_density = 0.0030, top = Color(0.52, 0.66, 0.90), side = Color(0.46, 0.50, 0.74), moss = 0.5, root = Color(0.08, 0.10, 0.34), tip = Color(0.40, 0.60, 1.0), crystals = [Color(0.30, 0.55, 1.0), Color(0.65, 0.40, 1.0)], crystal_gap = 9.0, motes = Color(0.6, 0.75, 1.0)}],
+	"vein": ["hollow", {biome = "ice", sun = Color(1.0, 0.80, 0.66), sun_power = 2.5, zenith = Color(0.16, 0.10, 0.18), mid = Color(0.24, 0.16, 0.24), far = Color(0.48, 0.32, 0.36), nebula_a = Color(0.80, 0.35, 0.40), nebula_b = Color(0.55, 0.45, 0.95), nebula = 0.6,
+		fog = Color(0.26, 0.18, 0.26), top = Color(0.78, 0.72, 0.80), side = Color(0.62, 0.50, 0.54), moss = 0.15, root = Color(0.20, 0.14, 0.24), tip = Color(0.75, 0.62, 0.90), crystals = [Color(0.75, 0.40, 1.0), Color(1.0, 0.45, 0.35)], crystal_gap = 9.0, motes = Color(0.9, 0.7, 1.0)}],
+	"ember": ["storm", {biome = "ice", sun = Color(1.0, 0.66, 0.42), sun_power = 3.4, zenith = Color(0.10, 0.08, 0.16), mid = Color(0.28, 0.12, 0.14), far = Color(0.78, 0.32, 0.16), near_sun = Vector3(1.6, 0.6, 0.25), nebula_a = Color(1.0, 0.35, 0.18), nebula_b = Color(0.35, 0.70, 1.0),
+		fog = Color(0.42, 0.18, 0.14), top = Color(0.66, 0.74, 0.90), side = Color(0.62, 0.44, 0.44), crystals = [Color(1.0, 0.42, 0.14), Color(0.40, 0.80, 1.0)], motes = Color(1.0, 0.55, 0.25)}],
+	"sun": ["gold", {biome = "machine", sun_power = 3.6, zenith = Color(0.10, 0.07, 0.09), mid = Color(0.30, 0.17, 0.12), far = Color(0.86, 0.50, 0.22), near_sun = Vector3(2.0, 0.9, 0.3), nebula_a = Color(1.0, 0.45, 0.16), nebula_b = Color(1.0, 0.76, 0.34), nebula = 0.9, giant = Vector3(-0.20, 0.24, -0.95), giant_size = 0.34, giant_tint = Color(1.0, 0.62, 0.30),
+		fog = Color(0.46, 0.28, 0.18), top = Color(0.92, 0.74, 0.46), side = Color(0.52, 0.44, 0.42), moss = 0.0, root = Color(0.24, 0.12, 0.04), tip = Color(1.0, 0.70, 0.26), crystals = [Color(1.0, 0.62, 0.18), Color(1.0, 0.36, 0.14)], crystal_gap = 20.0, falls = 0.0}],
+	"brass": ["sun", {sun_dir = Vector3(0.72, 0.44, 0.52), zenith = Color(0.24, 0.20, 0.26), mid = Color(0.48, 0.32, 0.26), far = Color(0.96, 0.66, 0.38), fog = Color(0.56, 0.38, 0.28)}],
+	"wind": ["sun", {sun = Color(1.0, 0.90, 0.72), sun_power = 4.0, zenith = Color(0.30, 0.16, 0.20), mid = Color(0.66, 0.34, 0.24), far = Color(1.0, 0.72, 0.42), nebula = 1.3, giant = Vector3(0.34, 0.22, -0.91), motes = Color(1.0, 0.85, 0.5)}],
+	"loom": ["sun", {sun = Color(0.90, 0.80, 1.0), sun_power = 3.0, zenith = Color(0.08, 0.06, 0.18), mid = Color(0.20, 0.14, 0.34), far = Color(0.62, 0.40, 0.52), nebula_a = Color(0.55, 0.30, 1.0), nebula_b = Color(1.0, 0.70, 0.36), fog = Color(0.24, 0.18, 0.36), top = Color(0.80, 0.70, 0.80), crystals = [Color(0.66, 0.40, 1.0), Color(1.0, 0.70, 0.28)], motes = Color(0.85, 0.7, 1.0)}],
+	"engine": ["sun", {sun = Color(0.72, 0.84, 1.0), sun_power = 2.6, zenith = Color(0.03, 0.04, 0.09), mid = Color(0.07, 0.09, 0.18), far = Color(0.40, 0.26, 0.24), nebula_a = Color(0.20, 0.35, 0.80), nebula_b = Color(1.0, 0.50, 0.20), nebula = 0.7, fog = Color(0.12, 0.13, 0.22), top = Color(0.70, 0.66, 0.66), crystals = [Color(1.0, 0.55, 0.16), Color(0.30, 0.70, 1.0)], motes = Color(1.0, 0.7, 0.35)}],
+	"corona": ["sun", {sun = Color(1.0, 0.70, 0.40), sun_power = 4.2, zenith = Color(0.14, 0.03, 0.04), mid = Color(0.50, 0.14, 0.08), far = Color(1.0, 0.52, 0.16), nebula = 1.5, giant_size = 0.42, fog = Color(0.58, 0.22, 0.12), motes = Color(1.0, 0.5, 0.2)}],
+	"farside": ["dawn", {sun_dir = Vector3(0.30, 0.36, 0.60), sun = Color(0.82, 0.86, 1.0), sun_power = 2.8, zenith = Color(0.05, 0.05, 0.14), mid = Color(0.12, 0.12, 0.30), far = Color(0.34, 0.30, 0.56), nebula = 1.7, giant = Vector3(0.10, 0.36, -0.92), giant_size = 0.40, fog = Color(0.14, 0.14, 0.32), top = Color(0.72, 0.70, 1.0), root = Color(0.16, 0.10, 0.34), tip = Color(0.66, 0.56, 1.0), motes = Color(0.8, 0.8, 1.0)}],
+	"tail": ["frost", {aurora = 1.0, zenith = Color(0.05, 0.10, 0.26), mid = Color(0.10, 0.26, 0.46), nebula = 1.7, giant_size = 0.14}],
+	"eclipse": ["sun", {sun = Color(1.0, 0.84, 0.70), sun_power = 2.6, zenith = Color(0.02, 0.02, 0.05), mid = Color(0.08, 0.05, 0.09), far = Color(0.50, 0.24, 0.14), nebula = 1.6, giant = Vector3(0.05, 0.34, -0.94), giant_size = 0.44, giant_tint = Color(0.16, 0.10, 0.12), fog = Color(0.14, 0.09, 0.13), top = Color(0.62, 0.54, 0.56)}],
+}
+static var _made := {}
+
+## A level's look, complete.
+static func get_look(name: String) -> Dictionary:
+	if ALL.has(name): return ALL[name]
+	if not MORE.has(name): return ALL.dawn
+	if not _made.has(name):
+		var t := get_look(MORE[name][0]).duplicate()
+		t.merge(MORE[name][1], true)
+		_made[name] = t
+	return _made[name]
+
 static var now: Dictionary = ALL.dawn
 
 static func use(name: String) -> void:
-	now = ALL.get(name, ALL.dawn)
+	now = get_look(name)
 	Materials.recolour(now)

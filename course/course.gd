@@ -187,6 +187,17 @@ func moonlock(style: int) -> void:
 			platform(o + Vector2(10.5, 5.6), 4.5)
 			hazard_move(o + Vector2(12.8, 0.5), o + Vector2(12.8, 2.6), 2.6)
 			stones = [Vector2(19.5, 5.0), Vector2(12.8, 7.8), Vector2(6.0, 5.0)]
+		3:      # a rope of light between two ledges
+			rope(o + Vector2(13.5, 11.0), 6.0)
+			platform(o + Vector2(3.5, 2.8), 4.0)
+			platform(o + Vector2(19.5, 6.2), 4.0)
+			platform(o + Vector2(4.0, 6.2), 4.0)
+			stones = [Vector2(13.5, 1.2), Vector2(6.0, 8.2), Vector2(21.5, 8.2)]
+		4:      # a rising wind with a ledge on each side
+			wind(o + Vector2(11.0, 0), Vector2(4.5, 12.5), Vector2(0, 12.0))
+			platform(o + Vector2(4.5, 7.0), 4.5)
+			platform(o + Vector2(17.5, 7.0), 4.5)
+			stones = [Vector2(13.2, 12.0), Vector2(19.5, 9.0), Vector2(6.5, 9.0)]
 		_:      # a lift to the top, a leap to each side
 			mover(o + Vector2(13.5, 0.3), o + Vector2(13.5, 6.0), 4.4, 3.6)
 			platform(o + Vector2(5, 6.0), 4.5)
@@ -198,7 +209,7 @@ func moonlock(style: int) -> void:
 		stones = stones.map(func(s: Vector2) -> Dictionary: return {pos = o + s, lit = false})})
 
 ## An arena between two gates: the first shuts behind you, the second opens when the boss falls.
-func boss(p: Vector2, width: float) -> void:
+func boss(p: Vector2, width: float, kind := 0, hits := 3, called := "The Magnetar") -> void:
 	block(p + Vector2(-1.5, 0), Vector2(1.5, 14))
 	var gate := w.terrain.chains.size() - 1
 	block(p + Vector2(width, 0), Vector2(1.5, 14))
@@ -206,7 +217,7 @@ func boss(p: Vector2, width: float) -> void:
 	w.terrain.chains[gate + 1].kind = "gate"
 	w.terrain.chains[gate].solid = false
 	var home := p + Vector2(width * 0.62, 9.0)
-	w.boss = {pos = home, home = home, r = 1.9, floor = p.y, x0 = p.x, x1 = p.x + width, hp = 3, state = "sleep", t = 0.0, vy = 0.0, gate = gate, exit = gate + 1}
+	w.boss = {pos = home, home = home, r = 1.9, floor = p.y, x0 = p.x, x1 = p.x + width, hp = hits, most = hits, kind = kind, name = called, state = "sleep", t = 0.0, vy = 0.0, gate = gate, exit = gate + 1}
 
 func block(p: Vector2, size: Vector2) -> void:
 	var c := Terrain.Chain.new()
@@ -226,9 +237,54 @@ func planet(p: Vector2, r: float, reach := 7.0) -> void:
 		c.z.append(0.0); c.half.append(1.6)
 	w.planets.append({pos = p, r = r, reach = reach, chain = w.terrain.add(c)})
 
+func _zone(kind: String, p: Vector2, size: Vector2, push := Vector2.ZERO) -> void:
+	w.zones.append({rect = Rect2(p, size), kind = kind, push = push})
+
+## Water with its surface at the top of the box; push is a current.
+func water(p: Vector2, size: Vector2, push := Vector2.ZERO) -> void:
+	_zone("water", p, size, push)
+
+func wind(p: Vector2, size: Vector2, push: Vector2) -> void:
+	_zone("wind", p, size, push)
+
+## Down is up in here, so it needs a ceiling.
+func flip(p: Vector2, size: Vector2) -> void:
+	_zone("flip", p, size)
+
+## A slab overhead, solid on every side. p is its bottom left corner.
+func ceiling(p: Vector2, size: Vector2) -> void:
+	block(p, size)
+	w.terrain.chains[-1].kind = "slab"
+
+## The same in magnetic iron: with the Magnet he walks along the underside.
+func iron(p: Vector2, size: Vector2, reach := 4.6) -> void:
+	block(p, size)
+	w.terrain.chains[-1].kind = "iron"
+	_zone("magnet", p - Vector2(0, reach), Vector2(size.x, reach))
+
+func rope(p: Vector2, length: float) -> void:
+	w.ropes.append({pos = p, len = length, ang = 0.45, spin = 0.0, held = false})
+
+## A great wheel that turns under his feet; spin is the speed of its rim, positive to the right along the top.
+func gear(p: Vector2, r: float, spin: float) -> void:
+	var c := Terrain.Chain.new()
+	c.closed = true
+	c.kind = "gear"
+	c.drift = spin
+	var n := maxi(int(TAU * r / STEP), 32)
+	for i in n:
+		c.pts.append(p + Vector2.from_angle(PI / 2.0 - TAU * i / n) * r)
+		c.z.append(0.0); c.half.append(1.6)
+	w.terrain.add(c)
+
+func belt(p: Vector2, width: float, speed: float) -> void:
+	platform(p, width)
+	w.terrain.chains[-1].kind = "belt"
+	w.terrain.chains[-1].drift = speed
+
 const TILE := 1.2
 
-## A row of blocks: ? dust pod, 5 pod with five dust, P power-up pod, b brick, # solid, space for a hole.
+## A row of blocks: ? dust pod, 5 pod with five dust, P power-up pod, M Magnet pod, b brick, # solid, space for a hole.
 ## p is the bottom left corner.
 func row(p: Vector2, tiles: String) -> void:
 	for i in tiles.length():
@@ -243,7 +299,7 @@ func row(p: Vector2, tiles: String) -> void:
 			c.pts.append(at_p + q); c.z.append(0.0); c.half.append(0.6)
 		c.block = w.blocks.size()
 		w.blocks.append({rect = Rect2(at_p, Vector2(TILE, TILE)), kind = {"b": "brick", "#": "pod"}.get(k, "pod"),
-			item = "power" if k == "P" else "dust", done = {"5": 5, "#": 0, "b": 0}.get(k, 1), bump = 0.0, chain = w.terrain.add(c)})
+			item = "power" if k == "P" else "magnet" if k == "M" else "dust", done = {"5": 5, "#": 0, "b": 0}.get(k, 1), bump = 0.0, chain = w.terrain.add(c)})
 
 func mover(a: Vector2, b: Vector2, secs: float, width := 4.0) -> void:
 	var c := Terrain.Chain.new()

@@ -3,14 +3,14 @@ extends SceneTree
 func _init() -> void:
 	var ok := true
 	for n in [1, 3, 5]:
-		var w := WorldOne.hub(n)
+		var w := Worlds.make_hub(0, n)
 		var open := 0
 		for q in w.portals: open += 1 if q.open else 0
-		var fine: bool = w.reach() < 1000.0 and w.portals.size() == 5 and open == n
+		var fine: bool = w.reach() < 1000.0 and w.portals.size() == 7 and open == n
 		print("PASS" if fine else "FAIL", " hub with ", n, " open: reach ", w.reach(), ", doors open ", open)
 		ok = ok and fine
 	for i in 5:      # start two metres short of each door, walk to it, press down
-		var w := WorldOne.hub(5)
+		var w := Worlds.make_hub(0, 5)
 		w.start = w.portals[i].pos + Vector2(-3.0, 0.3)
 		var p := PlayerSim.new(w)
 		for t in 600:

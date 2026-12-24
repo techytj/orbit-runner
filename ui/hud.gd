@@ -31,6 +31,9 @@ var _title_name: Label
 var _title_sub: Label
 var _title_t := 9.0
 var _boss: Control
+var _boss_name: Label
+var _fps: Label
+var _fps_t := 0.0
 var _boss_fill: Array[ColorRect] = []
 var _done: Control
 var _done_text: Array[Label] = []
@@ -103,6 +106,8 @@ func _ready() -> void:
 	_chip = _label(26, Control.PRESET_TOP_LEFT, Vector2(48, 142))
 	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 36), C)
 	_speed = _label(40, Control.PRESET_TOP_RIGHT, Vector2(-48, 32), HORIZONTAL_ALIGNMENT_RIGHT)
+	_fps = _label(24, Control.PRESET_BOTTOM_RIGHT, Vector2(-32, -58), HORIZONTAL_ALIGNMENT_RIGHT)
+	_fps.modulate.a = 0.8
 	_help = _label(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -62), C)
 	_hint = _label(34, Control.PRESET_CENTER_BOTTOM, Vector2(0, -190), C)
 	_title = _layer()
@@ -111,13 +116,12 @@ func _ready() -> void:
 	_title_sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
 	_boss = _layer()
 	var bl := _label(28, Control.PRESET_CENTER_TOP, Vector2(0, 92), C, _boss, 700)
-	bl.text = "THE MAGNETAR"
-	for i in 3:
+	_boss_name = bl
+	for i in 5:
 		var back := ColorRect.new()
 		back.color = Color(0, 0, 0, 0.5)
 		_boss.add_child(back)
 		back.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-		back.offset_left = -306 + i * 206; back.offset_right = back.offset_left + 200
 		back.offset_top = 136; back.offset_bottom = 150
 		var fill := ColorRect.new()
 		fill.color = Color(1.0, 0.32, 0.42)
@@ -189,7 +193,6 @@ func _make_joy() -> void:
 		_joy_text.append(_label(row[0], Control.PRESET_CENTER_TOP, Vector2(0, row[1]), HORIZONTAL_ALIGNMENT_CENTER, _joy, row[2]))
 	_joy_text[1].text = "All five stars!"
 	_joy_text[1].add_theme_color_override("font_color", GOLD)
-	_joy_text[2].text = "A golden crown now marks this door in the Halo"
 	_joy_row = StarRow.new()
 	_joy_row.size_px = 22.0
 	_joy_row.centred = true
@@ -198,7 +201,8 @@ func _make_joy() -> void:
 	_joy_row.position = Vector2(_joy_row.position.x, 172)
 	_joy.hide()
 
-func triumph(level: String) -> void:
+func triumph(level: String, uncovered := -1) -> void:
+	_joy_text[2].text = "A golden crown now marks its door" if uncovered < 0 else "Every star in %s! A secret level has appeared there" % Worlds.NAMES[uncovered]
 	_joy_t = 0.0
 	_joy_text[0].text = level.to_upper()
 	_joy_row.put(31, 0, false)
@@ -215,7 +219,8 @@ func fresh(before: int) -> void:
 
 const POWERS := [["", "", Color.WHITE],
 	["Star core", "You are bigger, can take one hit, and smash bricks with your head", Color(0.42, 0.76, 1.0)],
-	["Solar", "Press %s to throw fire. You can still take one hit and smash bricks", Color(1.0, 0.52, 0.20)]]
+	["Solar", "Press %s to throw fire. You can still take one hit and smash bricks", Color(1.0, 0.52, 0.20)],
+	["Magnet", "Jump up to dark iron and walk along it upside down. You can take one hit", Color(0.80, 0.45, 1.0)]]
 
 func _make_card() -> void:
 	_card = PanelContainer.new()
@@ -262,14 +267,14 @@ func _tell(kind: int, title: String, words: String) -> void:
 	_card_t = 0.0
 
 func _powers(p: PlayerSim) -> void:
-	if p.power > _power:
+	if p.power != _power and p.power > 0:
 		var words: String = POWERS[p.power][1]
 		_tell(p.power, POWERS[p.power][0], words % ("X" if pad else "J") if "%s" in words else words)
 	elif p.reserve > _spare:
 		_tell(p.reserve, "Spare %s" % (POWERS[p.reserve][0] as String).to_lower(), "Kept safe. It floats down to you the next time you are hit")
 	_power = p.power
 	_spare = p.reserve
-	_chip.text = "" if p.power == 0 else "● %s   %s" % [POWERS[p.power][0], "takes one hit" if p.power == 1 else "%s to throw fire" % ("X" if pad else "J")]
+	_chip.text = "" if p.power == 0 else "● %s   %s" % [POWERS[p.power][0], ["takes one hit", "%s to throw fire" % ("X" if pad else "J"), "walks on iron ceilings"][p.power - 1]]
 	_chip.add_theme_color_override("font_color", POWERS[p.power][2])
 
 func _button(text: String, act: Callable) -> Button:
@@ -309,7 +314,7 @@ func _make_pause() -> void:
 	_main_box = _box()
 	_main_box.add_child(_button("Resume", toggle_pause))
 	_main_box.add_child(_button("Start again", func() -> void: toggle_pause(); restart.emit()))
-	_main_box.add_child(_button("Back to the Halo", func() -> void: toggle_pause(); go_hub.emit()))
+	_main_box.add_child(_button("Leave the level", func() -> void: toggle_pause(); go_hub.emit()))
 	_two_button = _button("Second player: join", func() -> void: toggle_pause(); second.emit())
 	_main_box.add_child(_two_button)
 	_main_box.add_child(_button("Settings", func() -> void: _show(_set_box)))
@@ -320,7 +325,7 @@ func _make_pause() -> void:
 	_play_box.add_child(_button("Quit", func() -> void: get_tree().quit()))
 	_play_box.hide()
 	_set_box = _box()
-	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []]]:
+	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []], ["fps", "Show FPS", ["Off", "On"]]]:
 		var b := _button("", func() -> void: pass)
 		b.set_meta("row", row)
 		b.pressed.connect(func() -> void: _turn(b, 1, true))
@@ -508,6 +513,12 @@ static func clock(secs: float) -> String:
 	return "%d:%05.2f" % [int(secs) / 60, fmod(secs, 60.0)]
 
 func _process(dt: float) -> void:
+	_fps.visible = int(Save.data.settings.fps) == 1 and not busy
+	if _fps.visible:
+		_fps_t -= dt
+		if _fps_t <= 0.0:      # twice a second, so it can be read
+			_fps_t = 0.5
+			_fps.text = "%d FPS" % roundi(Engine.get_frames_per_second())
 	_fade.color.a = move_toward(_fade.color.a, _fade_to, dt * 3.2)
 	_title_t += dt
 	_wait_t += dt
@@ -578,9 +589,20 @@ func update(p: PlayerSim, secs: float) -> void:
 	for q in p.world.portals:
 		if p.pos.distance_to(q.pos) < 2.2:
 			var best := Save.level(q.level)
-			_hint.text = WorldOne.LEVELS[q.level] + ("\nPress %s to enter" % ("Down" if pad else "↓") if q.open else "\nFinish the level before to open") \
-				+ ("     Best %s" % clock(best.time) if best.has("time") else "")
+			var name := Worlds.door(q.level)
+			var home := Worlds.world(q.level) if q.level < Worlds.WAY else 0
+			if q.open: _hint.text = name + "\nPress %s to enter" % ("Down" if pad else "↓") + ("     Best %s" % clock(best.time) if best.has("time") else "")
+			elif q.get("hidden", false): _hint.text = "Something is hidden here\n%d of 25 stars caught in %s" % [Worlds.stars(home), Worlds.NAMES[home]]
+			elif q.level >= Worlds.WAY: _hint.text = name + "\nBeat %s to open the way" % Worlds.name((q.level - Worlds.WAY) * 5 - 1)
+			else: _hint.text = name + "\nFinish the level before to open"
 	var b := p.world.boss
 	_boss.visible = not b.is_empty() and not b.state in ["sleep", "dead"]
 	if _boss.visible:
-		for i in 3: _boss_fill[i].visible = i < b.hp
+		_boss_name.text = String(b.name).to_upper()
+		var wide: float = 612.0 / float(b.most)
+		for i in 5:
+			var back := _boss_fill[i].get_parent() as Control
+			back.visible = i < b.most
+			back.offset_left = -306.0 + i * wide; back.offset_right = back.offset_left + wide - 6.0
+			_boss_fill[i].size.x = wide - 10.0
+			_boss_fill[i].visible = i < b.hp

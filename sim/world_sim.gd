@@ -2,7 +2,7 @@ class_name WorldSim
 extends RefCounted
 ## Everything the game logic knows about a level. No graphics here.
 
-const FRIENDLY: Array[String] = ["core", "solar", "ride"]   # never a target
+const FRIENDLY: Array[String] = ["core", "solar", "magnet", "ride"]   # never a target
 
 var terrain := Terrain.new()
 var planets: Array[Dictionary] = []   # {pos, r, reach, chain}
@@ -23,6 +23,11 @@ var pulses: Array[Dictionary] = []    # {chain, beats, on, len}: solid only on s
 var hazards: Array[Dictionary] = []   # {pos, r, a, b, secs, turn}: hurts to touch
 var waves: Array[Dictionary] = []     # {pos, dir, t}: shock waves along the floor
 var locks: Array[Dictionary] = []     # {x, x0, y, chain, stones, open}: a veil that parts once its three moonstones are lit
+var zones: Array[Dictionary] = []     # {rect, kind, push}: water, wind, flip (gravity upside down), magnet (the same, but only with the Magnet power)
+var ropes: Array[Dictionary] = []     # {pos, len, ang, spin, held}: ropes of light to swing on
+var bolts: Array[Dictionary] = []     # {pos, vel, wait, t}: things a boss drops or throws
+var seen := 0                         # stars of this level caught on an earlier visit, one bit each; they show dim
+var kill_top := INF                   # falling upwards for ever counts too
 var portals: Array[Dictionary] = []   # {pos, level, open}: doors in the hub
 var chase := {}                       # {x, from, speed, to}: a wall of light that hunts you
 var boss := {}                        # see _boss
@@ -51,8 +56,20 @@ var crags: Array[Dictionary] = []     # {pos, z, r, tall}: a mass of rock placed
 var signs: Array[Dictionary] = []     # {pos, text}
 var time := 0.0
 
+func zone(p: Vector2, kind: String) -> Dictionary:
+	for z in zones:
+		if z.kind == kind and (z.rect as Rect2).has_point(p): return z
+	return {}
+
+func flipped(p: Vector2, magnet: bool) -> bool:
+	for z in zones:
+		if (z.kind == "flip" or magnet and z.kind == "magnet") and (z.rect as Rect2).has_point(p): return true
+	return false
+
 ## Gravity direction at a point (unit length).
-func down_at(p: Vector2) -> Vector2:
+func down_at(p: Vector2, magnet := false) -> Vector2:
+	if flipped(p, magnet):
+		return Vector2(0, 1)
 	var best := Vector2.DOWN * -1.0   # y is up here, so down is (0, -1)
 	best = Vector2(0, -1)
 	var near := INF
@@ -79,6 +96,8 @@ func step(dt: float) -> void:
 	_boss(dt)
 	_creatures(dt)
 	_shots(dt)
+	_ropes(dt)
+	_bolts(dt)
 	for t in targets:
 		if not t.alive:
 			t.back -= dt
@@ -142,11 +161,16 @@ func spawn(kind: String, pos: Vector2, dir := -1.0, keep := true) -> Dictionary:
 func reset() -> void:
 	shots.clear()
 	waves.clear()
+	bolts.clear()
+	for r in ropes:
+		r.ang = 0.45; r.spin = 0.0; r.held = false
+	for b in blocks:      # a level that needs the Magnet always gives you another
+		if b.item == "magnet" and b.kind == "pod": b.done = 1
 	for k in crumbles:
 		k.t = 0.0
 		terrain.chains[k.chain].solid = true
 	if not boss.is_empty() and boss.state != "dead":
-		boss.state = "sleep"; boss.hp = 3; boss.t = 0.0; boss.pos = boss.home
+		boss.state = "sleep"; boss.hp = boss.most; boss.t = 0.0; boss.pos = boss.home
 		terrain.chains[boss.gate].solid = false
 	for i in range(creatures.size() - 1, -1, -1):
 		var c := creatures[i]
@@ -155,6 +179,27 @@ func reset() -> void:
 			continue
 		c.pos = c.home; c.vel = Vector2.ZERO; c.dir = c.dir0
 		c.state = "walk"; c.alive = true; c.t = 0.0; c.grace = 0.0
+
+## A rope left alone keeps swaying, so there is always something to time.
+func _ropes(dt: float) -> void:
+	for r in ropes:
+		if r.held: continue
+		r.spin += -34.0 / r.len * sin(r.ang) * dt
+		var most := sqrt(maxf(2.0 * 34.0 / r.len * (1.0 - cos(0.5)), 0.01))
+		var now: float = sqrt(r.spin * r.spin + 2.0 * 34.0 / r.len * (1.0 - cos(r.ang)))
+		r.spin *= 1.0 + clampf(most / maxf(now, 0.05) - 1.0, -0.6, 0.6) * dt
+		r.ang += r.spin * dt
+
+func _bolts(dt: float) -> void:
+	for i in range(bolts.size() - 1, -1, -1):
+		var b := bolts[i]
+		b.t += dt
+		if b.t < b.wait: continue
+		b.vel.y -= 34.0 * dt
+		b.pos += b.vel * dt
+		if b.vel.y < 0.0 and terrain.floor_below(b.pos, 0.4, 0.5) > -INF or b.pos.y < kill_y:
+			events.append([&"shatter", b.pos])
+			bolts.remove_at(i)
 
 func defeat(c: Dictionary) -> void:
 	c.alive = false
@@ -261,8 +306,11 @@ func bump(i: int, strong: bool) -> void:
 			events.append([&"pod_item", top])
 			var it := spawn("item", top + Vector2(0, -0.55), 1.0, false)
 			it.state = "rise"
-			it.kind = "core"       # the player's state decides which, see PlayerSim
-			it.fresh = true
+			if b.item == "magnet":
+				it.kind = "magnet"
+			else:
+				it.kind = "core"       # the player's state decides which, see PlayerSim
+				it.fresh = true
 	elif strong:
 		b.kind = "gone"
 		terrain.chains[b.chain].solid = false
@@ -315,7 +363,7 @@ func _boss(dt: float) -> void:
 		return
 	var b := boss
 	b.t += dt
-	var rage: float = 3 - b.hp
+	var rage: float = (b.most - b.hp) * 2.0 / (b.most - 1.0)      # 0 at first, 2 at the last
 	match b.state:
 		"sleep":
 			if watch > b.x0 + 5.0:
@@ -323,6 +371,9 @@ func _boss(dt: float) -> void:
 				b.state = "hover"; b.t = 0.0
 				events.append([&"boss_wake", b.pos])
 		"hover":
+			if b.kind == 1 and floori(b.t / 0.7) > floori((b.t - dt) / 0.7):      # ice shaken from the roof, one each side of you
+				for d: float in [-1.0, 1.0]:
+					bolts.append({pos = Vector2(clampf(watch + d * (2.2 + 1.3 * floorf(b.t / 0.7)), b.x0 + 1.0, b.x1 - 1.0), b.floor + 13.0), vel = Vector2.ZERO, wait = 0.75, t = 0.0})
 			var want := Vector2(clampf(watch, b.x0 + 3.0, b.x1 - 3.0), b.floor + 8.0 + sin(b.t * 3.0) * 0.4)
 			b.pos = b.pos.lerp(want, 1.0 - exp(-(2.4 + rage * 0.7) * dt))
 			if b.t > 2.4 - rage * 0.45:
@@ -339,6 +390,9 @@ func _boss(dt: float) -> void:
 				b.pos.y = b.floor + b.r
 				b.state = "open"; b.t = 0.0
 				events.append([&"boss_slam", b.pos - Vector2(0, b.r)])
+				if b.kind == 2:      # red-hot rivets thrown up and out
+					for k in 4 + int(rage):
+						bolts.append({pos = b.pos + Vector2(0, 1.5), vel = Vector2(lerpf(-9.0, 9.0, k / (3.0 + int(rage))), 19.0), wait = 0.0, t = 0.0})
 				for d: float in [-1.0, 1.0]:
 					waves.append({pos = Vector2(b.pos.x + d * 1.6, b.floor + 0.35), dir = d, t = 0.0})
 		"open":
@@ -353,6 +407,7 @@ func hit_boss() -> void:
 	boss.hp -= 1
 	boss.t = 0.0
 	waves.clear()
+	bolts.clear()
 	if boss.hp <= 0:
 		boss.state = "dead"
 		terrain.chains[boss.gate].solid = false

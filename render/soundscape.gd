@@ -13,6 +13,7 @@ var _pick := 0.0
 var path: CoursePath
 
 static func _loop(name: String) -> AudioStreamOggVorbis:
+	if not ResourceLoader.exists("res://art/ambience/%s.ogg" % name): name = "dawn"
 	var s: AudioStreamOggVorbis = load("res://art/ambience/%s.ogg" % name)
 	s.loop = true
 	return s

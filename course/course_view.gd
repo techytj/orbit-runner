@@ -6,6 +6,7 @@ var w: WorldSim
 var path: CoursePath
 var scenery: Scenery
 var extras: Extras
+var marvels: Marvels
 var hero: Hero
 var friend: Hero
 var _dust: Array[MeshInstance3D] = []
@@ -39,7 +40,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for c in w.terrain.chains:
 		some += 1
 		built = 0.05 + 0.25 * some / w.terrain.chains.size()
-		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil"]:
+		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear"]:
 			if c.base < INF:
 				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
 			elif c.kind == "planet":
@@ -52,6 +53,9 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	extras = Extras.new()
 	add_child(extras)
 	extras.setup(w, path)
+	marvels = Marvels.new()
+	add_child(marvels)
+	marvels.setup(w, path)
 	built = 0.5
 	scenery = Scenery.new()
 	add_child(scenery)
@@ -268,8 +272,18 @@ func _platforming() -> void:
 		add_child(n)
 		n.position = path.to3(v.pos)
 		var a := MeshInstance3D.new()
-		a.mesh = _star_mesh(0.62, Color(0.45, 1.0, 0.92))
 		n.add_child(a)
+		if (w.seen >> _medals.size()) & 1:      # caught on an earlier visit: only its ghost is left
+			var ghost := StandardMaterial3D.new()
+			ghost.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+			ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			ghost.albedo_color = Color(0.42, 0.58, 0.72, 0.30)
+			a.mesh = _star_mesh(0.62, Color(0.45, 1.0, 0.92))
+			a.material_override = ghost
+			a.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_medals.append(n)
+			continue
+		a.mesh = _star_mesh(0.62, Color(0.45, 1.0, 0.92))
 		var ring := TorusMesh.new()
 		ring.inner_radius = 0.72; ring.outer_radius = 0.84
 		ring.material = CreatureView.mat("gold", Color(1.0, 0.72, 0.28), 0.25, 0.5, 0.8)
@@ -366,13 +380,15 @@ func _chain(c: Terrain.Chain) -> void:
 					st.add_vertex(path.to3(v, sgn * c.half[0]))
 	var m := MeshInstance3D.new()
 	m.mesh = st.commit()
-	if c.kind == "block":      # weathered rock
+	if c.kind in ["block", "slab"]:      # weathered rock
 		var size := Vector2(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y)
 		m.mesh = Land.block(size, 3.6, c.pts[0].x)
 		var mid := Vector2((c.pts[0].x + c.pts[1].x) * 0.5, c.pts[0].y)
 		m.position = path.to3(mid)
 		m.rotation.y = path.yaw(mid.x)
 		m.material_override = Materials.ground()
+	elif c.kind == "iron":
+		m.material_override = Materials.stone("metal_plate_02", 0.45, Color(0.80, 0.66, 1.05), true, true)
 	else:
 		m.material_override = Materials.stone("rock_tile_floor", 0.5, Color(0.80, 0.86, 1.0), true)
 	add_child(m)
@@ -427,6 +443,7 @@ func _process(dt: float) -> void:
 ## Drawn right after the hero, so a ride stays glued under him.
 func creatures(dt: float) -> void:
 	extras.update(dt, hero)
+	marvels.update(dt)
 	while _creatures.size() < w.creatures.size():
 		var v: CreatureView = CreatureView.new()
 		if w.creatures[_creatures.size()].kind == "ride":

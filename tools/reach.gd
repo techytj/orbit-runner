@@ -5,7 +5,7 @@ extends SceneTree
 ## The presses it finds are kept in tests/star_routes.json and played again by tests/test_stars.gd.
 const DT := 1.0 / 120.0
 const CLOSE := 1.0       # nearer than the 1.3 m the game asks, so there is room for error
-const ALIKE: Array[String] = ["targets", "blocks", "creatures", "checkpoints", "crumbles", "hazards", "waves", "shots", "medals"]
+const ALIKE: Array[String] = ["targets", "blocks", "creatures", "checkpoints", "crumbles", "hazards", "waves", "shots", "medals", "ropes", "bolts", "locks"]
 
 var w: WorldSim
 var p: PlayerSim
@@ -15,6 +15,7 @@ var rng := RandomNumberGenerator.new()
 var nodes: Array[Dictionary] = []      # {snap, from, act, visits, near}
 var cells := {}
 var sims := 0
+var extra := func() -> Array: return []
 
 static func input(a: Array) -> PlayerInput:
 	var i := PlayerInput.new()
@@ -66,6 +67,7 @@ func load_state(s: Dictionary) -> void:
 func pick(old: Array) -> Array:
 	var x: float = old[0]
 	if rng.randf() < 0.3: x = [1.0, 1.0, 0.0, -1.0][rng.randi() % 4]
+	if rng.randf() < 0.14: return [1.0, 2, rng.randi_range(60, 190)]      # sometimes the answer is just to run
 	var b := 0
 	if rng.randf() < 0.55: b |= 1
 	if rng.randf() < 0.45: b |= 2
@@ -80,7 +82,7 @@ func off(at: Vector2, goal: Vector2) -> float:
 	return d
 
 func add(from: int, act: Array, goal: Vector2) -> void:
-	var key := [floori(p.pos.x), floori(p.pos.y), p.mode, roundi(p.vel.x / 6.0), roundi(p.vel.y / 8.0), p.jump_count, not p.ride.is_empty()]
+	var key: Array = [floori(p.pos.x), floori(p.pos.y), p.mode, roundi(p.vel.x / 6.0), roundi(p.vel.y / 8.0), p.jump_count, not p.ride.is_empty(), p.power, p.rope] + extra.call()
 	if cells.has(key): return
 	cells[key] = true
 	nodes.append({snap = save_state(), from = from, act = act, visits = 0, near = off(p.pos, goal)})
@@ -89,7 +91,7 @@ func settled() -> bool:
 	return p.mode == PlayerSim.GROUND and w.terrain.chains[p.chain].kind in ["ground", "block"] and p.normal.y > 0.8
 
 ## Grow a tree of things tried until the goal is met. Returns the presses, or nothing.
-func look(goal: Vector2, landing: bool, until: int) -> Array:
+func look(goal: Vector2, landing: bool, until: int, done := Callable()) -> Array:
 	nodes = []; cells = {}
 	add(-1, [1.0, 0, 0], goal)
 	var x0 := minf(p.pos.x, goal.x) - 22.0
@@ -111,7 +113,7 @@ func look(goal: Vector2, landing: bool, until: int) -> Array:
 			w.step(DT)
 			p.events.clear(); w.events.clear()
 			if p.dead_t > 0.0 or p.deaths > lives: break
-			if (landing and settled()) or (not landing and p.pos.distance_to(goal) < CLOSE and p.mode != PlayerSim.WARP):
+			if (done.is_valid() and done.call()) or not done.is_valid() and ((landing and settled()) or not landing and p.pos.distance_to(goal) < CLOSE and p.mode != PlayerSim.WARP):
 				var out := [[act[0], act[1], t + 1]]
 				var n := best
 				while nodes[n].from >= 0:
@@ -122,7 +124,7 @@ func look(goal: Vector2, landing: bool, until: int) -> Array:
 	return []
 
 func begin(level: int, n: int) -> void:
-	w = WorldOne.build(level)
+	w = Worlds.build(level)
 	star = w.medals[n].pos
 	w.dust.clear()
 	for l in w.locks:      # the bot proves the veils can be opened
@@ -144,7 +146,7 @@ func _initialize() -> void:
 		if q.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not q.name in ["world", "lead", "events", "_was"]: vars.append(q.name)
 	for i in range(w.creatures.size() - 1, -1, -1):
 		if absf(w.creatures[i].pos.x - star.x) > 90.0: w.creatures.remove_at(i)
-	var name := "%s star %d at %.0f,%.1f from %.0f" % [WorldOne.LEVELS[level], n + 1, star.x, star.y, p.pos.x]
+	var name := "%s star %d at %.0f,%.1f from %.0f" % [Worlds.name(level), n + 1, star.x, star.y, p.pos.x]
 	var t0 := Time.get_ticks_msec()
 	var till := t0 + int(secs * 1000.0)
 	var there := look(star, false, till)

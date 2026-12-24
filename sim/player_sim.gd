@@ -4,7 +4,7 @@ extends RefCounted
 ## On the ground the hero rides a chain with a single speed, so loops, hills and planets
 ## all work the same way. In the air it is a circle with a velocity.
 
-enum { GROUND, AIR, ORBIT, HOMING, POUND, WARP }
+enum { GROUND, AIR, ORBIT, HOMING, POUND, WARP, ROPE }
 
 const R := 0.45
 # ground
@@ -44,6 +44,11 @@ const GLIDE_FALL := 3.6
 const GLIDE_TIME := 1.6
 const WALL_SLIDE := 5.0
 const POUND_SPEED := 42.0
+# water
+const SWIM_TOP := 8.0
+const SWIM_FAST := 12.0
+const STROKE := 8.6
+const SINK := 4.0
 # moves
 const DASH_MIN := 21.0
 const DASH_MAX := 36.0
@@ -75,7 +80,11 @@ var wall_t := 0.0
 var wall_n := Vector2.ZERO
 var jump_count := 0
 var target := {}
-var power := 0                 # 0 small, 1 star core, 2 solar
+var power := 0                 # 0 small, 1 star core, 2 solar, 3 magnet
+var wet := false
+var turned := false            # on a ceiling, or anywhere down is up
+var rope := -1
+var _rope_wait := 0.0
 var reserve := 0               # spare power-up, drops in when you are hit
 var carry := {}
 var hurt_t := 0.0              # safe for a moment after a hit
@@ -139,6 +148,7 @@ func become_comet() -> void:
 	events.append(&"comet")
 
 func _drop_all() -> void:
+	_let_go()
 	if not ride.is_empty():
 		_dismount(Vector2.ZERO)
 	if not carry.is_empty():
@@ -218,6 +228,9 @@ func _farewell(jump_down: bool, dt: float) -> void:
 
 func respawn() -> void:
 	dead_t = 0.0
+	_let_go()
+	turned = false
+	wet = false
 	burst = false
 	if lead:
 		become_comet()
@@ -267,7 +280,24 @@ func step(inp: PlayerInput, dt: float) -> void:
 	_orbit_wait = maxf(_orbit_wait - dt, 0.0)
 	wall_t = maxf(wall_t - dt, 0.0)
 	_since_land += dt
-	up = -world.down_at(pos)
+	_rope_wait = maxf(_rope_wait - dt, 0.0)
+	var over := world.flipped(pos, power == 3)
+	if over != turned:
+		turned = over
+		facing = -facing
+		gs = -gs if mode == GROUND and normal.y > 0.5 == over else gs
+		events.append(&"flip")
+	if turned:      # left on the stick is still left on the screen
+		var same := inp
+		inp = PlayerInput.new()
+		inp.x = -same.x; inp.down = same.down; inp.jump = same.jump; inp.strike = same.strike; inp.dash = same.dash; inp.orbit = same.orbit
+	up = -world.down_at(pos, power == 3)
+	var soaked := not world.zones.is_empty() and not world.zone(pos, "water").is_empty()
+	if soaked != wet:
+		wet = soaked
+		events.append(&"splash" if wet else &"surface")
+		if wet: vel *= 0.55
+		elif mode == AIR and vel.y > 2.0: vel.y = 17.0 if inp.jump else 9.0      # leap clear of the surface
 	if lead == null:
 		world.watch = pos.x
 	hurt_t = maxf(hurt_t - dt, 0.0)
@@ -291,6 +321,8 @@ func step(inp: PlayerInput, dt: float) -> void:
 		HOMING: _homing(dt)
 		POUND: _pound(dt)
 		WARP: _warp(dt)
+		ROPE: _swing(inp, jump_down, dt)
+	if not world.zones.is_empty() and mode in [AIR, GROUND]: _blown(dt)
 	_loop_sides()
 	if mode != WARP:
 		_objects()
@@ -300,7 +332,7 @@ func step(inp: PlayerInput, dt: float) -> void:
 		ride.dir = facing
 	if mode != WARP:
 		_danger()
-	if pos.y < world.kill_y:
+	if pos.y < world.kill_y or pos.y > world.kill_top:
 		die(&"fall")
 	_was.x = inp.x; _was.down = inp.down; _was.jump = inp.jump
 	_was.strike = inp.strike; _was.dash = inp.dash; _was.orbit = inp.orbit
@@ -358,7 +390,7 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 		if absf(gs) > 0.5 or steep < 0.8:
 			gs += pull * k * dt
 
-	var top := RUN_TOP if sprint else WALK_TOP
+	var top := (RUN_TOP if sprint else WALK_TOP) * (0.72 if wet else 1.0)
 	if not ride.is_empty():
 		top = RIDE_RUN if sprint else RIDE_WALK
 	if not charging and c.kind != "rail":
@@ -395,7 +427,7 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 	if _buffer > 0.0:
 		_jump(t)
 		return
-	_ride(gs * dt, inp)
+	_ride((gs + c.drift) * dt, inp)
 
 ## How well his feet bite, 0 to 1: fully at running speed on walkable ground, hardly at all
 ## when he is flying along or on a steep hill, so real speed still carries.
@@ -444,7 +476,7 @@ func _ride(dist: float, inp: PlayerInput) -> void:
 				u = edge
 				if _step_across(edge, dir):
 					return
-				_leave(c.tangent(i) * gs)
+				_leave(c.tangent(i) * (gs + c.drift))
 				_coyote = COYOTE
 				return
 		var a := c.tangent(i)
@@ -514,7 +546,7 @@ func _jump(t: Vector2) -> void:
 	var lift := 1.0 + 0.14 * clampf((absf(gs) - WALK_TOP) / (RUN_TOP - WALK_TOP), 0.0, 1.0)
 	var v0 := sqrt(2.0 * GRAV_RISE * JUMP_HEIGHTS[jump_count] * lift)
 	var was_rolling := rolling
-	var base := t * gs
+	var base := t * (gs + world.terrain.chains[chain].drift if chain >= 0 else gs)
 	# jump away from the surface, but never lose height on gentle downhills
 	if normal.dot(up) > 0.7:
 		base -= up * minf(base.dot(up), 0.0)
@@ -544,7 +576,7 @@ func _attach(hit: Dictionary) -> void:
 	chain = hit.chain
 	u = hit.u
 	normal = hit.n
-	gs = vel.dot(t)
+	gs = vel.dot(t) - c.drift
 	# planets are forgiving: a head-on landing keeps most of your speed
 	if fresh and c.kind == "planet" and mode != POUND:
 		gs = (signf(gs) if absf(gs) > 2.0 else facing) * maxf(absf(gs), minf(vel.length() * 0.6, RUN_TOP))
@@ -578,6 +610,8 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 			glide_left = GLIDE_TIME
 			events.append(&"walljump")
 			return
+	if _rope_wait <= 0.0 and ride.is_empty() and not world.ropes.is_empty() and _catch():
+		return
 	if inp.orbit and _orbit_wait <= 0.0 and ride.is_empty():
 		var a := world.find_anchor(pos)
 		if a >= 0:
@@ -592,6 +626,9 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 			_homing_t = 0.45
 			events.append(&"homing")
 			return
+	if wet and ride.is_empty():
+		_swim(inp, jump_down, dt)
+		return
 	if dash_down and not _air_dashed and carry.is_empty():
 		_air_dashed = true
 		if inp.x != 0.0:
@@ -637,6 +674,89 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 	vel = r * vx + up * vy
 	z = move_toward(z, 0.0, 3.0 * dt)
 	_sweep(dt)
+
+## In water he sinks slowly, each press is a stroke upwards, and down dives.
+func _swim(inp: PlayerInput, jump_down: bool, dt: float) -> void:
+	gliding = false
+	rolling = false
+	_air_dashed = false
+	_cut_ok = false
+	glide_left = GLIDE_TIME
+	if jump_down:
+		vel.y = maxf(vel.y * 0.4, 0.0) + STROKE
+		_buffer = 0.0
+		events.append(&"stroke")
+	var top := SWIM_FAST if inp.dash else SWIM_TOP
+	if inp.x != 0.0:
+		vel.x = move_toward(vel.x, top * inp.x, (34.0 if absf(vel.x) < top or vel.x * inp.x < 0.0 else 8.0) * dt)
+		facing = signf(inp.x)
+	else:
+		vel.x = move_toward(vel.x, 0.0, 12.0 * dt)
+	var low := -11.0 if inp.down else -SINK
+	vel.y = move_toward(vel.y, low, (42.0 if inp.down else 13.0 if vel.y > low else 30.0) * dt)
+	z = move_toward(z, 0.0, 3.0 * dt)
+	_sweep(dt)
+
+## Wind and currents carry him up to their own speed, whatever he is doing.
+func _blown(dt: float) -> void:
+	for q in world.zones:
+		if q.push == Vector2.ZERO or not (q.rect as Rect2).has_point(pos): continue
+		var way: Vector2 = q.push.normalized()
+		var most: float = q.push.length()
+		if mode == GROUND:
+			if way.dot(normal) > 0.8 and most > 8.0:      # lifted off his feet
+				_leave(vel + way * 5.0)
+			elif chain >= 0 and absf(way.dot(normal)) < 0.5:
+				var t := Vector2(normal.y, -normal.x)
+				var s := way.dot(t)
+				if gs * s < most * 0.7: gs += s * 34.0 * dt
+			continue
+		var now := vel.dot(way)
+		if now < most: vel += way * minf((105.0 if way.y > 0.5 else 46.0) * dt, most - now)
+
+# ---------------------------------------------------------------- ropes of light
+
+func _bob(r: Dictionary) -> Vector2:
+	return r.pos + Vector2(sin(r.ang), -cos(r.ang)) * r.len
+
+func _catch() -> bool:
+	for i in world.ropes.size():
+		var r := world.ropes[i]
+		if r.held or pos.distance_squared_to(_bob(r)) > 2.2: continue
+		rope = i
+		mode = ROPE
+		r.held = true
+		r.spin = clampf(vel.dot(Vector2(cos(r.ang), sin(r.ang))) / r.len, -2.6, 2.6)
+		gliding = false
+		rolling = false
+		_air_dashed = false
+		events.append(&"rope")
+		return true
+	return false
+
+func _let_go() -> void:
+	if rope >= 0 and rope < world.ropes.size(): world.ropes[rope].held = false
+	rope = -1
+
+func _swing(inp: PlayerInput, jump_down: bool, dt: float) -> void:
+	var r := world.ropes[rope]
+	r.spin += (-34.0 / r.len * sin(r.ang) + inp.x * 9.0 / r.len * (1.0 if r.spin * inp.x >= 0.0 else 0.4)) * dt
+	r.ang += r.spin * dt
+	if absf(r.ang) > 1.25:
+		r.ang = signf(r.ang) * 1.25
+		r.spin = 0.0
+	pos = _bob(r)
+	vel = Vector2(cos(r.ang), sin(r.ang)) * r.spin * r.len
+	normal = Vector2(-sin(r.ang), cos(r.ang))
+	if absf(vel.x) > 1.5: facing = signf(vel.x)
+	if jump_down or inp.down and not _was.down:
+		var v := vel * 1.15 + (Vector2(0, 11.0) if jump_down else Vector2.ZERO)
+		_let_go()
+		_leave(v)
+		_buffer = 0.0
+		_cut_ok = false
+		_rope_wait = 0.35
+		events.append(&"sling")
 
 func _sweep(dt: float) -> void:
 	var steps := ceili(vel.length() * dt / 0.18)
@@ -863,7 +983,7 @@ func _hands(inp: PlayerInput, pressed: bool) -> bool:
 			c.state = "held"
 			events.append(&"grab")
 			return true
-	if mode == AIR and power < 2 and not world.find_target(pos, right() * facing, HOMING_REACH).is_empty():
+	if mode == AIR and power != 2 and not world.find_target(pos, right() * facing, HOMING_REACH).is_empty():
 		return false
 	if mode == GROUND or mode == AIR:
 		if power == 2:
@@ -897,7 +1017,7 @@ func _meet(inp: PlayerInput) -> void:
 				continue
 			c.alive = false
 			c.back = INF
-			var worth := 1 if c.kind == "core" else 2
+			var worth := 1 if c.kind == "core" else 2 if c.kind == "solar" else 3
 			if power == 0 or worth > power:
 				if power > 0:
 					reserve = maxi(reserve, power)
@@ -961,11 +1081,12 @@ func _hurt(away: float) -> void:
 	if power == 0:
 		die(&"hit")
 		return
+	_let_go()
 	power = 0
 	hurt_t = 1.8
 	events.append(&"hurt")
 	if reserve > 0:      # the spare one floats down to you
-		var it := world.spawn("core" if reserve == 1 else "solar", pos + up * 5.0, facing, false)
+		var it := world.spawn(["", "core", "solar", "magnet"][reserve], pos + up * 5.0, facing, false)
 		it.vel = Vector2.ZERO
 		reserve = 0
 	_leave(right() * (away if away != 0.0 else -facing) * 7.0 + up * 9.0)
@@ -1079,6 +1200,10 @@ func _danger() -> void:
 	for h in world.hazards:
 		if pos.distance_to(h.pos) < h.r + R * 0.6:
 			_hurt(signf(pos.x - h.pos.x))
+			return
+	for b in world.bolts:
+		if pos.distance_squared_to(b.pos) < 0.72 and b.t >= b.wait:
+			_hurt(signf(pos.x - b.pos.x))
 			return
 	for v in world.waves:
 		if absf(pos.x - v.pos.x) < 0.6 and pos.y < v.pos.y + 0.75 and pos.y > v.pos.y - 0.8:

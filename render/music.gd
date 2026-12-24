@@ -19,7 +19,8 @@ func _ready() -> void:
 		add_child(p)
 
 func play(track: String) -> void:
-	_keep = track == "aurora"
+	_keep = track in ["aurora", "engine"]
+	if not ResourceLoader.exists("res://art/music/%s_bed.ogg" % track): track = "hub"
 	if track == _name and _a.playing:
 		return
 	_name = track

@@ -20,26 +20,6 @@ static func _finish(c: Course, back := 14.0) -> WorldSim:
 	c.open_end()
 	return c.w
 
-## The hub: a quiet garden with a door to each level. unlocked = how many are open.
-static func hub(unlocked: int, also := -1) -> WorldSim:
-	var c := Course.new()
-	c.open_start(Vector2(-16, 0))
-	c.flat(38); c.hill(12, 2); c.flat(18); c.hill(12, 2); c.flat(22); c.hill(14, -4); c.flat(38)
-	var xs: Array[float] = [14.0, 42.0, 72.0, 104.0, 124.0]
-	var ys: Array[float] = [0.0, 2.0, 4.0, 0.0, 0.0]
-	for i in 5:
-		c.w.portals.append({pos = Vector2(xs[i], ys[i] + 0.45), level = i, open = i < unlocked or i == also})
-	c.anchor(Vector2(57, 9))
-	c.dust_line(Vector2(50, 7), Vector2(64, 7), 6, 0.6)
-	c.creature("ride", Vector2(85, 4), 1.0)
-	c.row(Vector2(25, 3.0), "?5?")
-	c.open_end()
-	c.bend(20, 110, 40)
-	c.w.kill_y = -14.0
-	c.w.name = "The Shattered Halo"
-	c.w.start = Vector2(2, 0.5)
-	return c.w
-
 ## Level 1: gentle hills, the first creatures, the first planets and orbits.
 static func first_light() -> WorldSim:
 	var c := Course.new()

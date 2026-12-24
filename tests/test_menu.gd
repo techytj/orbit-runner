@@ -48,7 +48,7 @@ func _run() -> void:
 	for i in 5:
 		await press(JOY_BUTTON_DPAD_DOWN)
 		seen.append(on())
-	check("d-pad reaches every item in order", seen == ["Resume", "Start again", "Back to the Halo", "Second player: join", "Settings", "Quit"], str(seen))
+	check("d-pad reaches every item in order", seen == ["Resume", "Start again", "Leave the level", "Second player: join", "Settings", "Quit"], str(seen))
 	await stick(JOY_AXIS_LEFT_Y, -1.0)
 	check("one push of the stick moves one item", on() == "Settings", on())
 	await press(JOY_BUTTON_A)
@@ -63,6 +63,13 @@ func _run() -> void:
 		var was := setting(k)
 		await press(JOY_BUTTON_DPAD_LEFT)
 		check("%s can be changed" % on(), setting(k) < was, "%.1f to %.1f" % [was, setting(k)])
+	await press(JOY_BUTTON_DPAD_DOWN)
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	check("Show FPS turns on", setting("fps") == 1.0, on())
+	await process_frame
+	check("and the number is on the screen", game.hud._fps.visible and game.hud._fps.text.ends_with("FPS"), game.hud._fps.text)
+	await press(JOY_BUTTON_DPAD_LEFT)
+	check("and off again", setting("fps") == 0.0 and not game.hud._fps.visible)
 	await press(JOY_BUTTON_DPAD_DOWN)
 	check("the last item is Back", on() == "Back")
 	await press(JOY_BUTTON_A)
@@ -94,7 +101,7 @@ func _run() -> void:
 	for i in 2: await press(JOY_BUTTON_DPAD_DOWN)
 	await press(JOY_BUTTON_A)
 	for i in 90: await physics_frame
-	check("A on Back to the Halo goes there", game.course == -1 and not paused, str(game.course))
+	check("A on Leave the level goes there", game.course == -1 and not paused, str(game.course))
 	await key(KEY_ESCAPE)
 	for i in 3: await key(KEY_DOWN)
 	check("arrow keys work, and skip the hidden item", paused and on() == "Settings", on())

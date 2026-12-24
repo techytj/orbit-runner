@@ -133,6 +133,21 @@ def warp(r):
 def warp_out(r):
     n = S(.9); t = np.linspace(0, 1, n); f = 110 * 2 ** (t * 3.2); x = pan((sine(f, n) + .4*sine(f*1.5, n)) * np.sin(np.pi * t ** .7), np.sin(2*np.pi*(9 - 5*t)*t) * .9); return verb(mix((x, 0, .4), (whoosh(.9, r, [(0, 260), (1, 7500)], [(0, 0), (.7, 1), (1, 0)], 1.5), 0, 1), (ring(1174, 1., r, GLASS, .5, .35), .62, .3)), "hall", .35)
 
+# ---- water, ropes and turned gravity
+@fx(-22, 3)
+def stroke(r): return verb(mix((whoosh(.45, r, [(0, 320), (.35, 1500), (1, 420)], [(0, 0), (.25, 1), (1, 0)], 1.2), 0, .9), (boom(.3, 130, 60, .06, .10), 0, .5), *[(ring(r.uniform(600, 1500), .25, r, BOWL, .3, .05), .05 + i * r.uniform(.03, .06), .10) for i in range(5)]), "cave", .25)
+@fx(-17, 3)
+def splash(r): return verb(mix((boom(.5, 170, 48, .05, .16), 0, .9), (whoosh(.8, r, [(0, 5200), (.3, 2600), (1, 700)], [(0, 0), (.04, 1), (.35, .45), (1, 0)], .7), 0, 1.), (crackle(.9, r, 90, 900, 4200, .012), .05, .35), *[(ring(r.uniform(500, 1300), .3, r, BOWL, .3, .06), .15 + i * .06, .10) for i in range(6)]), "hall", .25)
+@fx(-19, 2)
+def surface(r): return verb(mix((whoosh(.6, r, [(0, 700), (.4, 4800), (1, 2600)], [(0, 0), (.3, 1), (1, 0)], .8), 0, 1.), (crackle(.8, r, 70, 1500, 6000, .010), .12, .4), (boom(.25, 90, 170, .06, .08), 0, .4)), "hall", .25)
+@fx(-20)
+def flip(r):
+    n = S(.7); t = np.linspace(0, 1, n); x = pan(sine(196 * 2 ** (np.sin(np.pi * t) * 1.1), n) * np.sin(np.pi * t) ** 1.2, np.sin(2*np.pi*2*t) * .7); return verb(mix((x, 0, .45), (whoosh(.7, r, [(0, 500), (.5, 5200), (1, 700)], [(0, 0), (.5, 1), (1, 0)], 1.1), 0, .8), (ring(hz(81), 1.2, r, GLASS, .45, .4), .28, .22)), "hall", .35)
+@fx(-20, 2)
+def rope(r): return verb(mix((boom(.25, 150, 70, .04, .08), 0, .6), (whoosh(.4, r, [(0, 900), (1, 3800)], [(0, 0), (.3, 1), (1, 0)], 1.), 0, .5), (ring(hz(69), 1.4, r, GLASS, .5, .45), 0, .30), (ring(hz(76), 1.4, r, GLASS, .5, .45), .05, .24)), "hall", .3)
+@fx(-18, 3)
+def shatter(r): return verb(mix((boom(.3, 160, 60, .04, .08), 0, .6), (crackle(.7, r, 160, 2200, 9000, .008), 0, .5), *[(ring(r.uniform(1400, 4200), .7, r, GLASS, .7, .16), i * r.uniform(.01, .03), .14) for i in range(9)]), "hall", .25)
+
 # ---- harm, and losing a life
 @fx(-17, 2)
 def hurt(r):

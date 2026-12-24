@@ -24,7 +24,7 @@ func _initialize() -> void:
 func _run() -> void:
 	Save.live = false
 	var game: Node = load("res://main.tscn").instantiate()
-	game.course = 5
+	game.course = 100
 	root.add_child(game)
 	await process_frame
 	var cases := [

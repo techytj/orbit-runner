@@ -3,7 +3,7 @@ extends RefCounted
 ## Progress, kept in the user's data folder. Pictures and tests never touch it.
 
 const FILE := "user://progress.json"
-static var data := {levels = {}, stars = {}, dust = 0, settings = {quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
+static var data := {levels = {}, stars = {}, dust = 0, tutorial = 0, settings = {fps = 0, quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
 static var live := true
 
 static func load_all() -> void:
@@ -38,9 +38,10 @@ static func keep(i: int, mask: int) -> void:
 	data.stars[str(i)] = stars(i) | mask
 	store()
 
-static func unlocked() -> int:
+## How many of a world's five doors are open.
+static func unlocked(which := 0) -> int:
 	var n := 1
-	while n < 5 and not level(n - 1).is_empty():
+	while n < 5 and not level(which * 5 + n - 1).is_empty():
 		n += 1
 	return n
 

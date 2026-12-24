@@ -2,7 +2,8 @@ extends Node3D
 ## Runs a course. Options after "--":
 ##   --bot               let the bot play
 ##   --shot=FILE,SECS    play SECS with the bot, save a picture and quit
-##   --course=N          1-5 the levels of World 1, 6 platforming practice, 7 speed practice
+##   --course=N          1-15 the levels, 16-18 the secret ones, 101 platforming practice, 102 speed practice,
+##                       0, -1 and -2 the hubs of the three worlds
 ##   --at=X,Y,POWER,ride      start somewhere else, for pictures
 ##   --close             near camera, for looking at the hero
 ##   --burst=N           with --shot: N more pictures, three frames apart
@@ -27,7 +28,7 @@ var bye: Farewell
 var joy: Triumph
 var _every := 3      # frames between burst pictures
 var _still := false  # nobody at the controls, for pictures
-var course := -1           # -1 the hub, 0-4 World 1, 5 and 6 the practice courses
+var course := -1           # see Worlds: below 0 a hub, 0-17 the levels, 100 and 101 practice
 var music: Music
 var buddy: PlayerSim       # second player, drop-in
 var friend: Hero
@@ -37,7 +38,7 @@ var _bot_two: Bot
 var _env: Environment
 var _leaving := 0.0        # fading out towards _to
 var _to := -1
-var _from := 0             # which door you came out of
+var _from := 0             # which door you came out of, by where it leads
 var _sky: ShaderMaterial
 var _lens: CameraAttributesPractical
 var _sun: DirectionalLight3D
@@ -155,7 +156,7 @@ func _ready() -> void:
 	hud.restart.connect(func() -> void:
 		if quick: _start()
 		else: _go(course))
-	hud.go_hub.connect(func() -> void: _from = maxi(course, 0); _go(-1))
+	hud.go_hub.connect(func() -> void: _from = course; _go(-1 - Worlds.world(course)))
 	hud.changed.connect(_settings)
 	hud.begun.connect(func() -> void: cam.on_stage = false)
 	hud.two = two
@@ -214,16 +215,15 @@ func _go(to: int) -> void:
 			hud.fade(1.0)
 		else:
 			hud.busy = true
-			var n := "The Halo" if to < 0 else WorldOne.LEVELS[to] if to < 5 else "Practice"
 			var best := Save.level(to)
-			var line := "World 1" if to < 0 else "World 1  ·  Level %d" % (to + 1) if to < 5 else ""
-			curtain.close(n, line + ("  ·  Best %s" % Hud.clock(best.time) if to >= 0 and best.has("time") else ""))
+			var line := Worlds.place(to)
+			curtain.close(Worlds.name(to), line + ("  ·  Best %s" % Hud.clock(best.time) if to >= 0 and best.has("time") else ""))
 
 ## The opening: the star flies its orbit while the first level is made ready.
 func _open_up() -> void:
 	loading = true
 	await get_tree().process_frame
-	music.play("hub" if course < 0 else TRACKS[course])
+	music.play(Worlds.track(course))
 	Materials.noise()      # generated textures must be started on the main thread
 	await _load_level(true)
 	if course < 0 and not bot:
@@ -283,14 +283,20 @@ func _make(which: int, door: int, out: Dictionary, first: bool) -> void:
 	out.view.setup(out.world, out.path)
 
 static func _world(which: int) -> WorldSim:
-	return WorldOne.hub(Save.unlocked(), Save.early()) if which < 0 else WorldOne.build(which) if which < 5 else PlatformCourse.build() if which == 5 else TestCourse.build()
+	var w := Worlds.build(which)
+	w.seen = Save.stars(which) if Worlds.is_level(which) else 0
+	return w
 
 func _exit_tree() -> void:
 	if _worker and _worker.is_started(): _worker.wait_to_finish()
 
 func _next() -> void:
-	_from = player.portal if player.secret else mini(course + 1, 4)
-	_go(-1)
+	var home := Worlds.world(course)
+	if player.secret: _from = player.portal
+	elif course >= Worlds.SECRET or not Worlds.is_level(course): _from = course
+	elif course % 5 < 4: _from = course + 1
+	else: _from = Worlds.WAY + home + 1 if home < 2 else course      # the boss is beaten: out beside the way on
+	_go(-1 - home)
 
 func _settings() -> void:
 	var set: Dictionary = Save.data.settings
@@ -316,8 +322,6 @@ func _settings() -> void:
 	_sun.directional_shadow_max_distance = [60.0, 85.0, 110.0, 150.0][q]
 	_lens.dof_blur_far_enabled = q >= 1
 
-const TRACKS := ["dawn", "gold", "hollow", "aurora", "storm", "dawn", "gold"]
-
 func _start(ready := {}) -> void:
 	var began := Time.get_ticks_msec()
 	_done = 0.0
@@ -329,7 +333,9 @@ func _start(ready := {}) -> void:
 	_light(world.theme)
 	path = ready.path if ready else CoursePath.new(world.bends, world.reach() + 60.0)
 	if course < 0:
-		world.start = world.portals[_from].pos + Vector2(-3.0, 0.3)
+		world.start = world.portals[0].pos + Vector2(-3.0, 0.3)
+		for q in world.portals:
+			if q.level == _from: world.start = q.pos + Vector2(-3.0, 0.3)
 	player = PlayerSim.new(world)
 	if _at.size() >= 2:
 		player.pos = Vector2(float(_at[0]), float(_at[1]))
@@ -357,16 +363,16 @@ func _start(ready := {}) -> void:
 	secs = 0.0
 	joy.clear()
 	_all = false
-	_before = Save.stars(course) if course >= 0 and course < 5 else 0
+	_before = world.seen
 	hud.fresh(_before)
 	hud.in_hub = course < 0
 	var best := Save.level(course)
-	hud.title(world.name if world.name != "" else "Practice", "World 1" if course < 0 else ("Best  %s" % Hud.clock(best.time) if best.has("time") else "World 1  ·  Level %d" % (course + 1)) if course < 5 else "")
+	hud.title(world.name if world.name != "" else "Practice", "Best  %s" % Hud.clock(best.time) if best.has("time") else Worlds.place(course))
 	if not quick and course >= 0: hud._title_t = 9.0      # the curtain has already said where this is
-	music.play("hub" if course < 0 else TRACKS[course])
+	music.play(Worlds.track(course))
 	if course >= 0: music.restart()
-	sfx.tune(world.theme if course >= 0 else "hub")
-	air.level(world.theme if course >= 0 else "hub", world, path, view.scenery.falls)
+	sfx.tune(world.theme if course != -1 else "hub")
+	air.level(world.theme if course != -1 else "hub", world, path, view.scenery.falls)
 	if _bench > 0.0: print("BENCH level built in %d ms" % (Time.get_ticks_msec() - began))
 
 ## Footfalls, on grass or stone, with a little dust when he is moving.
@@ -604,7 +610,7 @@ func _react() -> void:
 				cam.bump(1.0)
 				_rumble(0.7, 1.0, 0.5)
 			&"lost":
-				if world.theme == "aurora" and course == 3: music.follow(world.time, true)
+				if world.bpm > 0.0 and course >= 0: music.follow(world.time, true)
 				cam.snap(player); bye.reborn(path.to3(player.pos)); _rumble(0.4, 0.1, 0.2)
 	player.events.clear()
 	if buddy:
@@ -638,14 +644,14 @@ func _caught() -> int:
 
 ## A star was caught. It is kept at once, and the fifth is an occasion.
 func _starred() -> void:
-	if course < 0 or course > 4: return
+	if not Worlds.is_level(course): return
 	var got := _caught()
 	Save.keep(course, got)
 	if not _all and (got == 31 or (got | _before == 31 and _before != 31)):
 		_all = true
 		joy.begin()
 		sfx.play(&"allstars")
-		hud.triumph(WorldOne.LEVELS[course])
+		hud.triumph(Worlds.name(course), Worlds.world(course) if course < Worlds.SECRET and Worlds.secret_open(Worlds.world(course)) else -1)
 		cam.bump(0.4)
 		_rumble(0.3, 0.5, 0.4)
 
@@ -671,8 +677,12 @@ func _advance(dt: float) -> void:
 	_tick(dt)
 	_react()
 	if player.portal >= 0 and course < 0 and _leaving <= 0.0:
-		_from = player.portal
-		_go(player.portal)
+		if player.portal >= Worlds.WAY:      # to the next world's hub, coming out of the door that leads back
+			_from = Worlds.WAY + Worlds.world(course)
+			_go(-1 - (player.portal - Worlds.WAY))
+		else:
+			_from = player.portal
+			_go(player.portal)
 	if _leaving > 0.0:
 		_leaving -= dt
 		if _leaving <= 0.0:
@@ -688,7 +698,7 @@ func _advance(dt: float) -> void:
 	if player.finished:
 		if _done == 0.0:
 			var got := _caught()
-			var best := Save.finish(course, secs, got, player.dust, player.secret) if course < 5 else {}
+			var best := Save.finish(course, secs, got, player.dust, player.secret) if Worlds.is_level(course) else {}
 			hud.results(player, secs, best, "%s to continue" % ("A" if hud.pad else "Space"))
 		_done += dt
 		if _done > 1.6 and Input.is_action_just_pressed("jump"):
@@ -714,7 +724,7 @@ func _process(dt: float) -> void:
 	view.scenery.follow(hero.global_position, dt)
 	hud.hush = player.dead_t > 0.0
 	hud.update(player, secs)
-	if world.theme == "aurora" and course == 3 and not _held():
+	if world.bpm > 0.0 and course >= 0 and not _held():
 		music.follow(world.time)
 	music.update(player, minf(real, 0.05))
 	air.update(player, cam.global_position, minf(real, 0.05))

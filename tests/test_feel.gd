@@ -44,7 +44,7 @@ func _init() -> void:
 	check("but real speed still carries", p.gs > 18.0, "%.1f m/s after half a second" % p.gs)
 	# every level: pushing at the ends never kills, never gets away, and always lets him come back
 	for l in range(-1, 5):
-		var w := WorldOne.hub(5) if l < 0 else WorldOne.build(l)
+		var w := Worlds.make_hub(0, 5) if l < 0 else WorldOne.build(l)
 		var q := PlayerSim.new(w)
 		go(q, 0.4)
 		var worst := INF

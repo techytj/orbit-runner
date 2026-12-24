@@ -20,6 +20,7 @@ class Chain:
 	var floats := false                # an island: thick in the middle, thin at the ends
 	var block := -1                    # index in WorldSim.blocks
 	var vel := Vector2.ZERO            # for moving platforms
+	var drift := 0.0                   # belts and turning gears: how fast the surface itself runs along
 	var loops: Array[Dictionary] = []  # {u0, um, u1, x, r, id}
 
 	func finish() -> void:

@@ -254,12 +254,18 @@ func _update_veils(dt: float) -> void:
 		v.lamp.light_energy = 2.2 * (1.0 + v.lit) * (1.0 - v.open * 0.7)
 
 func _portal(q: Dictionary, bronze: Material) -> void:
-	var t: Dictionary = Themes.ALL[["dawn", "gold", "hollow", "aurora", "storm"][q.level]]
+	var way: bool = q.level >= Worlds.WAY
+	var t: Dictionary = Themes.get_look("dawn" if q.level == Worlds.WAY else Worlds.HUBS[q.level - Worlds.WAY] if way else Worlds.THEMES[q.level])
 	var n := Node3D.new()
 	add_child(n)
 	n.position = path.to3(q.pos + Vector2(0, 2.2), -2.0)
 	n.rotation.y = path.yaw(q.pos.x)
 	var ring := TorusMesh.new()
+	if q.get("hidden", false) and not q.open:      # not found yet: a breath of light where it will be
+		var hush := TorusMesh.new()
+		hush.inner_radius = 2.20; hush.outer_radius = 2.24; hush.rings = 72
+		_mesh(hush, Vector3.ZERO, CourseView.glow(Color(0.45, 0.60, 0.85), 0.35), n).rotation.x = PI / 2.0
+		return
 	ring.inner_radius = 2.25; ring.outer_radius = 2.95; ring.rings = 36; ring.ring_segments = 4
 	_mesh(ring, Vector3.ZERO, Materials.stone("rock_tile_floor", 0.55), n).rotation.x = PI / 2.0
 	var trim := TorusMesh.new()
@@ -274,7 +280,7 @@ func _portal(q: Dictionary, bronze: Material) -> void:
 	m.set_shader_parameter("b", t.sun)
 	m.set_shader_parameter("open", 1.0 if q.open else 0.0)
 	_mesh(disc, Vector3.ZERO, m, n)
-	for i in 5:      # a gem for each level finished well: lit when open
+	for i in 0 if way else 5:      # a gem for each level finished well: lit when open
 		var a := PI * (0.18 + 0.16 * i)
 		var got: bool = (Save.stars(q.level) >> i) & 1 == 1
 		var g := _mesh(CourseView.gem_mesh(), Vector3(cos(a), sin(a), 0) * 2.62 + Vector3(0, 0, 0.38), Materials.crystal(Color(0.45, 1.0, 0.92) if got else Color(0.25, 0.28, 0.35), 2.6 if got else 0.3), n)
@@ -286,7 +292,7 @@ func _portal(q: Dictionary, bronze: Material) -> void:
 		l.omni_range = 8.0
 		l.position = Vector3(0, -0.5, 1.5)
 		n.add_child(l)
-	if Save.stars(q.level) == 31:      # all five: the door wears a crown of golden stars
+	if not way and Save.stars(q.level) == 31:      # all five: the door wears a crown of golden stars
 		var halo := TorusMesh.new()
 		halo.inner_radius = 3.06; halo.outer_radius = 3.13; halo.rings = 72
 		_mesh(halo, Vector3(0, 0, 0.1), CourseView.glow(Color(1.0, 0.74, 0.28), 2.4), n).rotation.x = PI / 2.0
@@ -299,7 +305,7 @@ func _portal(q: Dictionary, bronze: Material) -> void:
 			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_crowns.append(crown)
 	var name3 := Label3D.new()
-	name3.text = WorldOne.LEVELS[q.level]
+	name3.text = Worlds.door(q.level)
 	name3.font = Hud.font(700)
 	name3.font_size = 96
 	name3.pixel_size = 0.0062
