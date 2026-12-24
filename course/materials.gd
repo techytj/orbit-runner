@@ -5,7 +5,7 @@ extends RefCounted
 static var _made := {}
 ## Cooler light on the warm desert scans, so everything belongs to one place.
 const TINT := {"rock_moss_set_01": Color(0.62, 0.74, 0.86), "rock_moss_set_02": Color(0.72, 0.80, 0.90), "modular_fort_01": Color(0.58, 0.66, 0.84),
-	"rock_face_01": Color(0.62, 0.70, 0.86), "rock_face_02": Color(0.66, 0.74, 0.88)}
+	"rock_face_01": Color(0.86, 0.94, 1.1), "rock_face_02": Color(0.90, 0.97, 1.12), "namaqualand_cliff_01": Color(0.52, 0.66, 0.92)}
 const DIR := "res://art/scans/"
 
 static func tex(name: String, part: String) -> Texture2D:

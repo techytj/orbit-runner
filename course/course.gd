@@ -29,6 +29,37 @@ func end() -> void:
 		w.terrain.add(_c)
 	_c = null
 
+## The way in: open country, a hillside that runs down to where the level starts at x.
+## Nothing blocks him; the hill just gets too steep to be worth it.
+func open_start(p: Vector2, depth := 16.0) -> void:
+	land(p + Vector2(-66, 13.5), depth)
+	flat(44)
+	hill(22, -13.5)
+	w.fences.append({x = p.x + 1.0, dir = -1.0, y0 = p.y - 20.0, y1 = p.y + 26.0})
+
+## The way out, the other way round.
+func open_end(depth := 16.0) -> void:
+	if cliff <= 0.0:
+		land(at, depth)
+		flat(6)
+	w.fences.append({x = at.x - 1.0, dir = 1.0, y0 = at.y - 20.0, y1 = at.y + 26.0})
+	hill(22, 13.5)
+	flat(44)
+	end()
+
+## A small floating island with raised banks, for hidden places. p is the left end of its floor.
+func isle(p: Vector2, width: float) -> void:
+	var kept := [_c, at, _z, _half, cliff]
+	_c = null
+	_z = 0.0; _half = 2.2
+	land(p + Vector2(-19, 8.5), 13.0)
+	_c.floats = true
+	flat(5); hill(14, -8.5); flat(width); hill(14, 8.5); flat(5)
+	end()
+	w.fences.append({x = p.x - 0.5, dir = -1.0, y0 = p.y - 8.0, y1 = p.y + 24.0})
+	w.fences.append({x = p.x + width + 0.5, dir = 1.0, y0 = p.y - 8.0, y1 = p.y + 24.0})
+	_c = kept[0]; at = kept[1]; _z = kept[2]; _half = kept[3]; cliff = kept[4]
+
 func _push(p: Vector2) -> void:
 	_c.pts.append(p); _c.z.append(_z); _c.half.append(_half)
 	at = p

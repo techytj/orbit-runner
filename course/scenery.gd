@@ -7,6 +7,7 @@ var w: WorldSim
 var _rng := RandomNumberGenerator.new()
 var _grass: ShaderMaterial
 var _dust: GPUParticles3D
+var falls: Array[Vector3] = []      # where the waterfalls are, for the ear
 var _drift: Array = []      # [node, home, phase]
 
 func setup(world: WorldSim, p: CoursePath) -> void:
@@ -17,6 +18,8 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for c in w.terrain.chains:
 		if c.base < INF:
 			_dress(c)
+	for k in w.crags:
+		_put(Land.island(k.pos.x, k.r, k.tall), path.to3(k.pos, k.z), 0.0, 1.0).material_override = Materials.ground()
 	_far()
 
 func follow(at: Vector3, dt: float) -> void:
@@ -94,9 +97,10 @@ static func crystals(r: RandomNumberGenerator) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
-## Grass, stones, plants and ruins on one piece of land.
+## Grass, stones, plants and outcrops on one piece of land.
 func _dress(c: Terrain.Chain) -> void:
 	var line := Land.heights(c)
+	Land.ends = Vector2(line[0].x, line[line.size() - 1].x)
 	var x0 := line[0].x
 	var x1 := line[line.size() - 1].x
 	var blade := tuft()
@@ -173,25 +177,26 @@ func _dress(c: Terrain.Chain) -> void:
 		var s := _rng.randf_range(0.85, 1.35)
 		_put(trees[_rng.randi() % trees.size()], path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz) - 0.1), pz), _rng.randf() * TAU, s, Vector3(_rng.randf_range(-0.07, 0.07), 0, _rng.randf_range(-0.07, 0.07)))
 		x += _rng.randf_range(6.0, 15.0)
-	# ruins of the old halo builders
-	var fort := Materials.scans("modular_fort_01")
-	x = x0 + 8.0
-	while x < x1 - 8.0:
-		var pz := _rng.randf_range(-19.0, -14.0)
-		var m := fort[_rng.randi() % fort.size()]
-		var s := _rng.randf_range(0.75, 1.1)
-		# stand it on the lowest ground under its whole footprint, so nothing hovers
-		var box := m.get_aabb()
-		var half := maxf(box.size.x, box.size.z) * 0.5 * s
-		if x - half < x0 + 0.5 or x + half > x1 - 0.5:
-			x += 5.0
-			continue
-		var low := INF
-		for gx: float in [-half, -half * 0.5, 0.0, half * 0.5, half]:
-			for gz: float in [-half, 0.0, half]:
-				low = minf(low, Land.height_at(line, x + gx) + Land.swell(x + gx, pz + gz))
-		_put(m, path.to3(Vector2(x, low - box.position.y * s - 0.5), pz), path.yaw(x) + PI / 2.0 + _rng.randf_range(-0.4, 0.4), s, Vector3(_rng.randf_range(-0.05, 0.05), 0, _rng.randf_range(-0.06, 0.06)))
-		x += _rng.randf_range(18.0, 32.0)
+	# rock breaking through the hillside: scanned outcrops in clusters, and now and then a natural arch or spire
+	var crags: Array[Mesh] = Materials.scans("namaqualand_cliff_01") + Materials.scans("rock_face_01") + Materials.scans("rock_face_02")
+	x = x0 + _rng.randf_range(4.0, 10.0)
+	while x < x1 - 4.0:
+		var pz := _rng.randf_range(-17.0, -11.5)
+		for k in _rng.randi_range(2, 4):
+			var cx := clampf(x + _rng.randf_range(-4.5, 4.5), x0 + 3.0, x1 - 3.0)
+			var cz := pz + _rng.randf_range(-3.0, 1.5)
+			var s := _rng.randf_range(0.9, 1.9)
+			_put(crags[_rng.randi() % crags.size()], path.to3(Vector2(cx, Land.height_at(line, cx) + Land.swell(cx, cz) - 0.7 * s), cz), path.yaw(cx) + _rng.randf_range(-0.55, 0.55), s, Vector3(_rng.randf_range(-0.12, 0.12), 0, _rng.randf_range(-0.16, 0.16)))
+		x += _rng.randf_range(11.0, 24.0)
+	x = x0 + _rng.randf_range(14.0, 26.0)
+	while x < x1 - 14.0:
+		var pz := _rng.randf_range(-18.5, -14.5)
+		var span := _rng.randf_range(8.0, 13.0)
+		var tall := _rng.randf_range(5.5, 9.0)
+		var low := minf(Land.height_at(line, x - span * 0.5) + Land.swell(x - span * 0.5, pz), Land.height_at(line, x + span * 0.5) + Land.swell(x + span * 0.5, pz))
+		var n := _put(Land.arch(x, span, tall, _rng.randf_range(1.2, 1.8), PI if _rng.randf() < 0.6 else 1.35), path.to3(Vector2(x, low - 1.6), pz), path.yaw(x) + _rng.randf_range(-0.35, 0.35), 1.0)
+		n.material_override = Materials.ground()
+		x += _rng.randf_range(34.0, 60.0)
 
 func _far() -> void:
 	var length := w.reach() + 40.0
@@ -217,7 +222,7 @@ func _far() -> void:
 			var n := _put(isles[_rng.randi() % isles.size()], path.to3(Vector2(x, y), z), _rng.randf() * TAU, s)
 			n.material_override = ground
 			_drift.append([n, n.position.y, _rng.randf() * TAU])
-			if _rng.randf() < 0.40:
+			if layer == 2 and _rng.randf() < 0.22:      # far off, what the halo's builders left behind
 				var t := MeshInstance3D.new()
 				t.mesh = fort[_rng.randi() % fort.size()]
 				t.position = Vector3(_rng.randf_range(-2, 2), 0.2, _rng.randf_range(-2, 2))
@@ -249,6 +254,7 @@ func _far() -> void:
 				fall.rotation.y = path.yaw(x) - n.rotation.y
 				fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				n.add_child(fall)
+				falls.append(n.transform * (fall.position + Vector3(0, 6.0, 0)))
 			x += [_rng.randf_range(26, 48), _rng.randf_range(30, 60), _rng.randf_range(45, 90)][layer]
 	if Themes.now.roof:      # a cavern: rock hangs overhead, dripping with crystal
 		var x := -20.0

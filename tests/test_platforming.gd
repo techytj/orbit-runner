@@ -76,7 +76,10 @@ func _initialize() -> void:
 
 	scene(func(c: Course) -> void: c.creature("trundler", Vector2(9, 0)))
 	run(2.5)
-	check("touching one costs a life when small", p.deaths == 1)
+	check("touching one ends the run when small", p.dead_t > 0.0 and p.deaths == 0)
+	for i in 240:
+		if p.deaths == 0: run(DT)
+	check("and he comes back at the checkpoint", p.dead_t == 0.0 and p.deaths == 1 and p.pos.distance_to(p.spawn) < 0.5)
 	check("creatures are back after that", w.creatures[0].alive)
 
 	scene(func(c: Course) -> void: c.creature("trundler", Vector2(9, 0)))

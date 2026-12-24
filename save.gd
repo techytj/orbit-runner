@@ -3,7 +3,7 @@ extends RefCounted
 ## Progress, kept in the user's data folder. Pictures and tests never touch it.
 
 const FILE := "user://progress.json"
-static var data := {levels = {}, dust = 0, settings = {quality = 2, music = 0.8, sound = 1.0, shake = 1.0}}
+static var data := {levels = {}, dust = 0, settings = {quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
 static var live := true
 
 static func load_all() -> void:

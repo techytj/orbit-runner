@@ -12,16 +12,13 @@ static func build(i: int) -> WorldSim:
 static func _finish(c: Course, back := 14.0) -> WorldSim:
 	c.w.goal_x = c.at.x - back
 	c.w.goal_y = c.at.y
-	var e := c.at
-	c.end()
-	c.block(e - Vector2(2.5, 0), Vector2(2.5, 14))
+	c.open_end()
 	return c.w
 
 ## The hub: a quiet garden with a door to each level. unlocked = how many are open.
 static func hub(unlocked: int, also := -1) -> WorldSim:
 	var c := Course.new()
-	c.land(Vector2(-16, 0))
-	c.block(Vector2(-18, 0), Vector2(2.5, 9))
+	c.open_start(Vector2(-16, 0))
 	c.flat(38); c.hill(12, 2); c.flat(18); c.hill(12, 2); c.flat(22); c.hill(14, -4); c.flat(38)
 	var xs: Array[float] = [14.0, 42.0, 72.0, 104.0, 124.0]
 	var ys: Array[float] = [0.0, 2.0, 4.0, 0.0, 0.0]
@@ -31,9 +28,7 @@ static func hub(unlocked: int, also := -1) -> WorldSim:
 	c.dust_line(Vector2(50, 7), Vector2(64, 7), 6, 0.6)
 	c.creature("ride", Vector2(85, 4), 1.0)
 	c.row(Vector2(25, 3.0), "?5?")
-	var e := c.at
-	c.end()
-	c.block(e - Vector2(2.5, 0), Vector2(2.5, 12))
+	c.open_end()
 	c.bend(20, 110, 40)
 	c.w.kill_y = -14.0
 	c.w.name = "The Shattered Halo"
@@ -43,8 +38,7 @@ static func hub(unlocked: int, also := -1) -> WorldSim:
 ## Level 1: gentle hills, the first creatures, the first planets and orbits.
 static func first_light() -> WorldSim:
 	var c := Course.new()
-	c.land(Vector2(-12, 0))
-	c.block(Vector2(-14, 0), Vector2(2.5, 9))
+	c.open_start(Vector2(-12, 0))
 	c.flat(40)
 	c.dust_line(Vector2(8, 0.9), Vector2(18, 0.9), 6)
 	c.row(Vector2(20, 3.0), "?b?")
@@ -124,7 +118,7 @@ static func first_light() -> WorldSim:
 	c.checkpoint(Vector2(x - 15, 0))
 	c.wormhole(Vector2(x - 4, 0), Vector2(x - 14, 41))
 	var r := Vector2(x - 18, 40)
-	c.block(r + Vector2(0, -1.2), Vector2(22, 1.2)); c.block(r + Vector2(-1.2, 0), Vector2(1.2, 9)); c.block(r + Vector2(22, 0), Vector2(1.2, 9))
+	c.isle(r, 22)
 	for j in 3:
 		c.dust_line(r + Vector2(7, 0.9 + j * 1.3), r + Vector2(15, 0.9 + j * 1.3), 7)
 	c.wormhole(r + Vector2(19, 0), Vector2(x + 5, 1.6))
@@ -140,8 +134,10 @@ static func first_light() -> WorldSim:
 ## Level 2: speed. Loops, rails, boosters, a high road and a low road.
 static func ringway() -> WorldSim:
 	var c := Course.new()
-	c.block(Vector2(-3, 0), Vector2(2.5, 9))
-	c.flat(24)
+	c.open_start(Vector2(-14, 0))
+	c.flat(12)
+	c.land(Vector2(-2, 0), 0.0)      # the old road begins where the hill ends
+	c.flat(26)
 	c.dust_line(Vector2(8, 0.7), Vector2(22, 0.7), 8)
 	c.hill(40, -14)
 	c.flat(6); c.booster(c.at, 28); c.flat(4)
@@ -184,6 +180,7 @@ static func ringway() -> WorldSim:
 	c.spring(c.at + Vector2(6, 0), Vector2(9, 29))
 	c.flat(8)
 	c.wall(9)
+	c.w.crags.append({pos = c.at + Vector2(11.5, -0.9), z = -9.0, r = 10.0, tall = 17.0})      # the cliff the road climbs
 	c.flat(20)
 	e = c.at
 	c.medal(e + Vector2(-12, 4.6))
@@ -223,8 +220,7 @@ static func ringway() -> WorldSim:
 ## Level 3: slow down and explore. Lifts, wormholes, small worlds and hidden rooms.
 static func hollow_moon() -> WorldSim:
 	var c := Course.new()
-	c.land(Vector2(-12, 0), 20.0)
-	c.block(Vector2(-14, 0), Vector2(2.5, 12))
+	c.open_start(Vector2(-12, 0), 20.0)
 	c.flat(38)
 	c.creature("trundler", Vector2(12, 0))
 	c.row(Vector2(9, 3.0), "b5b")
@@ -241,8 +237,7 @@ static func hollow_moon() -> WorldSim:
 	# hidden room one
 	c.wormhole(Vector2(x - 2.5, 6), Vector2(x - 20, 47))
 	var r := Vector2(x - 24, 46)
-	c.block(r + Vector2(0, -1.2), Vector2(24, 1.2))
-	c.block(r + Vector2(-1.2, 0), Vector2(1.2, 9)); c.block(r + Vector2(24, 0), Vector2(1.2, 9))
+	c.isle(r, 24)
 	for j in 3:
 		c.dust_line(r + Vector2(8, 0.9 + j * 1.3), r + Vector2(16, 0.9 + j * 1.3), 7)
 	c.medal(r + Vector2(12, 6.2))
@@ -302,8 +297,7 @@ static func hollow_moon() -> WorldSim:
 	c.dust_line(Vector2(x + 2.6, 9.0), Vector2(x + 2.6, 4.0), 4)
 	c.wormhole(Vector2(x + 3.0, 1.6), Vector2(x - 6, 47))
 	r = Vector2(x - 10, 46)
-	c.block(r + Vector2(0, -1.2), Vector2(26, 1.2))
-	c.block(r + Vector2(-1.2, 0), Vector2(1.2, 9)); c.block(r + Vector2(26, 0), Vector2(1.2, 9))
+	c.isle(r, 26)
 	c.dust_line(r + Vector2(9, 1.0), r + Vector2(13, 1.0), 4)
 	c.w.portals.append({pos = r + Vector2(18, 0.45), level = 4, open = true, secret = true})
 	c.wormhole(r + Vector2(1.6, 0), Vector2(x - 3, 11.5))
@@ -328,8 +322,7 @@ static func hollow_moon() -> WorldSim:
 static func starfall() -> WorldSim:
 	var c := Course.new()
 	c.w.bpm = 120.0
-	c.land(Vector2(-12, 0))
-	c.block(Vector2(-14, 0), Vector2(2.5, 9))
+	c.open_start(Vector2(-12, 0))
 	c.flat(34)
 	c.dust_line(Vector2(6, 0.9), Vector2(20, 0.9), 8)
 	var x := c.at.x
@@ -410,8 +403,7 @@ static func starfall() -> WorldSim:
 ## Level 5: outrun the wave, then face the Magnetar.
 static func magnetar() -> WorldSim:
 	var c := Course.new()
-	c.land(Vector2(-30, 0))
-	c.block(Vector2(-32, 0), Vector2(2.5, 9))
+	c.open_start(Vector2(-30, 0))
 	c.flat(54)
 	c.row(Vector2(12, 3.0), "?P?")
 	c.creature("trundler", Vector2(18, 0))

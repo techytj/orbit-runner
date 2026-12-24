@@ -14,9 +14,11 @@ const RIDE_WALK := 10.0
 const RIDE_RUN := 17.0
 const RAM_SPEED := 27.0
 const RAIL_SPEED := 18.0
-const RUN_ACCEL := 26.0
-const BRAKE := 62.0
-const FRICTION := 20.0
+const START_ACCEL := 72.0      # standing to walking pace: about a tenth of a second
+const RUN_ACCEL := 32.0        # walking to sprinting
+const BRAKE := 125.0           # turning round
+const GRIP := 85.0             # letting go of the stick at running speed: stops in a step or two
+const FRICTION := 24.0         # letting go when really flying, or on a steep hill
 const OVERSPEED_DRAG := 1.6
 const ROLL_DRAG := 3.2
 const MAX_SPEED := 46.0
@@ -31,7 +33,8 @@ const WALLRUN_SPEED := 10.5
 const GRAV_RISE := 38.0
 const GRAV_FALL := 48.0
 const FALL_MAX := 32.0
-const AIR_ACCEL := 34.0
+const AIR_ACCEL := 52.0
+const AIR_GRIP := 30.0         # letting go of the stick in a jump
 const JUMP_HEIGHTS: Array[float] = [3.3, 4.1, 5.8]
 const JUMP_CUT := 6.0
 const COYOTE := 0.10
@@ -180,7 +183,42 @@ func share(b: PlayerSim) -> void:
 		b.carry = {}
 		b.become_comet()
 
+## Losing a life takes a moment: he is thrown up (or swallowed by the clouds), bursts into
+## stardust, and only then does the level go back to the last checkpoint.
+const FAREWELL := 1.45
+var dead_t := 0.0          # 0 while alive
+var cause: StringName
+var burst := false         # he has turned to stardust
+
+func die(why: StringName) -> void:
+	if dead_t > 0.0 or finished:
+		return
+	if lead:
+		become_comet()
+		return
+	_drop_all()
+	dead_t = 0.0001
+	cause = why
+	burst = false
+	normal = Vector2(0, 1)
+	vel = Vector2(clampf(vel.x * 0.15, -2.0, 2.0) - facing * 1.5, 11.5) if why != &"fall" else Vector2(vel.x * 0.2, -9.0)
+	events.append(&"death")
+
+func _farewell(jump_down: bool, dt: float) -> void:
+	dead_t += dt
+	if not burst:
+		vel.y -= 27.0 * dt
+		pos += vel * dt
+		if dead_t > (0.10 if cause == &"fall" else 0.43):
+			burst = true
+			vel = Vector2.ZERO
+			events.append(&"burst")
+	if dead_t >= FAREWELL or (jump_down and dead_t > 0.75):      # jump again to hurry back
+		respawn()
+
 func respawn() -> void:
+	dead_t = 0.0
+	burst = false
 	if lead:
 		become_comet()
 		return
@@ -214,6 +252,10 @@ func step(inp: PlayerInput, dt: float) -> void:
 		_was = inp
 		return
 	var jump_down := inp.jump and not _was.jump
+	if dead_t > 0.0:
+		_farewell(jump_down, dt)
+		_was = inp
+		return
 	var strike_down := inp.strike and not _was.strike
 	var dash_down := inp.dash and not _was.dash
 	var pound_down := inp.down and not _was.down
@@ -240,6 +282,8 @@ func step(inp: PlayerInput, dt: float) -> void:
 	if mode != WARP and _hands(inp, strike_down):
 		strike_down = false
 
+	if not world.fences.is_empty():
+		_edges(dt)
 	match mode:
 		GROUND: _ground(inp, dash_down, dt)
 		AIR: _air(inp, jump_down, strike_down, dash_down, pound_down, dt)
@@ -257,7 +301,7 @@ func step(inp: PlayerInput, dt: float) -> void:
 	if mode != WARP:
 		_danger()
 	if pos.y < world.kill_y:
-		respawn()
+		die(&"fall")
 	_was.x = inp.x; _was.down = inp.down; _was.jump = inp.jump
 	_was.strike = inp.strike; _was.dash = inp.dash; _was.orbit = inp.orbit
 
@@ -320,18 +364,18 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 	if not charging and c.kind != "rail":
 		if ix != 0.0 and not rolling:
 			if gs * ix < -0.5:
-				gs = move_toward(gs, 0.0, BRAKE * dt)
+				gs = move_toward(gs, 0.0, BRAKE * _grip(steep) * dt)
 			elif absf(gs) < top * absf(ix):
 				# legs only help while there is ground under them
-				gs = move_toward(gs, top * ix, RUN_ACCEL * clampf(steep, 0.0, 1.0) * dt)
+				gs = move_toward(gs, top * ix, (START_ACCEL if absf(gs) < WALK_TOP else RUN_ACCEL) * clampf(steep, 0.0, 1.0) * dt)
 			elif absf(gs) > top:
 				# above sprint speed you coast; easing off the button slows you to a walk
-				gs = move_toward(gs, 0.0, (OVERSPEED_DRAG if sprint or absf(gs) > RUN_TOP + 0.5 or steep < 0.95 else 14.0) * dt)
+				gs = move_toward(gs, 0.0, (OVERSPEED_DRAG if sprint or absf(gs) > RUN_TOP + 0.5 or steep < 0.95 else 30.0) * dt)
 			facing = signf(ix) if absf(gs) < 1.0 or gs * ix > 0.0 else facing
 		elif rolling:
 			gs = move_toward(gs, 0.0, (ROLL_DRAG + (BRAKE * 0.4 if gs * ix < 0.0 else 0.0)) * dt)
 		else:
-			gs = move_toward(gs, 0.0, FRICTION * dt)
+			gs = move_toward(gs, 0.0, lerpf(FRICTION, GRIP, _grip(steep)) * dt)
 	gs = clampf(gs, -MAX_SPEED, MAX_SPEED)
 	if absf(gs) > 1.0:
 		facing = signf(gs)
@@ -352,6 +396,32 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 		_jump(t)
 		return
 	_ride(gs * dt, inp)
+
+## How well his feet bite, 0 to 1: fully at running speed on walkable ground, hardly at all
+## when he is flying along or on a steep hill, so real speed still carries.
+func _grip(steep: float) -> float:
+	return smoothstep(0.74, 0.90, steep) * (1.0 - smoothstep(RUN_TOP + 0.5, RUN_TOP + 5.0, absf(gs)))
+
+## The edges of a level are open country, not walls. Past the edge the going gets heavier
+## until he can go no further, and then the slope brings him back.
+func _edges(dt: float) -> void:
+	for f in world.fences:
+		if pos.y < f.y0 or pos.y > f.y1:
+			continue
+		var deep: float = (pos.x - f.x) * f.dir
+		if deep <= 0.0 or deep > 30.0:
+			continue
+		var most := MAX_SPEED * maxf(1.0 - deep / world.FENCE_DEEP, 0.0)
+		if deep > world.FENCE_DEEP: most = -6.0
+		var out: float = vel.x * f.dir
+		if out > most:
+			var now := move_toward(out, most, 260.0 * dt)
+			if mode == GROUND:
+				var t := world.terrain.chains[chain].tangent(world.terrain.chains[chain].seg_at(u))
+				if absf(t.x) > 0.2: gs = now * f.dir / t.x
+			else:
+				if mode in [HOMING, ORBIT]: mode = AIR
+				vel.x = now * f.dir
 
 ## Move along the chain, dealing with corners, ends and other solids.
 func _ride(dist: float, inp: PlayerInput) -> void:
@@ -547,7 +617,7 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 		vx = move_toward(vx, top * signf(inp.x), AIR_ACCEL * dt)
 		facing = signf(inp.x)
 	elif _lock <= 0.0:
-		vx = move_toward(vx, 0.0, 7.0 * dt)
+		vx = move_toward(vx, 0.0, (AIR_GRIP if absf(vx) < RUN_TOP + 0.5 else 7.0) * dt)
 	if _cut_ok and not inp.jump and vy > JUMP_CUT:
 		vy = JUMP_CUT
 		_cut_ok = false
@@ -887,7 +957,7 @@ func _hurt(away: float) -> void:
 		events.append(&"hurt")
 		return
 	if power == 0:
-		respawn()
+		die(&"hit")
 		return
 	power = 0
 	hurt_t = 1.8
@@ -1012,8 +1082,8 @@ func _danger() -> void:
 		if absf(pos.x - v.pos.x) < 0.6 and pos.y < v.pos.y + 0.75 and pos.y > v.pos.y - 0.8:
 			_hurt(v.dir)
 			return
-	if not world.chase.is_empty() and pos.x < world.chase.x and not finished:
-		respawn()
+	if not world.chase.is_empty() and world.watch > world.chase.from and pos.x < world.chase.x and not finished:
+		die(&"burn")
 		return
 	if world.boss.is_empty() or world.boss.state in ["dead", "sleep", "hit"] or (world.boss.state == "hover" and world.boss.t < 0.6):
 		return

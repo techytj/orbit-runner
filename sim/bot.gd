@@ -26,6 +26,10 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 			if c.kind == "planet":
 				if p.normal.x > 0.55 and p.normal.y > 0.2 and _hold <= 0.0:
 					_hold = 0.35
+			elif c.kind != "mover" and p.normal.y > 0.7 and _hold <= 0.0 and _lift_away(p):
+				i.x = -0.4 if p.gs > 0.5 else 0.0      # stand at the edge until the lift comes near
+				i.dash = false
+				return i
 			elif p.normal.y > 0.7 and _hold <= 0.0 and p.gs > 3.0:
 				var ahead := p.pos + Vector2(0.6 + p.gs * 0.06, 0.0)
 				if w.terrain.floor_below(ahead + Vector2(0, 0.4), 5.0, 9.0 if p.gs > 11.0 else 0.3) == -INF:
@@ -120,6 +124,18 @@ func _fight(p: PlayerSim, i: PlayerInput) -> PlayerInput:
 	i.jump = _hold > 0.0
 	return i
 
+## At the edge of a drop whose sideways lift is still too far off to jump to.
+func _lift_away(p: PlayerSim) -> bool:
+	var w := p.world
+	if p.deaths % 2 == 0 or w.terrain.floor_below(p.pos + Vector2(2.4, 0.4), 5.0) > -INF:      # only once caught out
+		return false
+	for m in w.movers:
+		if absf(m.a.x - m.b.x) < 1.0 or p.pos.x > minf(m.a.x, m.b.x) or minf(m.a.x, m.b.x) - p.pos.x > 9.0:
+			continue
+		var k: float = 0.5 - 0.5 * cos((w.time + 0.55) * TAU / m.secs)
+		return absf(lerpf(m.a.x, m.b.x, k) - p.pos.x - 5.0) > 1.6
+	return false
+
 ## Would braking for this long, then carrying on, bring him down on solid ground?
 func _lands(p: PlayerSim, brake: float) -> bool:
 	var at := p.pos
@@ -127,7 +143,7 @@ func _lands(p: PlayerSim, brake: float) -> bool:
 	const H := 0.04
 	for n in 32:
 		if n * H < brake:
-			v.x = move_toward(v.x, -8.0, 34.0 * H)
+			v.x = move_toward(v.x, -8.0, PlayerSim.AIR_ACCEL * H)
 		v.y = maxf(v.y - (48.0 if v.y < 0.0 else 38.0) * H, -32.0)
 		at += v * H
 		if v.y < 0.0:

@@ -1,101 +1,106 @@
 class_name Sfx
 extends Node
-## Temporary sounds, made in code, so movement can be judged with feedback.
+## Plays the game's effects (made by tools/sound/effects.py). His own sounds fill the
+## stereo picture; everything else comes from where it is in the level.
 
-const RATE := 44100
+const NAMES: Array[String] = ["step", "step_stone", "jump", "jump3", "walljump", "land", "land_hard", "slam", "wallrun", "glide", "dash", "airdash", "boost",
+	"spring", "charge", "homing", "hit", "orbit", "sling", "twirl", "stomp", "pop", "kick", "grab", "throw", "mount", "ram", "leap", "clack", "crack", "crumble",
+	"spark", "fire", "dust", "pod_dust", "pod_item", "power", "medal", "checkpoint", "finish", "warp", "warp_out", "hurt", "death", "burst", "reborn", "comet",
+	"warp_in", "boss_wake", "boss_warn", "boss_slam", "boss_hit", "boss_dead", "menu_move", "menu_pick", "menu_back"]
+const LEVEL := {&"dust": -3.0, &"step": -1.0, &"step_stone": -4.0, &"glide": -2.0, &"land": -1.0, &"menu_move": -1.0, &"death": -4.0, &"burst": -4.0, &"reborn": -4.0}
+const TUNES := {"hub": [2, true], "dawn": [2, true], "gold": [4, false], "hollow": [-3, false], "aurora": [1, false], "storm": [2, false]}      # key of each level's music
 var _bank := {}
-var _players: Array[AudioStreamPlayer] = []
-var _next := 0
+var _last := {}
+var _when := {}
+var _flat: Array[AudioStreamPlayer] = []
+var _placed: Array[AudioStreamPlayer3D] = []
+var _nf := 0
+var _np := 0
 var _dust_step := 0
 var _dust_t := 0.0
+var _key := 2
+var _major := true
+var played := {}      # how often each has sounded, for the tests
 
 func _ready() -> void:
-	for i in 12:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	for n in NAMES:
+		var takes: Array[AudioStream] = []
+		for k in range(0, 9):
+			var at := "res://art/sfx/%s%s.ogg" % [n, "" if k == 0 else "_%d" % k]
+			if ResourceLoader.exists(at):
+				takes.append(load(at))
+		_bank[StringName(n)] = takes
+	for i in 20:
 		var a := AudioStreamPlayer.new()
+		a.bus = "Effects"
 		add_child(a)
-		_players.append(a)
-	_bank = {
-		&"jump": _tone(280, 620, 0.16, 0.25), &"jump3": _tone(330, 990, 0.30, 0.28),
-		&"walljump": _tone(360, 760, 0.15, 0.25), &"land": _noise(0.07, 700, 0.28),
-		&"land_hard": _noise(0.16, 420, 0.5), &"slam": _noise(0.35, 260, 0.8),
-		&"dash": _noise(0.32, 2600, 0.35), &"airdash": _noise(0.22, 3200, 0.3),
-		&"boost": _tone(220, 880, 0.35, 0.3), &"spring": _tone(240, 1100, 0.28, 0.32),
-		&"hit": _tone(880, 220, 0.16, 0.35), &"homing": _tone(700, 1300, 0.12, 0.2),
-		&"orbit": _tone(180, 360, 0.4, 0.25), &"sling": _tone(360, 1200, 0.3, 0.3),
-		&"charge": _tone(110, 330, 0.6, 0.2), &"checkpoint": _chord([523, 659, 784], 0.7),
-		&"finish": _chord([523, 659, 784, 1047], 1.6), &"lost": _tone(420, 90, 0.5, 0.3),
-		&"wallrun": _noise(0.18, 1500, 0.2), &"glide": _noise(0.4, 900, 0.14),
-		&"crack": _noise(0.18, 1300, 0.5), &"boss_wake": _tone(60, 190, 0.9, 0.7), &"boss_warn": _tone(300, 900, 0.5, 0.3),
-		&"boss_slam": _noise(0.6, 260, 1.0), &"boss_hit": _tone(900, 90, 0.5, 0.6), &"boss_dead": _noise(1.6, 420, 1.0),
-		&"mount": _tone(180, 320, 0.16, 0.4), &"ram": _noise(0.42, 700, 0.8), &"leap": _tone(330, 880, 0.22, 0.3),
-		&"stomp": _tone(520, 180, 0.13, 0.4), &"kick": _tone(300, 700, 0.12, 0.35),
-		&"grab": _tone(500, 620, 0.08, 0.25), &"throw": _noise(0.16, 2200, 0.3),
-		&"twirl": _noise(0.26, 2800, 0.28), &"fire": _tone(900, 260, 0.18, 0.25),
-		&"power": _chord([392, 523, 659, 784, 1047], 0.7), &"hurt": _tone(500, 140, 0.4, 0.35),
-		&"medal": _chord([784, 988, 1175, 1568], 0.9), &"warp": _tone(700, 120, 0.45, 0.3),
-		&"warp_out": _tone(120, 700, 0.4, 0.3), &"clack": _tone(260, 200, 0.07, 0.3),
-		&"crumble": _noise(0.28, 900, 0.7), &"pod_item": _chord([523, 784, 1047], 0.45),
-		&"pod_dust": _chord([1318, 1976], 0.3), &"pop": _tone(700, 240, 0.14, 0.25),
-		&"spark": _noise(0.10, 3000, 0.25),
-		&"dust": _chord([1318, 1976], 0.22),
-	}
+		_flat.append(a)
+	for i in 14:
+		var a := AudioStreamPlayer3D.new()
+		a.bus = "Effects"
+		a.unit_size = 22.0
+		a.max_distance = 80.0
+		a.panning_strength = 1.3
+		a.attenuation_filter_cutoff_hz = 9000.0
+		add_child(a)
+		_placed.append(a)
 
-func _wav(f: Callable, secs: float) -> AudioStreamWAV:
-	var n := int(secs * RATE)
-	var b := PackedByteArray()
-	b.resize(n * 2)
-	for i in n:
-		b.encode_s16(i * 2, int(clampf(f.call(i / float(RATE), i / float(n)), -1.0, 1.0) * 32000.0))
-	var w := AudioStreamWAV.new()
-	w.format = AudioStreamWAV.FORMAT_16_BITS
-	w.mix_rate = RATE
-	w.data = b
-	return w
+func has(e: StringName) -> bool:
+	return _bank.has(e) and not (_bank[e] as Array).is_empty()
 
-func _tone(f0: float, f1: float, secs: float, gain: float) -> AudioStreamWAV:
-	var ph := [0.0]
-	return _wav(func(_t: float, k: float) -> float:
-		ph[0] += TAU * lerpf(f0, f1, sqrt(k)) / RATE
-		return (sin(ph[0]) + 0.25 * sin(ph[0] * 2.0)) * gain * minf(k * 40.0, 1.0) * pow(1.0 - k, 1.6), secs)
-
-func _noise(secs: float, cut: float, gain: float) -> AudioStreamWAV:
-	var s := [0.0, 0.0]
-	var g := 1.0 - exp(-TAU * cut / RATE)
-	return _wav(func(_t: float, k: float) -> float:
-		s[0] += g * (randf_range(-1, 1) - s[0])
-		s[1] += g * (s[0] - s[1])
-		return s[1] * 3.0 * gain * minf(k * 60.0, 1.0) * pow(1.0 - k, 2.0), secs)
-
-func _chord(notes: Array, secs: float) -> AudioStreamWAV:
-	return _wav(func(t: float, k: float) -> float:
-		var v := 0.0
-		for i in notes.size():
-			var at := t - i * 0.06
-			if at > 0.0:
-				v += sin(TAU * notes[i] * at) * exp(-at * 7.0) * minf(at * 400.0, 1.0)
-		return v * 0.2 * (1.0 - k), secs)
+## Dust rings up the scale the level's music is in.
+func tune(theme: String) -> void:
+	var k: Array = TUNES.get(theme, [2, true])
+	_key = k[0]; _major = k[1]
 
 func _process(dt: float) -> void:
 	_dust_t -= dt
 	if _dust_t < 0.0:
 		_dust_step = 0
 
-var loud := 1.0
-
-func play(e: StringName, step := 0) -> void:
-	if loud <= 0.0:
+func play(e: StringName, step := 0, at := Vector3.INF, gain := 0.0) -> void:
+	if e == &"lost": e = &"reborn"
+	if not has(e):
 		return
-	if not _bank.has(e):
+	var now := Time.get_ticks_msec()
+	if now - int(_when.get(e, -1000)) < 28:      # a pile of the same sound at once is only louder
 		return
-	var a := _players[_next]
-	_next = (_next + 1) % _players.size()
-	a.stream = _bank[e]
-	a.volume_db = linear_to_db(loud)
-	a.pitch_scale = randf_range(0.97, 1.03)
+	_when[e] = now
+	played[e] = int(played.get(e, 0)) + 1
+	var takes: Array = _bank[e]
+	var k := randi() % takes.size()
+	if takes.size() > 1 and k == int(_last.get(e, -1)):
+		k = (k + 1) % takes.size()
+	_last[e] = k
+	var pitch := randf_range(0.975, 1.025)
 	if e == &"stomp":      # each stomp in a chain rings higher
-		a.pitch_scale = pow(2.0, mini(step, 9) * 2.0 / 12.0)
-	if e == &"dust":
-		a.pitch_scale = pow(2.0, [0, 2, 4, 7, 9, 12][_dust_step % 6] / 12.0)
-		_dust_step = mini(_dust_step + 1, 5)
-		_dust_t = 0.7
+		pitch = pow(2.0, mini(step, 9) * 2.0 / 12.0)
+	elif e in [&"dust", &"pod_dust"]:
+		var scale: Array = [0, 2, 4, 7, 9] if _major else [0, 3, 5, 7, 10]
+		pitch = pow(2.0, (_key + scale[_dust_step % 5] + 12 * (_dust_step / 5)) / 12.0)
+		_dust_step = mini(_dust_step + 1, 10)
+		_dust_t = 0.8
+	elif e in [&"medal", &"checkpoint", &"power", &"finish", &"reborn", &"burst"] or String(e).begins_with("menu"):
+		pitch = 1.0
+	var loud: float = LEVEL.get(e, 0.0) + gain
+	if at != Vector3.INF:
+		var p := _placed[_np]
+		_np = (_np + 1) % _placed.size()
+		p.stream = takes[k]
+		p.position = at
+		p.volume_db = loud + 2.0
+		p.pitch_scale = pitch
+		p.play()
+		return
+	var a := _flat[_nf]
+	_nf = (_nf + 1) % _flat.size()
+	a.stream = takes[k]
+	a.bus = "Menu" if String(e).begins_with("menu") else "Effects"
+	a.volume_db = loud
+	a.pitch_scale = pitch
 	a.play()
+
+## One footfall. hard is 0 to 1 with speed.
+func foot(stone: bool, hard: float) -> void:
+	play(&"step_stone" if stone else &"step", 0, Vector3.INF, lerpf(-9.0, 0.0, hard))

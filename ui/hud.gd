@@ -11,6 +11,13 @@ var two := false:
 		if _two_button: _two_button.text = "Second player: leave" if v else "Second player: join"
 var _two_button: Button
 signal changed      # a setting moved
+signal tick(name: StringName)      # a menu sound
+var closed := false      # the menu shut: ignore buttons still held from it
+var _hold_way := Vector2i.ZERO
+var _hold_t := 0.0
+var _tap := Vector2i.ZERO      # a quick press, so it counts even between two frames
+var _centre := false            # a stick already held when the menu opens does nothing until let go
+var _foot: Label
 var pad := false
 var _speed: Label
 var _dust: Label
@@ -33,6 +40,7 @@ var _set_box: VBoxContainer
 var _fade: ColorRect
 var _intro: Control
 var _intro_go: Label
+var hush := false         # clear the screen while he is dying
 var waiting := false      # on the title screen
 var _wait_t := 0.0
 var _fade_to := 0.0
@@ -152,7 +160,10 @@ func _button(text: String, act: Callable) -> Button:
 		sb.set_border_width_all(2 if hot else 1)
 		sb.set_corner_radius_all(16)
 		b.add_theme_stylebox_override(state, sb)
+	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
+	b.pressed.connect(func() -> void: tick.emit(&"menu_pick"))
 	b.pressed.connect(act)
+	b.mouse_entered.connect(b.grab_focus)      # only ever one lit button, whichever hand you use
 	return b
 
 func _box() -> VBoxContainer:
@@ -178,17 +189,23 @@ func _make_pause() -> void:
 	_main_box.add_child(_button("Settings", func() -> void: _show(_set_box)))
 	_main_box.add_child(_button("Quit", func() -> void: get_tree().quit()))
 	_set_box = _box()
-	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Sound", []], ["shake", "Camera shake", []]]:
+	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []]]:
 		var b := _button("", func() -> void: pass)
 		b.set_meta("row", row)
 		b.pressed.connect(func() -> void: _turn(b, 1, true))
-		b.gui_input.connect(func(e: InputEvent) -> void:
-			if e.is_action_pressed("ui_left"): _turn(b, -1, false); b.accept_event()
-			elif e.is_action_pressed("ui_right"): _turn(b, 1, false); b.accept_event())
 		_set_box.add_child(b)
 		_name(b)
 	_set_box.add_child(_button("Back", func() -> void: _show(_main_box)))
 	_set_box.hide()
+	_foot = Label.new()
+	_foot.add_theme_font_override("font", font(500))
+	_foot.add_theme_font_size_override("font_size", 22)
+	_foot.modulate = Color(1, 1, 1, 0.7)
+	_foot.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_pause.add_child(_foot)
+	_foot.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_foot.offset_top = -80.0
+	_foot.offset_bottom = -44.0
 	_pause.hide()
 
 func _name(b: Button) -> void:
@@ -212,8 +229,59 @@ func _show(box: VBoxContainer) -> void:
 		b.visible = b == box
 	(box.get_child(0) as Button).grab_focus()
 
+## One step back: from settings to the menu, from the menu to the game.
+func back() -> void:
+	tick.emit(&"menu_back")
+	if _set_box.visible:
+		_show(_main_box)
+		(_main_box.get_child(4) as Button).grab_focus()
+	else:
+		toggle_pause()
+
+## Move through the menu with stick, d-pad or arrow keys; holding a direction repeats.
+func _steer(dt: float) -> void:
+	var v := Vector2(Input.get_axis("ui_left", "ui_right"), Input.get_axis("ui_up", "ui_down"))
+	var way := Vector2i.ZERO
+	if _centre:
+		_centre = v.length() > 0.3
+		_tap = Vector2i.ZERO
+		return
+	if v.length() > 0.5:
+		way = Vector2i(int(signf(v.x)), 0) if absf(v.x) > absf(v.y) else Vector2i(0, int(signf(v.y)))
+	if _tap != Vector2i.ZERO:
+		way = _tap
+		_hold_way = _tap
+		_hold_t = 0.38
+		_tap = Vector2i.ZERO
+	elif way != _hold_way:
+		_hold_way = way
+		_hold_t = 0.38
+	elif way != Vector2i.ZERO:
+		_hold_t -= dt
+		if _hold_t > 0.0:
+			return
+		_hold_t = 0.11
+	if way == Vector2i.ZERO:
+		return
+	var at := get_viewport().gui_get_focus_owner()
+	if at == null or not at.is_visible_in_tree():
+		(_set_box if _set_box.visible else _main_box).get_child(0).grab_focus()
+		return
+	if way.x != 0 and at.has_meta("row"):
+		_turn(at as Button, way.x, false)
+		tick.emit(&"menu_move")
+		return
+	var to := at.find_valid_focus_neighbor({Vector2i.UP: SIDE_TOP, Vector2i.DOWN: SIDE_BOTTOM, Vector2i.LEFT: SIDE_LEFT, Vector2i.RIGHT: SIDE_RIGHT}[way])
+	if to and to != at:
+		to.grab_focus()
+		tick.emit(&"menu_move")
+
 func toggle_pause() -> void:
 	_pause.visible = not _pause.visible
+	closed = not _pause.visible
+	_hold_way = Vector2i.ZERO
+	_centre = true
+	Engine.time_scale = 1.0
 	get_tree().paused = _pause.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _pause.visible else Input.MOUSE_MODE_HIDDEN
 	if _pause.visible:
@@ -231,7 +299,20 @@ func _input(e: InputEvent) -> void:
 			_title_t = 0.0
 		if not e.is_action_pressed("pause"):
 			return
+	if _pause.visible:
+		if e.is_action_pressed("ui_cancel"):      # B or Esc
+			back()
+			get_viewport().set_input_as_handled()
+			return
+		for a in ["ui_up", "ui_down", "ui_left", "ui_right"]:      # _steer reads these
+			if e.is_action(a):
+				if e.is_action_pressed(a) and not e is InputEventJoypadMotion:
+					_centre = false
+					_tap = {"ui_up": Vector2i.UP, "ui_down": Vector2i.DOWN, "ui_left": Vector2i.LEFT, "ui_right": Vector2i.RIGHT}[a]
+				get_viewport().set_input_as_handled()
+				return
 	if e.is_action_pressed("pause"):
+		tick.emit(&"menu_back" if _pause.visible else &"menu_pick")
 		toggle_pause()
 		get_viewport().set_input_as_handled()
 
@@ -269,6 +350,10 @@ func _process(dt: float) -> void:
 	_fade.color.a = move_toward(_fade.color.a, _fade_to, dt * 3.2)
 	_title_t += dt
 	_wait_t += dt
+	if _pause.visible:
+		Mixer.muffle(0.75, dt)      # the world goes on behind a door
+		_foot.text = ("A  Choose      B  Back" if pad else "Enter  Choose      Esc  Back") + ("      ‹ ›  Change" if _set_box.visible else "")
+		_steer(dt)
 	if _intro.visible:
 		_intro_go.text = "Press A" if pad else "Press Space"
 		_intro_go.modulate.a = 0.65 + 0.35 * sin(_wait_t * 2.6)
@@ -278,9 +363,9 @@ func _process(dt: float) -> void:
 		else:
 			_title_t = 9.0
 	for l in [_dust, _extra, _time, _speed, _help, _hint]:
-		l.visible = not waiting and _done_t == 0.0
+		l.visible = not waiting and _done_t == 0.0 and not hush and not _pause.visible
 	var show := smoothstep(0.2, 0.9, _title_t) * (1.0 - smoothstep(2.8, 3.6, _title_t))
-	_title.modulate.a = show
+	_title.modulate.a = show if not _pause.visible else 0.0
 	_title.position.y = (1.0 - smoothstep(0.2, 1.0, _title_t)) * 24.0
 	if _done_t > 0.0:
 		_done_t += dt

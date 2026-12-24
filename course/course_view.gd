@@ -357,12 +357,13 @@ func _chain(c: Terrain.Chain) -> void:
 					st.add_vertex(path.to3(v, sgn * c.half[0]))
 	var m := MeshInstance3D.new()
 	m.mesh = st.commit()
-	if c.kind == "block":      # solid carved stone
-		m.mesh = bevel(Vector3(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y, 3.2), 0.10)
-		var mid := (c.pts[0] + c.pts[2]) * 0.5
+	if c.kind == "block":      # weathered rock
+		var size := Vector2(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y)
+		m.mesh = Land.block(size, 3.6, c.pts[0].x)
+		var mid := Vector2((c.pts[0].x + c.pts[1].x) * 0.5, c.pts[0].y)
 		m.position = path.to3(mid)
 		m.rotation.y = path.yaw(mid.x)
-		m.material_override = Materials.stone("rock_tile_floor", 0.42)
+		m.material_override = Materials.ground()
 	else:
 		m.material_override = Materials.stone("rock_tile_floor", 0.5, Color(0.80, 0.86, 1.0), true)
 	add_child(m)

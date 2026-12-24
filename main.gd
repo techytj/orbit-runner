@@ -20,8 +20,12 @@ var hero: Hero
 var cam: ChaseCamera
 var hud: Hud
 var sfx: Sfx
+var air: Soundscape
 var bot: Bot
 var fx: Bursts
+var bye: Farewell
+var _every := 3      # frames between burst pictures
+var _still := false  # nobody at the controls, for pictures
 var course := -1           # -1 the hub, 0-4 World 1, 5 and 6 the practice courses
 var music: Music
 var buddy: PlayerSim       # second player, drop-in
@@ -88,6 +92,14 @@ func _ready() -> void:
 	bind("pause", [KEY_ESCAPE], [JOY_BUTTON_START])
 	bind("respawn", [KEY_R], [JOY_BUTTON_BACK])
 	bind("fullscreen", [KEY_F11], [])
+	# the engine's own menu actions have no gamepad buttons for choose and back
+	for a: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
+		var e := InputEventJoypadButton.new()
+		e.button_index = a[1]
+		e.device = -1
+		if not InputMap.action_has_event(a[0], e): InputMap.action_add_event(a[0], e)
+	Input.joy_connection_changed.connect(func(_id: int, on: bool) -> void:
+		if not on and not hud.waiting and not get_tree().paused: hud.toggle_pause())
 	for a in OS.get_cmdline_user_args():
 		if a == "--bot":
 			bot = Bot.new()
@@ -95,6 +107,10 @@ func _ready() -> void:
 			course = int(a.trim_prefix("--course=")) - 1
 		elif a.begins_with("--at="):
 			_at = a.trim_prefix("--at=").split(",")
+		elif a.begins_with("--every="):
+			_every = int(a.trim_prefix("--every="))
+		elif a == "--still":
+			_still = true
 		elif a == "--close":
 			ChaseCamera.close = true
 		elif a.begins_with("--burst="):
@@ -126,8 +142,14 @@ func _ready() -> void:
 	hud.changed.connect(_settings)
 	hud.two = two
 	hud.second.connect(func() -> void: _join(not two, -1))
+	Mixer.setup()
+	hud.tick.connect(func(n: StringName) -> void: sfx.play(n))
+	air = Soundscape.new()
+	add_child(air)
 	music = Music.new()
 	add_child(music)
+	bye = Farewell.new()
+	add_child(bye)
 	fx = Bursts.new()
 	add_child(fx)
 	sfx = Sfx.new()
@@ -166,8 +188,10 @@ func _next() -> void:
 
 func _settings() -> void:
 	var set: Dictionary = Save.data.settings
-	music.loud = set.music
-	sfx.loud = set.sound
+	Mixer.volume("Music", set.music)
+	Mixer.volume("Effects", set.sound)
+	Mixer.volume("Menu", set.sound)
+	Mixer.volume("Ambience", set.ambience)
 	cam.shake_scale = set.shake
 	var q := int(set.quality)
 	var v := get_viewport()
@@ -212,6 +236,7 @@ func _start() -> void:
 	hero = Hero.new()
 	add_child(hero)
 	hero.setup(player, path)
+	_shoes(hero, player)
 	view.hero = hero
 	hero.force = _pose
 	friend = null
@@ -226,7 +251,17 @@ func _start() -> void:
 	hud.title(world.name if world.name != "" else "Practice", "World 1" if course < 0 else ("Best  %s" % Hud.clock(best.time) if best.has("time") else "World 1  ·  Level %d" % (course + 1)) if course < 5 else "")
 	music.play("hub" if course < 0 else ["dawn", "gold", "hollow", "aurora", "storm", "dawn", "gold"][course])
 	if course >= 0: music.restart()
+	sfx.tune(world.theme if course >= 0 else "hub")
+	air.level(world.theme if course >= 0 else "hub", world, path, view.scenery.falls)
 	if _bench > 0.0: print("BENCH level built in %d ms" % (Time.get_ticks_msec() - began))
+
+## Footfalls, on grass or stone, with a little dust when he is moving.
+func _shoes(h: Hero, p: PlayerSim) -> void:
+	h.stepped.connect(func(hard: float) -> void:
+		if p.mode != PlayerSim.GROUND or p.chain < 0:
+			return
+		var c := world.terrain.chains[p.chain]
+		if c.kind != "rail": sfx.foot(c.base == INF and c.kind != "planet", hard * (1.0 if h == hero else 0.6)))
 
 func _add_buddy() -> void:
 	buddy = PlayerSim.new(world)
@@ -237,6 +272,7 @@ func _add_buddy() -> void:
 	friend.second = true
 	add_child(friend)
 	friend.setup(buddy, path)
+	_shoes(friend, buddy)
 	view.friend = friend
 	cam.friend = buddy
 
@@ -278,6 +314,12 @@ static func _own(action: String, pad: int, keys: bool) -> float:
 			var v := Input.get_joy_axis(pad, e.axis) * signf(e.axis_value)
 			if v > 0.3: most = maxf(most, v)
 	return most
+
+func _stick_down() -> bool:
+	for id in 8:
+		if Input.get_joy_axis(id, JOY_AXIS_LEFT_Y) > 0.7:
+			return true
+	return false
 
 func _controls(pad: int, keys: bool) -> PlayerInput:
 	var i := PlayerInput.new()
@@ -374,11 +416,13 @@ func _light(theme: String) -> void:
 
 func _read() -> PlayerInput:
 	var i := PlayerInput.new()
-	if hud.waiting:
+	if hud.waiting or hud.closed:
 		_quiet = true
+		hud.closed = false
 		return i
-	if _quiet:
-		_quiet = Input.is_action_pressed("jump")
+	if _quiet:      # wait for the menu buttons to be let go, but let him walk
+		_quiet = Input.is_action_pressed("jump") or Input.is_action_pressed("dash")
+		i.x = Input.get_axis("left", "right")
 		return i
 	if two:      # one pad: player one has it, player two the keyboard. Two pads: one each, keyboard with player one
 		var pads := Input.get_connected_joypads()
@@ -391,7 +435,7 @@ func _read() -> PlayerInput:
 	i.x = Input.get_axis("left", "right")
 	if absf(i.x) > 0.85:
 		i.x = signf(i.x)
-	i.down = Input.is_action_pressed("down") or Input.get_joy_axis(0, JOY_AXIS_LEFT_Y) > 0.7
+	i.down = Input.is_action_pressed("down") or _stick_down()
 	i.jump = Input.is_action_pressed("jump")
 	i.strike = Input.is_action_pressed("strike")
 	i.dash = Input.is_action_pressed("dash")
@@ -401,7 +445,7 @@ func _read() -> PlayerInput:
 func _tick(dt: float) -> void:
 	hero.remember()
 	_played += dt
-	player.step(PlayerInput.new() if _pose != "" or (bot and player.finished) else (bot.think(player, dt) if bot else _read()), dt)
+	player.step(PlayerInput.new() if _pose != "" or _still or (bot and player.finished) else (bot.think(player, dt) if bot else _read()), dt)
 	if buddy:
 		friend.remember()
 		var i := PlayerInput.new()
@@ -434,11 +478,23 @@ func _react() -> void:
 			&"hit": _stop = 0.045; cam.bump(0.45); _rumble(0.3, 0.6, 0.12)
 			&"slam": _stop = 0.05; cam.bump(0.8); _rumble(0.9, 0.6, 0.2)
 			&"dash", &"boost", &"sling", &"spring": cam.bump(0.3); _rumble(0.2, 0.5, 0.14)
-			&"lost": cam.snap(player)
+			&"death":
+				_stop = 0.03      # in slow time, so about a tenth of a second
+				bye.begin(player.power == 2)
+				cam.bump(0.9)
+				_rumble(1.0, 1.0, 0.45)
+			&"burst":
+				var end := path.to3(player.pos)
+				bye.burst(end, player.cause == &"fall", path.yaw(player.pos.x))
+				cam.bump(1.0)
+				_rumble(0.7, 1.0, 0.5)
+			&"lost":
+				if world.theme == "aurora" and course == 3: music.follow(world.time, true)
+				cam.snap(player); bye.reborn(path.to3(player.pos)); _rumble(0.4, 0.1, 0.2)
 	player.events.clear()
 	if buddy:
 		for e in buddy.events:
-			sfx.play(e, buddy.chain_stomps)
+			sfx.play(e, buddy.chain_stomps, friend.position)
 			friend.react(e)
 			match e:
 				&"comet", &"warp_in", &"medal", &"power": fx.burst(friend.position, &"warp" if e in [&"comet", &"warp_in"] else e)
@@ -446,7 +502,7 @@ func _react() -> void:
 				&"hit", &"slam", &"stomp": cam.bump(0.3)
 		buddy.events.clear()
 	for e: Array in world.events:
-		sfx.play(e[0])
+		sfx.play(e[0], 0, path.to3(e[1]))
 		match e[0]:
 			&"boss_slam": cam.bump(1.1); _rumble(1.0, 1.0, 0.35)
 			&"boss_hit": _stop = 0.10; cam.bump(0.9); _rumble(0.8, 1.0, 0.3)
@@ -499,14 +555,21 @@ func _process(dt: float) -> void:
 		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	var t0 := Time.get_ticks_usec()
+	var real := dt / maxf(Engine.time_scale, 0.01)
+	Engine.time_scale = Farewell.pace(player)
 	hero.update(Engine.get_physics_interpolation_fraction(), dt)
 	if friend: friend.update(Engine.get_physics_interpolation_fraction(), dt)
 	view.creatures(dt)
 	cam.update(player, hero.draw_pos, dt)
+	bye.update(player, cam, hero.global_position, minf(real, 0.05))
 	view.scenery.follow(hero.global_position, dt)
+	hud.hush = player.dead_t > 0.0
 	hud.update(player, secs)
 	if world.theme == "aurora" and course == 3:
 		music.follow(world.time)
+	music.update(player, minf(real, 0.05))
+	air.update(player, cam.global_position, minf(real, 0.05))
+	Mixer.muffle(1.0 if player.dead_t > 0.0 else 0.0, minf(real, 0.05), 5.0)
 	_logic_us += Time.get_ticks_usec() - t0
 	if _shot != "" and _played >= _shot_at:
 		var file := _shot
@@ -514,7 +577,7 @@ func _process(dt: float) -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(file)
 		for i in _burst:      # more pictures, three frames apart, to judge a movement
-			for k in 3:
+			for k in _every:
 				await get_tree().process_frame
 			await RenderingServer.frame_post_draw
 			get_viewport().get_texture().get_image().save_png(file.replace(".png", "_%02d.png" % (i + 1)))

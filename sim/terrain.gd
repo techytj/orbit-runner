@@ -17,6 +17,7 @@ class Chain:
 	var kind := "ground"
 	var solid := true
 	var base := INF                    # solid land is drawn down to this height
+	var floats := false                # an island: thick in the middle, thin at the ends
 	var block := -1                    # index in WorldSim.blocks
 	var vel := Vector2.ZERO            # for moving platforms
 	var loops: Array[Dictionary] = []  # {u0, um, u1, x, r, id}

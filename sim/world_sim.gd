@@ -25,6 +25,8 @@ var waves: Array[Dictionary] = []     # {pos, dir, t}: shock waves along the flo
 var portals: Array[Dictionary] = []   # {pos, level, open}: doors in the hub
 var chase := {}                       # {x, from, speed, to}: a wall of light that hunts you
 var boss := {}                        # see _boss
+const FENCE_DEEP := 9.0
+var fences: Array[Dictionary] = []    # {x, dir, y0, y1}: where a level gently ends, see PlayerSim._edges
 var bpm := 120.0
 var name := ""
 var theme := "dawn"
@@ -44,6 +46,7 @@ var goal_bar := 0.0                   # height of the sliding star at the goal
 var kill_y := -30.0
 var start := Vector2(2, 0.5)
 var bends: Array[Dictionary] = []     # {x0, x1, turn}: where the course curves through 3D
+var crags: Array[Dictionary] = []     # {pos, z, r, tall}: a mass of rock placed behind something
 var signs: Array[Dictionary] = []     # {pos, text}
 var time := 0.0
 

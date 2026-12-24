@@ -51,15 +51,23 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		elif c.kind == "gate":
 			var size := Vector3(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y, 5.0)
 			var mid := (c.pts[0] + c.pts[2]) * 0.5
-			var g := Node3D.new()      # stone pillar banded with bronze, a red seam burning down the middle
+			var g := Node3D.new()      # great shards of the Magnetar's own crystal, driven up through the ground
 			add_child(g)
 			g.position = path.to3(mid)
-			_mesh(CourseView.bevel(size, 0.18), Vector3.ZERO, Materials.stone("rock_tile_floor", 0.45, Color(0.62, 0.52, 0.56), false, true), g)
-			for k in 5:
-				_mesh(CourseView.bevel(Vector3(size.x + 0.22, 0.45, size.z + 0.22), 0.08), Vector3(0, size.y * (k / 4.0 - 0.5), 0), bronze, g)
-			for side: float in [-1.0, 1.0]:
-				_mesh(CourseView.bevel(Vector3(0.06, size.y - 0.8, 0.22), 0.02), Vector3(side * (size.x * 0.5 + 0.02), 0, 0), CourseView.glow(Color(1.0, 0.25, 0.25), 3.0), g)
-			_mesh(CourseView.bevel(Vector3(0.22, size.y - 0.8, 0.06), 0.02), Vector3(0, 0, size.z * 0.5 + 0.02), CourseView.glow(Color(1.0, 0.25, 0.25), 3.0), g)
+			var r := RandomNumberGenerator.new()
+			r.seed = int(mid.x)
+			for k in 13:
+				var tall := size.y * r.randf_range(0.45, 1.12) * (1.0 if k < 5 else 0.55)
+				var wide := r.randf_range(0.55, 0.95) * (1.0 if k < 5 else 0.6)
+				var at := Vector3(r.randf_range(-0.35, 0.35), -size.y * 0.5 - 0.6, lerpf(-3.2, 1.7, (k % 5) / 4.0) if k < 5 else r.randf_range(-4.0, 1.9))
+				var n := _mesh(_shard(tall, wide, r), at, Materials.crystal(Color(1.0, 0.16, 0.20) if k % 3 else Color(0.62, 0.20, 0.85), 0.8), g)
+				n.rotation = Vector3(r.randf_range(-0.10, 0.10) + at.z * 0.035, r.randf() * TAU, r.randf_range(-0.05, 0.05) if k < 5 else r.randf_range(-0.30, 0.30))
+			var l := OmniLight3D.new()
+			l.light_color = Color(1.0, 0.25, 0.25)
+			l.light_energy = 3.0
+			l.omni_range = 9.0
+			l.position = Vector3(0, -size.y * 0.35, 2.5)
+			g.add_child(l)
 			g.rotation.y = path.yaw(mid.x)
 			_gates.append(g)
 			g.set_meta("chain", c)
@@ -114,6 +122,25 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		_wall.add_child(l)
 	if not w.boss.is_empty():
 		_make_boss()
+
+## One tall crystal: six uneven sides to a slanted point.
+static func _shard(tall: float, wide: float, r: RandomNumberGenerator) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var foot: Array[Vector3] = []
+	var neck: Array[Vector3] = []
+	for k in 6:
+		var d := Vector3(cos(TAU * k / 6.0), 0, sin(TAU * k / 6.0)) * wide * r.randf_range(0.8, 1.15)
+		foot.append(d * 1.1)
+		neck.append(d * 0.78 + Vector3(0, tall * r.randf_range(0.74, 0.86), 0))
+	var tip := Vector3(wide * r.randf_range(-0.3, 0.3), tall, wide * r.randf_range(-0.3, 0.3))
+	for k in 6:
+		var j := (k + 1) % 6
+		for v: Vector3 in [foot[k], neck[j], foot[j], foot[k], neck[k], neck[j], neck[k], tip, neck[j]]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 func _rail(c: Terrain.Chain, mat: Material) -> void:
 	for lane: float in [-0.22, 0.22]:

@@ -16,6 +16,8 @@ static var close := false
 
 func snap(p: PlayerSim) -> void:
 	focus = p.pos
+	_look = Vector2.ZERO
+	_dist = minf(_dist, 11.5)
 	_floor_y = p.pos.y
 
 func bump(amount: float) -> void:
@@ -43,6 +45,9 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 			near_planet = l.r * 1.5
 			var mid := Vector2(l.x, l.y)
 			focus = focus.lerp(mid * 0.5 + at * 0.5, 1.0 - exp(-4.0 * dt))
+	if p.dead_t > 0.0:      # hold still and lean in; over a drop, look down from above the clouds
+		focus = focus.lerp(p.pos + Vector2(0, 5.5 if p.cause == &"fall" else 0.0), 1.0 - exp(-13.0 * dt))
+		_look = _look.lerp(Vector2.ZERO, 1.0 - exp(-8.0 * dt))
 	var want := 11.5 + clampf(p.speed() - 10.0, 0.0, 28.0) * 0.38 + near_planet * 0.7
 	if p.mode == PlayerSim.ORBIT:
 		want += 2.5
@@ -56,7 +61,9 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 	_pair = _pair.lerp((gap * 0.45).limit_length(9.0), 1.0 - exp(-3.0 * dt))
 	want = maxf(want, 11.5 + maxf(absf(gap.x) * 0.50, absf(gap.y) * 0.9))
 	_duel = lerpf(_duel, 1.0 if duel else 0.0, 1.0 - exp(-3.0 * dt))
-	_dist = lerpf(_dist, want, 1.0 - exp(-2.2 * dt))
+	if p.dead_t > 0.0:
+		want = 14.0 if p.cause == &"fall" else 5.6
+	_dist = lerpf(_dist, want, 1.0 - exp(-(11.0 if p.dead_t > 0.0 else 2.2) * dt))
 	fov = 42.0
 
 	var c := focus + _look + Vector2(0, 1.5) + _pair
