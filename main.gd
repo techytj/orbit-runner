@@ -26,6 +26,7 @@ var bot: Bot
 var fx: Bursts
 var bye: Farewell
 var joy: Triumph
+var tale: Epilogue
 var _every := 3      # frames between burst pictures
 var _still := false  # nobody at the controls, for pictures
 var course := -1           # see Worlds: below 0 a hub, 0-17 the levels, 100 and 101 practice
@@ -174,6 +175,9 @@ func _ready() -> void:
 	joy = Triumph.new()
 	add_child(joy)
 	joy.ready_with(bye)
+	tale = Epilogue.new()
+	add_child(tale)
+	tale.over.connect(_next)
 	fx = Bursts.new()
 	add_child(fx)
 	sfx = Sfx.new()
@@ -203,6 +207,10 @@ func _ready() -> void:
 	if _screen in ["pause", "settings"]:
 		hud._pause.show()
 		hud._show(hud._main_box if _screen == "pause" else hud._set_box)
+	if _screen.begins_with("ending"):
+		tale.begin(int(_screen.right(1)) - 1)
+		tale._t = 12.0; tale._line = 2; tale._lt = 3.0
+		tale._text.text = Epilogue.LINES[tale._which][2]
 	if _screen == "results":
 		hud.results(player, 36.53, {record = true}, "Space to continue")
 		hud._done_t = 5.0
@@ -365,6 +373,7 @@ func _start(ready := {}) -> void:
 	cam.snap(player)
 	secs = 0.0
 	joy.clear()
+	tale.hide()
 	_all = false
 	_before = world.seen
 	hud.fresh(_before)
@@ -708,8 +717,14 @@ func _advance(dt: float) -> void:
 			var best := Save.finish(course, secs, got, player.dust, player.secret) if Worlds.is_level(course) else {}
 			hud.results(player, secs, best, "%s to continue" % ("A" if hud.pad else "Space"))
 		_done += dt
-		if _done > 1.6 and Input.is_action_just_pressed("jump"):
-			_next()
+		if tale.on:
+			if Input.is_action_just_pressed("jump"): tale.next()
+		elif _done > 1.6 and Input.is_action_just_pressed("jump") and _leaving <= 0.0:
+			if course >= 0 and course < Worlds.SECRET and course % 5 == 4:      # the end of a world
+				tale.begin(course / 5)
+				music.play(Worlds.HUBS[mini(course / 5 + 1, 2)])
+			else:
+				_next()
 
 func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("fullscreen"):
@@ -735,7 +750,7 @@ func _process(dt: float) -> void:
 		music.follow(world.time)
 	music.update(player, minf(real, 0.05))
 	air.update(player, cam.global_position, minf(real, 0.05))
-	Mixer.muffle(1.0 if player.dead_t > 0.0 else 0.0, minf(real, 0.05), 5.0)
+	Mixer.muffle(1.0 if player.dead_t > 0.0 else 0.42 if player.wet else 0.0, minf(real, 0.05), 5.0)
 	_logic_us += Time.get_ticks_usec() - t0
 	if _shot != "" and _played >= _shot_at:
 		var file := _shot

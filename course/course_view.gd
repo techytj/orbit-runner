@@ -112,6 +112,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for s in w.signs:
 		var l := Label3D.new()
 		l.text = s.text
+		l.font = Hud.font(600)
 		l.font_size = 96
 		l.pixel_size = 0.0062
 		l.outline_size = 18

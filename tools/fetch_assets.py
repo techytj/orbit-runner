@@ -3,10 +3,11 @@
 import hashlib, json, os, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "art", "scans")
-TEXTURES = ["rocky_terrain_02", "rock_face_03", "rock_boulder_dry", "rock_tile_floor", "metal_plate_02", "rough_linen", "denim_fabric", "fabric_leather_02"]
+TEXTURES = ["rocky_terrain_02", "rock_face_03", "rock_boulder_dry", "rock_tile_floor", "metal_plate_02", "rough_linen", "denim_fabric", "fabric_leather_02",
+            "snow_02", "coral_ground_02", "seaside_rock", "rusty_metal_grid", "rusty_metal_02"]
 MODELS = ["moon_rock_01", "moon_rock_03", "moon_rock_05", "moon_rock_07", "rock_moss_set_01", "rock_moss_set_02",
           "rock_face_01", "rock_face_02", "namaqualand_cliff_01", "fern_02", "shrub_sorrel_01", "flower_empodium", "modular_fort_01",
-          "quiver_tree_01", "quiver_tree_02"]
+          "quiver_tree_01", "quiver_tree_02", "modular_industrial_pipes_01"]
 def get(url):
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "generic asset fetcher"}), timeout=60).read()
 def save(item):

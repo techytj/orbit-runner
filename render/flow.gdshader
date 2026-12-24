@@ -30,7 +30,7 @@ void fragment() {
 		if (length(push) > 0.1) {
 			vec2 w = normalize(push); vec2 s = vec2(dot(p, w), dot(p, vec2(-w.y, w.x)));
 			float st = smoothstep(0.60, 0.78, texture(noise, vec2(s.x * 0.035 - TIME * length(push) * 0.035, s.y * 0.55)).r);
-			c += vec3(0.6, 0.95, 1.0) * st * 0.6; a += st * 0.30 * edge(p, 1.2);
+			c += vec3(0.35, 0.75, 0.9) * st * 0.35; a += st * 0.12 * edge(p, 1.2);
 		}
 	} else if (kind == 1) {
 		vec2 w = normalize(push); vec2 s = vec2(dot(p, w), dot(p, vec2(-w.y, w.x)));

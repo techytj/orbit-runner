@@ -8,9 +8,9 @@ const TINT := {"rock_moss_set_01": Color(0.62, 0.74, 0.86), "rock_moss_set_02": 
 	"rock_face_01": Color(0.86, 0.94, 1.1), "rock_face_02": Color(0.90, 0.97, 1.12), "namaqualand_cliff_01": Color(0.52, 0.66, 0.92)}
 const DIR := "res://art/scans/"
 
-const SURFACES := ["rocky_terrain_02", "rock_face_03", "rock_boulder_dry", "rock_tile_floor", "metal_plate_02", "rough_linen", "denim_fabric", "fabric_leather_02"]
+const SURFACES := ["rocky_terrain_02", "rock_face_03", "rock_boulder_dry", "rock_tile_floor", "metal_plate_02", "rough_linen", "denim_fabric", "fabric_leather_02", "snow_02", "coral_ground_02", "seaside_rock", "rusty_metal_grid", "rusty_metal_02"]
 const MODELS := ["moon_rock_01", "moon_rock_03", "moon_rock_05", "moon_rock_07", "rock_moss_set_01", "rock_moss_set_02", "rock_face_01", "rock_face_02",
-	"namaqualand_cliff_01", "fern_02", "shrub_sorrel_01", "flower_empodium", "modular_fort_01", "quiver_tree_01", "quiver_tree_02"]
+	"namaqualand_cliff_01", "fern_02", "shrub_sorrel_01", "flower_empodium", "modular_fort_01", "quiver_tree_01", "quiver_tree_02", "modular_industrial_pipes_01"]
 
 ## Everything heavy a level can need, for reading side by side while the game opens.
 static func wanted() -> PackedStringArray:
@@ -108,8 +108,15 @@ static func scans(name: String) -> Array[Mesh]:
 static func recolour(t: Dictionary) -> void:
 	for k: String in ["ground", "bare", "grass"]:
 		_made.erase(k)
+	var kind: String = t.get("biome", "moon")
+	var top: String = {ice = "snow_02", reef = "coral_ground_02", machine = "rusty_metal_grid"}.get(kind, "rocky_terrain_02")
+	var side: String = {reef = "seaside_rock", machine = "rusty_metal_02"}.get(kind, "rock_face_03")
 	for bare: bool in [false, true]:
 		var m := ground(bare)
+		if kind != "moon":
+			for p: Array in [["d", "diff"], ["n", "nor"], ["a", "arm"]]:
+				m.set_shader_parameter("top_" + p[0], tex(top, p[1]))
+				m.set_shader_parameter("side_" + p[0], tex(side, p[1]))
 		m.set_shader_parameter("top_tint", t.top)
 		m.set_shader_parameter("side_tint", t.side)
 		m.set_shader_parameter("moss", 0.0 if bare else t.moss)

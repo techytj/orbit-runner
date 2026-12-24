@@ -327,7 +327,9 @@ func _make_boss() -> void:
 	var r: float = w.boss.r
 	var s := SphereMesh.new()
 	s.radius = r * 0.66; s.height = r * 1.32
-	_core_mat = Materials.crystal(Color(1.0, 0.22, 0.45), 2.0).duplicate()
+	var which: int = w.boss.kind      # 0 the Magnetar, 1 the Cold Heart, 2 the Regulator
+	var glow: Color = [Color(1.0, 0.22, 0.45), Color(1.0, 0.36, 0.10), Color(1.0, 0.72, 0.22)][which]
+	_core_mat = Materials.crystal(glow, 2.0).duplicate()
 	_core = _mesh(s, Vector3.ZERO, _core_mat, _boss)
 	var stone := CreatureView._rocky("magnetar", Color(0.34, 0.27, 0.34))
 	for i in 14:      # armour of broken moon that opens like a flower
@@ -340,11 +342,20 @@ func _make_boss() -> void:
 		var meshes := Materials.scans(["moon_rock_01", "moon_rock_03", "moon_rock_05", "moon_rock_07"][i % 4])
 		var box := meshes[0].get_aabb()
 		var k := r * 1.15 / maxf(box.size.x, box.size.z)
-		var m := _mesh(meshes[0], Vector3(0, r * 0.72, 0) - box.get_center() * k, stone, hinge)
-		m.scale = Vector3.ONE * k
+		if which == 1:      # armour of blue ice
+			var ice := _mesh(Growth.spires(i % 5), Vector3(0, r * 0.62, 0), Growth.ice(), hinge)
+			ice.scale = Vector3(r * 0.30, r * 0.17, r * 0.30)
+		elif which == 2:      # a plate of wheels
+			var cog := _mesh(Growth.gear(3.0, 22, 0.7), Vector3(0, r * 0.80, 0), Growth.brass() if i % 2 else Growth.steel(), hinge)
+			cog.scale = Vector3.ONE * r * 0.17
+			cog.rotation.x = PI / 2.0
+			cog.set_meta("cog", 1.0 if i % 2 else -1.0)
+		if which == 0:
+			var m := _mesh(meshes[0], Vector3(0, r * 0.72, 0) - box.get_center() * k, stone, hinge)
+			m.scale = Vector3.ONE * k
 		var spike := CylinderMesh.new()
 		spike.top_radius = 0.0; spike.bottom_radius = r * 0.14; spike.height = r * 0.75; spike.radial_segments = 6
-		_mesh(spike, Vector3(0, r * 1.12, 0), Materials.crystal(Color(1.0, 0.22, 0.30), 1.7), hinge)
+		_mesh(spike, Vector3(0, r * 1.12, 0), Materials.crystal([Color(1.0, 0.22, 0.30), Color(0.40, 0.82, 1.0), Color(1.0, 0.45, 0.12)][which], 1.7), hinge)
 		_plates.append(hinge)
 	for i in 3:
 		var t := TorusMesh.new()
@@ -352,7 +363,7 @@ func _make_boss() -> void:
 		t.rings = 72; t.ring_segments = 5
 		_rings.append(_mesh(t, Vector3.ZERO, Materials.stone("metal_plate_02", 0.9, Color(1.9, 1.75, 1.5), false, true), _boss))
 	var l := OmniLight3D.new()
-	l.light_color = Color(1.0, 0.3, 0.45)
+	l.light_color = glow
 	l.light_energy = 5.0
 	l.omni_range = 13.0
 	_boss.add_child(l)
@@ -424,8 +435,11 @@ func _update_boss(dt: float) -> void:
 		h.position = Vector3(d.x, d.y * 0.2, d.z) * out * 1.6
 		if b.state == "dead":
 			h.position = d * (b.t + 0.0) * 1.0
+	for h in _plates:
+		var cog := h.get_child(0) as Node3D
+		if cog.has_meta("cog"): cog.rotate_object_local(Vector3.BACK, dt * 1.6 * cog.get_meta("cog"))
 	for i in _rings.size():
-		var speed: float = (0.7 + 0.35 * i) * (1.0 + (3 - b.hp) * 0.6) * (0.2 if b.state == "open" else 1.0)
+		var speed: float = (0.7 + 0.35 * i) * (1.0 + (b.most - b.hp) * 0.6) * (0.2 if b.state == "open" else 1.0)
 		_rings[i].rotate_object_local([Vector3.RIGHT, Vector3.BACK, Vector3(1, 0, 1).normalized()][i], speed * dt)
 	_core_mat.set_shader_parameter("glow", (4.5 if b.state in ["open", "warn"] else 2.0) * (1.0 + 0.3 * sin(_clock * (6.0 if b.state == "open" else 3.0))))
 	_core.scale = Vector3.ONE * (1.0 + 0.10 * _open + (0.3 * sin(_clock * 50.0) if b.state == "hit" else 0.0) * 0.3)

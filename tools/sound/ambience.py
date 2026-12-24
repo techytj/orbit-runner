@@ -112,7 +112,57 @@ def magnet(r):
     n = S(6); t = T(n); y = np.zeros((2, n))
     for m, w in ((26, 4), (26.4, 5), (38, 7), (45, 3)): f = round(hz(m) * 6) / 6; y += pan(np.tanh(2.5 * np.sin(2*np.pi*f*t)) * (.6 + .4 * np.sin(2*np.pi*w*t)), np.sin(2*np.pi*round(w * 6 / 5) / 6 * t) * .7)
     return lp(y, 900, wrap=True) * .3 + air(r, n, 120, 900, 1., .3) * .2
-BEDS = dict(hub=(hub, -31), dawn=(dawn, -30), gold=(gold, -29), hollow=(hollow, -30), aurora=(aurora, -31), storm=(storm, -27))
+# ---- the later worlds
+def bubbles(r):
+    parts = [(drip(r) * u(r, .4, 1), k * u(r, .05, .11)) for k in range(r.integers(4, 14))]; return mix(*[(x, t, 1.) for x, t in parts])
+def clank(r): return ring(u(r, 180, 620), 1.6, r, PLATE if r.random() < .5 else BAR, .5, u(r, .12, .4))
+def ticking(b, r, secs, g, side):      # a clock somewhere, never quite in step with the music
+    n = int(LONG / secs)
+    for k in range(n): b.put(pan(ring([1900, 1450][k % 2], .12, r, BAR, .5, .02).mean(0), side), k * LONG / n, g * (.7 + .3 * np.sin(k * .21)), .7)
+def ice_air(r, base, whistle, chime, root, extra=0):
+    b = Bed(LONG, r); n = b.n; b.lay(wind(r, n, base, 1.1, whistle), .060, .3); b.lay(crack_bed(r, n, 14 * extra + 2), .010, .5); b.lay(air(r, n, 5000, 12000, .3, .1) * gusts(r, n, 6., 1.) ** 2, .010, .2)
+    for at in spread_out(r, 9): b.put(ring(u(r, 900, 2600), 1.8, r, GLASS, .5, .3), at, u(r, .010, .030), 1.2)
+    chimes(b, r, root, PENTA, chime, .030, GLASS, 2.); return b.out("vast", .8)
+def comet(r): return ice_air(r, 300, 2., 16, 71)
+def frost(r): return ice_air(r, 420, 3., 9, 74, 1)
+def sea(r, deep, voices, chime):
+    b = Bed(LONG, r); n = b.n; b.lay(air(r, n, 30, 240 * deep, 1., .4) * gusts(r, n, 8., .5), .10); b.lay(lp(water(r, n, 1.2), 1400 * deep) * drift(n, r, 14., .4, 1.), .035, .3)
+    for at in spread_out(r, 34, .05): b.put(pan(bubbles(r).mean(0), u(r, -.9, .9)), at, u(r, .02, .08), .7)
+    for at in spread_out(r, voices): b.put(lp(pan(bird(r, 1).mean(0), u(r, -.8, .8)), 900), at, u(r, .05, .10), 2.)      # something large, singing far off
+    chimes(b, r, 66, PENTA, chime, .026, BOWL, 2.4); return b.out("cave", 1.)
+def reef(r): return sea(r, 1.3, 6, 14)
+def abyss(r): return sea(r, .7, 11, 7)
+def vein(r):
+    b = Bed(LONG, r); n = b.n; b.lay(air(r, n, 30, 160, 1., .3) * gusts(r, n, 9., .6), .09); b.lay(hum(r, n, 35, (0, 7, 12, 15, 19), 600), .045, .5)
+    for at in spread_out(r, 40, .05): b.put(pan(drip(r).mean(0), u(r, -.95, .95)), at, u(r, .012, .07), 1.1)
+    for at in spread_out(r, 14): b.put(lp(clank(r), 2600), at, u(r, .02, .06), 1.6)
+    return b.out("cave", .9)
+def ember(r):
+    b = Bed(LONG, r); n = b.n; b.lay(air(r, n, 28, 150, 1.2, .5) * gusts(r, n, 5., .7), .17); b.lay(wind(r, n, 260, .8, .5), .04, .3); b.lay(crackle(LONG, r, 26, 400, 5200, .010)[:, :n], .05, .3)
+    for at in spread_out(r, 9): b.put(crumble_far(r), at, u(r, .05, .12), 1.)
+    b.lay(crack_bed(r, n, 30), .016, .4)
+    return b.out("cave", .7)
+def works(r, base, busy, low_note, hush=1.):
+    b = Bed(LONG, r); n = b.n; b.lay(hum(r, n, low_note, (0, 7, 12, 19), 500), .05 * hush, .4); b.lay(wind(r, n, base, .6, .6), .035, .3)
+    for secs, side in ((.5, -.7), (.72, .6)) if busy < 40 else ((.25, -.7), (.5, .6), (.375, .1)): ticking(b, r, secs, .012 * hush, side)
+    for at in spread_out(r, busy, .05): b.put(pan(clank(r).mean(0), u(r, -.9, .9)), at, u(r, .008, .035) * hush, 1.1)
+    for at in spread_out(r, 10): b.put(whoosh(u(r, .8, 2.), r, [(0, 3500), (1, 1800)], [(0, 0), (.1, 1), (1, 0)], .7), at, u(r, .02, .05) * hush, .8)      # steam
+    return b.out("hall", .8)
+def sun(r): return works(r, 300, 18, 38, .8)
+def brass(r): return works(r, 380, 26, 38)
+def solar(r):
+    b = Bed(LONG, r); n = b.n; b.lay(wind(r, n, 520, 1.5, 2.5), .10, .3); b.lay(hum(r, n, 45, (0, 7, 12), 700), .03, .5); b.lay(crackle(LONG, r, 10, 1200, 7000, .006)[:, :n], .02, .3)
+    chimes(b, r, 74, PENTA, 8, .024, BOWL, 1.8); return b.out("open", .6)
+def loom(r):
+    b = Bed(LONG, r); n = b.n; b.lay(hum(r, n, 41, (0, 7, 14, 16, 21), 900), .06, .6); b.lay(wind(r, n, 240, .4, 1.5), .03, .5); ticking(b, r, .9, .009, .4)
+    chimes(b, r, 70, PENTA, 22, .030, GLASS, 2.6); return b.out("vast", 1.)
+def engine(r): return works(r, 220, 60, 33, 1.1)
+def corona(r):
+    b = Bed(LONG, r); n = b.n; b.lay(air(r, n, 28, 190, 1.2, .5) * gusts(r, n, 4., .7), .20); b.lay(wind(r, n, 600, 1.3, .6), .05, .3); b.lay(crackle(LONG, r, 30, 500, 6500, .008)[:, :n], .05, .3)
+    for at in spread_out(r, 14): b.put(clank(r), at, u(r, .02, .05), 1.3)
+    return b.out("hall", .7)
+BEDS = dict(hub=(hub, -31), dawn=(dawn, -30), gold=(gold, -29), hollow=(hollow, -30), aurora=(aurora, -31), storm=(storm, -27),
+            comet=(comet, -31), frost=(frost, -29), reef=(reef, -30), abyss=(abyss, -30), vein=(vein, -30), ember=(ember, -28), sun=(sun, -31), brass=(brass, -30), wind=(solar, -28), loom=(loom, -31), engine=(engine, -29), corona=(corona, -27))
 LOOPS = dict(falls=(falls, -24), door=(door, -26), grind=(grind, -24), rush=(rush, -24), roar=(roar, -20), magnet=(magnet, -22))
 def make(name):
     f, lufs = (BEDS | LOOPS)[name]; r = np.random.default_rng(zlib.crc32(name.encode())); x = hp(f(r), 24, wrap=True)

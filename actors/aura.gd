@@ -77,6 +77,39 @@ func _fire(up: Node3D, count: int, col: Color, size: float, rise: float, life: f
 	up.add_child(g)
 	return g
 
+## Breath, for when he is under water.
+static func bubbles() -> GPUParticles3D:
+	var g := GPUParticles3D.new()
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = 0.3
+	m.direction = Vector3.UP
+	m.spread = 35.0
+	m.initial_velocity_min = 0.6; m.initial_velocity_max = 1.6
+	m.gravity = Vector3(0, 2.4, 0)
+	m.scale_min = 0.35; m.scale_max = 1.2
+	m.turbulence_enabled = true
+	m.turbulence_noise_strength = 0.6
+	g.process_material = m
+	var s := SphereMesh.new()
+	s.radius = 0.075; s.height = 0.15; s.radial_segments = 12; s.rings = 6
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.albedo_color = Color(0.75, 0.95, 1.0, 0.35)
+	mat.roughness = 0.05
+	mat.rim_enabled = true
+	mat.emission_enabled = true
+	mat.emission = Color(0.35, 0.65, 0.75)
+	s.material = mat
+	g.draw_pass_1 = s
+	g.amount = 26
+	g.lifetime = 1.6
+	g.local_coords = false
+	g.emitting = false
+	g.position = Vector3(0, 0.45, 0)
+	g.visibility_aabb = AABB(Vector3.ONE * -5.0, Vector3.ONE * 10.0)
+	return g
+
 func _ready() -> void:
 	for i in 4:
 		var n := Node3D.new()

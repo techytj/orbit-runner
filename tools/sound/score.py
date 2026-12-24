@@ -227,7 +227,83 @@ def storm():
     for b in (8, 40): turn(s, b, 4, 1.2)
     for b in (16, 24, 48, 56): s.hit(impact(s.r), b * 4, .28, .3); s.hit(crash(s.r), b * 4, .28, .2)
     return s.done("storm", "hall", .40, .4, -14.5, drums_at=-.5, low_at=-5.)
-ALL = dict(hub=hub, dawn=dawn, gold=gold, hollow=hollow, aurora=aurora, storm=storm)
+# ---- the later worlds, written as data: chords, tunes, and what each stretch is made of
+def song(name, bpm, parts, hall="hall", tone=196., ringy=11., swing=0., lufs=-15.5, wet=.45, duck=.45, **mix_):
+    """parts: dicts of bars, ch (one chord a bar, bass first), arp (pattern, instrument, loudness), bass, drums, lead [(tune, kind, loudness, up)], air, fill, turn"""
+    s = Piece(name, bpm, sum(p["bars"] for p in parts)); standard_kit(s, tone, ringy); at = 0
+    for p in parts:
+        C, n = p["ch"], p["bars"]
+        for k in range(n):
+            b, c = at + k, C[k % len(C)]
+            if p.get("pad", .045): chords(s, b, c[1:], 4.3, p.get("pad", .045), .65, make=p.get("padkind", pad))
+            if p.get("air"): chords(s, b, (c[2] + 12, c[-1] + 12), 4.3, p["air"], .8, make=choir)
+            if p.get("strings"): chords(s, b, (c[2], c[3], c[-1] + 12), 4.1, p["strings"], .6, make=bow)
+            for pat, make, g, *up in p.get("arp", ()):
+                pat = pat if isinstance(pat, str) else pat[k % len(pat)]; arp(s, b, c, pat, g, make, up[0] if up else 12, .45, .4, 1.6 if make is not pluck else .9)
+            bass = p.get("bass")
+            if bass == "long": s.low(sub(c[0] - 12, S(3.7 * s.beat)), b * 4, .14)
+            elif bass:
+                for i, ch in enumerate(bass):
+                    if ch in "xo": s.low((growl(c[0], S(.55 * s.beat), s.r, 3.) if ch == "x" else sub(c[0] - 12, S(.5 * s.beat))), b * 4 + i / 4, .11 if ch == "x" else .13)
+            if p.get("drums"): s.beat_(b, p["drums"] | (p.get("fill", {}) if k == n - 1 else {}), p.get("hit", .9), swing)
+        for t, kind, g, up in p.get("lead", ()):
+            long = int(max(a + d for a, d, _ in t) + 3.99) // 4 * 4
+            for rep in range(max(n * 4 // long, 1)):
+                if kind in ("lead", "horn", "flute"): s.tune(t, (at * 4) + rep * long, long, kind, g, .5, .32, up)
+                else:
+                    for a, d, m in t: s.play({"glass": glassy, "keys": keys, "bow": bow}[kind], (m + up,), d + 1.5, at * 4 + rep * long + a, g, .05, .6, .4)
+        if p.get("turn"): turn(s, at, 2, p["turn"])
+        at += n
+    return s.done(name, hall, wet, duck, lufs, **mix_)
+
+# the comet's own tune, heard in every level of World 2, and the machine's in World 3
+COMET = [(0, 1.5, 71), (1.5, .5, 74), (2, 2, 78), (4, 1, 76), (5, 1, 74), (6, 2, 69), (8, 1.5, 71), (9.5, .5, 74), (10, 1.5, 81), (11.5, .5, 79), (12, 3, 78), (16, 1.5, 79), (17.5, .5, 78), (18, 2, 74), (20, 1, 76), (21, 1, 78), (22, 2, 73), (24, 1.5, 74), (25.5, .5, 73), (26, 2, 69), (28, 4, 71)]
+UNDER = [(0, 3, 66), (3, 1, 69), (4, 4, 73), (8, 3, 71), (11, 1, 69), (12, 4, 66), (16, 3, 67), (19, 1, 71), (20, 3, 74), (23, 1, 73), (24, 4, 69), (28, 4, 71)]
+DRIVE2 = [(0, .75, 78), (.75, .75, 76), (1.5, .5, 74), (2, 1, 71), (3, 1, 74), (4, .75, 76), (4.75, .75, 78), (5.5, .5, 81), (6, 2, 76), (8, .75, 78), (8.75, .75, 76), (9.5, .5, 74), (10, 1, 83), (11, 1, 81), (12, 2, 78), (14, 1, 76), (15, 1, 73)]
+MACHINE = [(0, .5, 62), (.5, .5, 65), (1, 1, 69), (2, .5, 68), (2.5, .5, 69), (3, 1, 74), (4, 1.5, 72), (5.5, .5, 70), (6, 2, 69), (8, .5, 62), (8.5, .5, 65), (9, 1, 70), (10, .5, 69), (10.5, .5, 70), (11, 1, 77), (12, 1.5, 76), (13.5, .5, 73), (14, 2, 69), (16, 1, 74), (17, .5, 72), (17.5, .5, 70), (18, 1, 69), (19, 1, 65), (20, 1.5, 67), (21.5, .5, 69), (22, 2, 70), (24, 1, 69), (25, 1, 65), (26, 1, 64), (27, 1, 61), (28, 4, 62)]
+SOAR = [(0, 2, 74), (2, 1, 77), (3, 1, 76), (4, 3, 72), (7, 1, 70), (8, 2, 69), (10, 1, 70), (11, 1, 72), (12, 4, 74), (16, 2, 77), (18, 1, 81), (19, 1, 79), (20, 3, 77), (23, 1, 74), (24, 2, 76), (26, 2, 73), (28, 4, 74)]
+Bm = [(47, 54, 59, 62, 66), (43, 55, 59, 62, 69), (50, 57, 62, 66, 73), (45, 57, 61, 64, 71)]; Bm2 = [(43, 55, 59, 62, 66), (45, 57, 61, 64, 69), (47, 59, 62, 66, 69), (42, 54, 61, 64, 69)]
+Dm = [(50, 57, 62, 65, 69), (46, 58, 62, 65, 69), (43, 55, 58, 62, 70), (45, 57, 61, 64, 67)]; Dm2 = [(46, 58, 62, 65, 72), (48, 55, 60, 64, 70), (50, 57, 62, 65, 69), (45, 57, 61, 64, 69)]
+low = lambda t, k=-12: [(a, d, m + k) for a, d, m in t]
+
+def comet():      # a hush under a frozen sky
+    a = dict(ch=Bm, padkind=pad, bass="long"); g = ("0..2..4..3..5...", glassy, .040)
+    return song("comet", 76, [a | dict(bars=8, arp=[g]), a | dict(bars=8, arp=[g], lead=[(COMET, "keys", .11, 0)], drums=dict(tick="......-.....-...", shake="....-.......-...")), a | dict(bars=8, ch=Bm2, air=.034, arp=[("0.2.4.3.5.3.2.4.", keys, .060)], lead=[(UNDER, "flute", .06, 0)]), a | dict(bars=8, air=.028, arp=[g], lead=[(COMET, "glass", .085, 0)], drums=dict(kick="x.......-.......", shake="..-...o...-...o."), hit=.6)], "vast", lufs=-18.5, drums_at=-9., low_at=-8., shine=-15.)
+def frost():      # bright and quick, like skating
+    k = dict(kick="x.....x...x.....", snare="....x.......x...", hat="x-o-x-o-x-o-x-o-", tick="..-..-..-..-..-."); f = dict(fill=dict(drum="........x.x.xxxx")); p = ("0.2.4.5.4.2.4.7.", glassy, .046); q = ("0242524205242524", pluck, .046)
+    return song("frost", 126, [dict(bars=4, ch=Bm, arp=[p]), dict(bars=8, ch=Bm, arp=[p], bass="long", lead=[(COMET, "keys", .13, 0)], drums=dict(kick="x.......x.......", shake="-.o.-.o.-.o.-.o.")), dict(bars=8, ch=Bm, arp=[p, q], bass="x..x..x...x..x..", lead=[(COMET, "lead", .085, 0)], drums=k, turn=1.) | f, dict(bars=8, ch=Bm2, arp=[q], bass="x..x..x...x..x..", strings=.024, lead=[(DRIVE2, "lead", .080, 0), (DRIVE2, "flute", .04, -12)], drums=k) | f, dict(bars=8, ch=Bm2, air=.034, arp=[p], lead=[(UNDER, "flute", .065, 12)], drums=dict(tick="..-..-..-..-..-.")), dict(bars=8, ch=Bm, arp=[p, q], bass="x..x..x...x..x..", strings=.022, lead=[(COMET, "lead", .088, 0), (UNDER, "horn", .035, 0)], drums=k, turn=1.) | f], tone=210., drums_at=-2.)
+def reef():      # warm water: a slow sway with a bounce in it
+    k = dict(kick="x..-....x.-.....", clap="....-.......-..-", shake="-.oo-.o.-.oo-.o.", tick="..-...-...-..-..", tick2="....-..-......-."); m = ("0..3.2..4..2.3..", keys, .070); g = ("..5...4...7...5.", glassy, .034); C = [(43, 55, 59, 66, 69), (42, 54, 61, 64, 69), (45, 57, 61, 64, 71), (47, 54, 62, 66, 69)]
+    return song("reef", 98, [dict(bars=4, ch=C, arp=[m], bass="long"), dict(bars=8, ch=C, arp=[m, g], bass="o.....o...o.....", drums=k, hit=.75, lead=[(low(COMET, -12), "flute", .085, 12)]), dict(bars=8, ch=Bm2, arp=[m, g], bass="o..o..o...o..o..", air=.030, drums=k, lead=[(UNDER, "glass", .10, 12)]), dict(bars=8, ch=C, arp=[g], bass="long", air=.036, lead=[(UNDER, "horn", .042, 0)], drums=dict(tick="..-...-...-..-..")), dict(bars=8, ch=C, arp=[m, g], bass="o..o..o...o..o..", drums=k | dict(open="..............o."), lead=[(COMET, "flute", .080, 0), (COMET, "glass", .05, 12)], turn=.6)], "vast", swing=.18, lufs=-16.5)
+def abyss():      # a drowned cathedral: voices, slow drums
+    C = [(47, 54, 59, 62, 66), (43, 50, 58, 62, 67), (40, 52, 55, 59, 66), (42, 54, 58, 61, 64)]; b = dict(drum="x.....-.x.......", tick="......-.....-..."); o = ("0...2...4...3...", glassy, .050)
+    return song("abyss", 84, [dict(bars=4, ch=C, air=.050, bass="long"), dict(bars=8, ch=C, air=.044, arp=[o], bass="long", drums=b, hit=.7, lead=[(UNDER, "horn", .055, -12)]), dict(bars=8, ch=C, air=.050, strings=.022, arp=[o, ("0.3.2.4.0.3.2.5.", keys, .055)], bass="x.....x.....x...", drums=dict(drum="x..x..x...x.x...", drum2="....x.......x..x", shake="..-...-...-...-."), lead=[(COMET, "flute", .075, 0)]), dict(bars=8, ch=Bm2, air=.055, bass="long", arp=[o], lead=[(UNDER, "glass", .10, 0)]), dict(bars=8, ch=C, air=.052, strings=.028, arp=[("0.3.2.4.0.3.2.5.", keys, .055)], bass="x..x..x...x.x...", drums=dict(drum="x..x..x...x.x...", drum2="....x.......x..x", kick="x.......x.......", hat="..-...-...-...-."), lead=[(COMET, "horn", .058, -12), (UNDER, "lead", .040, 12)], turn=1.)], "cave", lufs=-16.5, drums_at=-3.)
+def vein():      # iron and pressure: a heavy walk with a ringing hammer
+    k = dict(kick="x...x...x...x...", snare="....x.......x...", tick="x..x..x.x..x..x.", tick2="..x...x...x..x..", hat="..o...o...o...o."); C = [(47, 54, 59, 62, 66), (47, 55, 59, 62, 67), (45, 57, 61, 64, 69), (43, 55, 58, 62, 66)]; p = ("0.0.3.0.2.0.4.3.", pluck, .055, 0)
+    return song("vein", 108, [dict(bars=4, ch=C, arp=[p], drums=dict(tick="x..x..x.x..x..x.")), dict(bars=8, ch=C, arp=[p], bass="x.x...x.x.x...x.", drums=k, hit=.8, lead=[(UNDER, "horn", .060, 0)]), dict(bars=8, ch=C, arp=[p, ("..4...5...4...7.", glassy, .036)], bass="x.x.x.x.x.x.x.xx", drums=k, lead=[(DRIVE2, "lead", .078, -12)], strings=.024, turn=1.), dict(bars=8, ch=Bm2, air=.040, arp=[("0...2...4...3...", glassy, .05)], bass="long", drums=dict(tick="x.....x.....x...", tick2="...x.....x......"), lead=[(COMET, "keys", .12, 0)]), dict(bars=12, ch=C, arp=[p], bass="x.x.x.x.x.x.x.xx", drums=k | dict(drum="..............xx"), strings=.026, lead=[(DRIVE2, "lead", .080, 0), (low(DRIVE2), "horn", .035, 0)], turn=1.)], "cave", tone=172.)
+def ember():      # the heart wakes: fast, dark, all brass and drums
+    k = dict(kick="x..x..x.x..x..x.", snare="....x.......x..-", hat="x-x-x-x-x-x-x-x-", drum="x.....x...x.....", drum2="...x.....x...x.."); C = [(47, 54, 59, 62, 66), (43, 55, 59, 62, 67), (40, 52, 59, 64, 67), (42, 54, 58, 61, 66)]; p = ("0202420252024202", pluck, .052, 0)
+    return song("ember", 148, [dict(bars=8, ch=C, arp=[p], bass="x..x..x.x..x..x.", drums=dict(drum="x..x..x.x..x..x.", drum2="......x.......xx")), dict(bars=8, ch=C, arp=[p], bass="x..x..x.x..x..x.", strings=.030, drums=k, lead=[(COMET, "horn", .070, -12)], turn=1.), dict(bars=8, ch=C, arp=[p], bass="xxxxxxxxxxxxxxxx", strings=.030, drums=k, lead=[(DRIVE2, "lead", .085, 0)]), dict(bars=8, ch=Bm2, air=.050, bass="long", drums=dict(drum="x.......x.......", tick="..-..-..-..-..-."), lead=[(UNDER, "flute", .08, 0)]), dict(bars=8, ch=C, arp=[p], bass="x..x..x.x..x..x.", air=.036, drums=k, lead=[(COMET, "horn", .064, -12), (COMET, "lead", .070, 0)], turn=1.2), dict(bars=12, ch=C, arp=[p], bass="xxxxxxxxxxxxxxxx", strings=.034, drums=k | dict(open="..o...o...o...o."), lead=[(DRIVE2, "lead", .088, 0), (low(DRIVE2), "horn", .045, 0)])], lufs=-14.5, drums_at=-.5, low_at=-5.)
+def sun():      # a workshop at rest, clocks ticking
+    t = dict(tick="x...-...x...-...", tick2="..-...-...-...-."); g = ("0.2.3.2.4.2.3.2.", keys, .060)
+    return song("sun", 84, [dict(bars=8, ch=Dm, arp=[g], bass="long", drums=t, hit=.6), dict(bars=8, ch=Dm, arp=[g], bass="long", drums=t, hit=.6, lead=[(MACHINE, "glass", .080, 12)]), dict(bars=8, ch=Dm2, air=.034, arp=[("0...4...2...5...", glassy, .045)], bass="long", drums=t, hit=.5, lead=[(SOAR, "flute", .066, 0)]), dict(bars=8, ch=Dm, strings=.020, arp=[g], bass="long", drums=t | dict(kick="x.......-......."), hit=.7, lead=[(MACHINE, "keys", .12, 0)])], "vast", lufs=-18., drums_at=-8., low_at=-8., shine=-15.)
+def brass():      # setting off again: a proud march with swing
+    k = dict(kick="x.....x.x.......", snare="....x..-....x.--", hat="x.-ox.-ox.-ox.-o", tick="x..-..x..-..x.-."); g = ("0.2.4.2.0.3.4.2.", pluck, .054); b = "x..x..o.x..x..o."; f = dict(fill=dict(snare="x.x.x.xxxxxxxxxx"))
+    return song("brass", 116, [dict(bars=4, ch=Dm, arp=[g], drums=dict(tick="x..-..x..-..x.-.")), dict(bars=8, ch=Dm, arp=[g], bass="o.....o.o.....o.", drums=k, hit=.75, lead=[(MACHINE, "keys", .14, 0)]), dict(bars=8, ch=Dm, arp=[g], bass=b, strings=.026, drums=k, lead=[(MACHINE, "horn", .068, 0)], turn=1.) | f, dict(bars=8, ch=Dm2, arp=[g], bass=b, air=.030, drums=k, lead=[(SOAR, "lead", .086, 0), (low(SOAR), "horn", .035, 0)]) | f, dict(bars=8, ch=Dm2, air=.036, arp=[("0...4...2...5...", glassy, .05)], bass="long", drums=dict(tick="x..-..x..-..x.-."), lead=[(SOAR, "glass", .09, 0)]), dict(bars=8, ch=Dm, arp=[g], bass=b, strings=.028, drums=k | dict(open="..............o."), lead=[(MACHINE, "lead", .082, 12), (MACHINE, "horn", .050, 0)], turn=1.) | f], swing=.14, tone=205.)
+def solar():      # flat out: broken beats and long lines
+    k = dict(kick="x.........x.....", snare="....x..-.-..x..-", hat="x.o.x.o.x.o.x.o.", ghost=".......x.x......", shake="-o-o-o-o-o-o-o-o"); q = ("0.4.2.5.3.4.2.7.", pluck, .046); f = dict(fill=dict(snare="....x..xx.xxxxxx")); b = "x.....x...x....."
+    return song("wind", 168, [dict(bars=8, ch=Dm2, arp=[q], air=.030, drums=dict(shake="-o-o-o-o-o-o-o-o")), dict(bars=16, ch=Dm2, arp=[q], bass=b, drums=k, lead=[(SOAR, "lead", .080, 0)], turn=1.) | f, dict(bars=8, ch=Dm, arp=[q], bass="long", air=.040, drums=dict(hat="x...x...x...x..."), lead=[(SOAR, "keys", .13, 0)]), dict(bars=16, ch=Dm, arp=[q], bass=b, strings=.024, drums=k | dict(open="......o.......o."), lead=[(MACHINE, "lead", .080, 12), (MACHINE, "horn", .038, 0)], turn=1.) | f, dict(bars=16, ch=Dm2, arp=[q], bass=b, air=.036, drums=k, lead=[(SOAR, "lead", .084, 0), (low(SOAR), "horn", .040, 0)]) | f], lufs=-15.)
+def loom():      # weaving: two patterns that cross, one running backwards
+    a = ("0.2.4.5.7.5.4.2.", glassy, .046); z = ("7..5..4..2..0..2", keys, .062, 0); k = dict(kick="x.....-...x.....", tick="..x..x..x..x..x.", tick2="x...x...x...x...", clap="............-..."); C = [(46, 58, 62, 65, 69), (50, 57, 62, 65, 72), (43, 55, 58, 65, 70), (48, 55, 60, 64, 69)]
+    return song("loom", 104, [dict(bars=4, ch=C, arp=[a]), dict(bars=8, ch=C, arp=[a, z], bass="long", drums=k, hit=.7, lead=[(SOAR, "flute", .072, 0)]), dict(bars=8, ch=Dm, arp=[z], bass="o.....o...o.....", air=.034, drums=k, lead=[(MACHINE, "glass", .10, 12)]), dict(bars=8, ch=C, arp=[a], air=.044, bass="long", lead=[(low(SOAR), "horn", .050, 0)]), dict(bars=8, ch=C, arp=[a, z], bass="x..x..x...x.....", strings=.024, drums=k | dict(snare="....x.......x...", hat="..o...o...o...o."), lead=[(SOAR, "lead", .078, 0), (low(MACHINE, 0), "flute", .030, 0)], turn=1.)], "vast", lufs=-16.)
+def engine():      # exactly 120: every platform and hammer in the level keeps to it
+    k = dict(kick="x...x...x...x...", clap="....x.......x...", hat="..x...x...x...x.", tick="x.xx.xx.x.xx.xx.", tick2="...x..x....x..x."); b = "..x...x...x...xx"; p = ("0030020400300250", pluck, .054, 0); f = dict(fill=dict(snare="........x.x.xxxx"))
+    return song("engine", 120, [dict(bars=8, ch=Dm, arp=[p], pad=.03, drums=dict(kick="x...x...x...x...", tick="x.xx.xx.x.xx.xx.")), dict(bars=8, ch=Dm, arp=[p], bass=b, drums=k, lead=[(low(MACHINE), "horn", .050, 0)]) | f, dict(bars=8, ch=Dm, arp=[p, ("0242524202425242", pluck, .036)], bass=b, strings=.022, drums=k | dict(open="..o...o...o...o."), lead=[(MACHINE, "lead", .080, 12)], turn=1.) | f, dict(bars=8, ch=Dm2, arp=[("0...4...2...5...", glassy, .05)], air=.044, bass="long", drums=dict(kick="x...............", tick="x.xx.xx.x.xx.xx."), lead=[(SOAR, "keys", .13, 0)]), dict(bars=8, ch=Dm2, arp=[p], bass=b, air=.036, drums=k, lead=[(SOAR, "lead", .084, 0)], turn=1.) | f, dict(bars=8, ch=Dm, arp=[p], bass=b, strings=.026, drums=k | dict(open="..o...o...o...o.", drum="x.......x......."), lead=[(MACHINE, "lead", .078, 12), (MACHINE, "horn", .045, 0)]) | f], duck=.6, lufs=-15.)
+def corona():      # the last fight: everything the machine has
+    k = dict(kick="x.x...x.x.x...x.", snare="....x.......x.xx", hat="xoxoxoxoxoxoxoxo", drum="x..x..x...x.x...", drum2="..x..x....x..x.."); p = ("0202320242023202", pluck, .050, 0); b = "x.x.x.x.x.x.x.x."; C = [(50, 57, 62, 65, 69), (51, 58, 63, 67, 70), (46, 58, 62, 65, 70), (45, 57, 61, 64, 67)]
+    return song("corona", 156, [dict(bars=8, ch=C, arp=[p], bass="x..x..x.x..x..x.", drums=dict(drum="x..x..x.x..x..x.", tick="x.x.x.x.x.x.x.x.")), dict(bars=8, ch=C, arp=[p], bass=b, strings=.032, drums=k, lead=[(MACHINE, "horn", .072, 0)], turn=1.), dict(bars=8, ch=Dm2, arp=[p], bass=b, air=.044, drums=k, lead=[(SOAR, "lead", .086, 0)]), dict(bars=8, ch=C, arp=[p], bass="xxxxxxxxxxxxxxxx", strings=.034, drums=k, lead=[(MACHINE, "lead", .082, 12), (low(MACHINE), "horn", .050, 0)]), dict(bars=8, ch=Dm2, air=.054, bass="long", drums=dict(drum="x.......x.......", tick="x.x.x.x.x.x.x.x."), lead=[(SOAR, "horn", .058, -12)]), dict(bars=16, ch=C, arp=[p], bass=b, strings=.034, air=.034, drums=k | dict(open="..o...o...o...o."), lead=[(MACHINE, "horn", .064, 0), (MACHINE, "lead", .074, 12)], turn=1.3)], lufs=-14.5, drums_at=-.5, low_at=-5.)
+ALL = dict(hub=hub, dawn=dawn, gold=gold, hollow=hollow, aurora=aurora, storm=storm,
+           comet=comet, frost=frost, reef=reef, abyss=abyss, vein=vein, ember=ember, sun=sun, brass=brass, wind=solar, loom=loom, engine=engine, corona=corona)
 def run(n): return ALL[n]()
 if __name__ == "__main__":
     with ProcessPoolExecutor(6) as ex:

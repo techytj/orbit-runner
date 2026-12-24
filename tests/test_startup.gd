@@ -42,7 +42,7 @@ func _run() -> void:
 	await press(JOY_BUTTON_B)
 	await press(JOY_BUTTON_START)
 	check("B and Menu do nothing there", game.hud._play_box.visible and game.hud.waiting and not paused)
-	await press(JOY_BUTTON_DPAD_UP)
+	for i in 2: await press(JOY_BUTTON_DPAD_UP)
 	await press(JOY_BUTTON_A)
 	for i in 10: await physics_frame
 	check("Play begins, without a jump", not game.hud.waiting and not game.hud._pause.visible and game.player.mode == PlayerSim.GROUND)

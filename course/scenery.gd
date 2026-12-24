@@ -14,6 +14,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	w = world
 	path = p
 	_rng.seed = 20261224
+	biome = Themes.now.get("biome", "moon")
 	_grass = Materials.grass()
 	var some := 0
 	for c in w.terrain.chains:
@@ -28,6 +29,8 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 func follow(at: Vector3, dt: float) -> void:
 	_grass.set_shader_parameter("hero", at)
 	_dust.position = at + Vector3(0, 3, 0)
+	for g: Array in _wheels:
+		(g[0] as Node3D).rotate_object_local(Vector3.BACK, g[1] * dt)
 	for d: Array in _drift:
 		d[0].position.y = d[1] + sin(w.time * 0.25 + d[2]) * 0.8
 
@@ -100,6 +103,73 @@ static func crystals(r: RandomNumberGenerator) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
+var biome := "moon"
+var _wheels: Array = []
+
+## One of the level's own colours.
+func _hue() -> Color:
+	return Themes.now.crystals[_rng.randi() % Themes.now.crystals.size()]
+
+func _on(line: PackedVector2Array, x: float, z: float, sink := 0.0) -> Vector3:
+	return path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, z) - sink), z)
+
+## What grows, or was built, on the land of the later worlds.
+func _grow(line: PackedVector2Array, x0: float, x1: float) -> void:
+	var x := x0 + _rng.randf_range(1.0, 4.0)
+	match biome:
+		"ice":
+			while x < x1 - 2.0:
+				var z := _rng.randf_range(-12.0, -4.4)
+				_put(Growth.spires(_rng.randi() % 5), _on(line, x, z, 0.3), _rng.randf() * TAU, _rng.randf_range(0.45, 0.8) * (1.7 if z < -8.0 else 1.0)).material_override = Growth.ice()
+				x += _rng.randf_range(4.0, 10.0)
+		"reef":
+			while x < x1 - 1.0:
+				var near := _rng.randf() < 0.18
+				var z := _rng.randf_range(1.9, 2.4) if near else _rng.randf_range(-10.0, -2.2)
+				var s := _rng.randf_range(0.7, 1.5) * (0.42 if near else 1.6 if z < -6.0 else 1.0)
+				if _rng.randf() < 0.30 and not near:
+					_put(Growth.kelp(_rng.randi() % 4), _on(line, x, z), _rng.randf() * TAU, s).material_override = Growth.life(Themes.now.tip.lerp(Color(0.30, 0.80, 0.45), 0.6), 0.55, 0.12)
+				else:
+					_put(Growth.coral(_rng.randi() % 9), _on(line, x, z), _rng.randf() * TAU, s).material_override = Growth.life(_hue(), 0.05)
+				x += _rng.randf_range(0.7, 2.1)
+		"machine":
+			var pipes := Materials.scans("modular_industrial_pipes_01")
+			while x < x1 - 3.0:
+				var z := _rng.randf_range(-13.0, -5.0)
+				if _rng.randf() < 0.55:      # a wheel, half sunk in the deck, still turning
+					var r := _rng.randf_range(1.6, 3.4) * (1.6 if z < -9.0 else 1.0)
+					var n := _put(Growth.gear(3.0, 22, 0.7), _on(line, x, z, -r * 0.25), path.yaw(x) + _rng.randf_range(-0.4, 0.4), r / 3.0)
+					n.material_override = Growth.brass() if _rng.randf() < 0.6 else Growth.steel()
+					_wheels.append([n, _rng.randf_range(0.15, 0.5) * (1.0 if _rng.randf() < 0.5 else -1.0)])
+				else:
+					var p := _put(pipes[_rng.randi() % pipes.size()], _on(line, x, z, 0.1), path.yaw(x) + (PI / 2.0) * (_rng.randi() % 4), _rng.randf_range(1.2, 2.2))
+					p.lod_bias = 0.6
+				x += _rng.randf_range(3.0, 7.5)
+
+## The same, on the islands behind.
+func _far_growth(isle: Node3D, s: float) -> void:
+	for k in 3:
+		var n := MeshInstance3D.new()
+		n.position = Vector3(_rng.randf_range(-4.5, 4.5), -0.3, _rng.randf_range(-4.5, 4.5))
+		n.rotation.y = _rng.randf() * TAU
+		n.lod_bias = 0.5
+		match biome:
+			"ice":
+				n.mesh = Growth.spires(_rng.randi() % 5)
+				n.material_override = Growth.ice()
+				n.scale = Vector3.ONE * _rng.randf_range(0.8, 1.5)
+			"reef":
+				n.mesh = Growth.coral(_rng.randi() % 9)
+				n.material_override = Growth.life(_hue(), 0.05)
+				n.scale = Vector3.ONE * _rng.randf_range(1.6, 3.2)
+			_:
+				n.mesh = Growth.gear(3.0, 22, 0.7)
+				n.material_override = Growth.brass()
+				n.scale = Vector3.ONE * _rng.randf_range(0.8, 1.9)
+				n.position.y = 0.6
+				_wheels.append([n, _rng.randf_range(0.1, 0.4)])
+		isle.add_child(n)
+
 ## Grass, stones, plants and outcrops on one piece of land.
 func _dress(c: Terrain.Chain) -> void:
 	var line := Land.heights(c)
@@ -108,7 +178,8 @@ func _dress(c: Terrain.Chain) -> void:
 	var x1 := line[line.size() - 1].x
 	var blade := tuft()
 	var x := x0
-	while x < x1:      # grass in 12 m patches, so off-screen patches cost nothing
+	if biome != "moon": _grow(line, x0, x1)
+	while x < x1 and biome != "machine":      # grass in 12 m patches, so off-screen patches cost nothing
 		var spots := []
 		var to := minf(x + 12.0, x1)
 		for i in int((to - x) * 190.0):
@@ -118,9 +189,9 @@ func _dress(c: Terrain.Chain) -> void:
 				continue
 			var lane := 1.0 - 0.45 * smoothstep(1.5, 0.4, absf(pz))
 			var size := _rng.randf_range(0.65, 1.25) * lane
-			if Themes.now.moss < 0.5 and _rng.randf() < 0.86: continue      # scorched ground
+			if Themes.now.moss < 0.5 and _rng.randf() < (0.95 if biome == "ice" else 0.86): continue      # scorched ground
 			spots.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(size, size * _rng.randf_range(0.8, 1.3), size)), path.to3(Vector2(px, Land.height_at(line, px) + Land.swell(px, pz) - 0.02), pz)))
-		for i in int((to - x) * 34.0):      # long grass spilling over the lip
+		for i in int((to - x) * (34.0 if biome == "moon" else 7.0)):      # long grass spilling over the lip
 			var px := _rng.randf_range(x, to)
 			var pz := 2.62 + Land.rim(px) + _rng.randf_range(-0.22, 0.02)
 			var tip := Basis(Vector3.RIGHT, _rng.randf_range(0.5, 1.5)) * Basis(Vector3.UP, _rng.randf() * TAU)
@@ -134,13 +205,13 @@ func _dress(c: Terrain.Chain) -> void:
 	var flowers := []
 	for i in plants.size(): ferns.append([])
 	for i in blooms.size(): flowers.append([])
-	for i in int((x1 - x0) * 1.3):
+	for i in int((x1 - x0) * 1.3) if biome == "moon" else 0:
 		var px := _rng.randf_range(x0 + 0.6, x1 - 0.6)
 		var pz := _rng.randf_range(-9.0, -2.4) if _rng.randf() < 0.86 else _rng.randf_range(2.0, 2.4)
 		var s := _rng.randf_range(0.8, 1.7) * (0.45 if pz > 0.0 else 1.0)
 		var at := path.to3(Vector2(px, Land.height_at(line, px) + Land.swell(px, pz) - 0.03), pz)
 		ferns[_rng.randi() % ferns.size()].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), at))
-	for i in int((x1 - x0) * 2.2):
+	for i in int((x1 - x0) * 2.2) if biome == "moon" else 0:
 		var px := _rng.randf_range(x0 + 0.4, x1 - 0.4)
 		var pz := _rng.randf_range(-6.0, -1.6) if _rng.randf() < 0.75 else _rng.randf_range(1.7, 2.4)
 		var at := path.to3(Vector2(px, Land.height_at(line, px) + Land.swell(px, pz) - 0.02), pz)
@@ -150,7 +221,7 @@ func _dress(c: Terrain.Chain) -> void:
 	# scanned boulders behind the lane, half sunk in
 	var stones: Array[Mesh] = Materials.scans("rock_moss_set_01") + Materials.scans("rock_moss_set_02")
 	x = x0 + 2.0
-	while x < x1 - 2.0:
+	while x < x1 - 2.0 and biome != "machine":
 		var pz := _rng.randf_range(-10.0, -3.8)
 		var s := _rng.randf_range(0.7, 1.7) * (1.5 if pz < -7.0 else 1.0)
 		_put(stones[_rng.randi() % stones.size()], path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz) - 0.25 * s), pz), _rng.randf() * TAU, s, Vector3(_rng.randf_range(-0.15, 0.15), 0, _rng.randf_range(-0.15, 0.15)))
@@ -175,7 +246,7 @@ func _dress(c: Terrain.Chain) -> void:
 	# quiver trees
 	var trees: Array[Mesh] = Materials.scans("quiver_tree_01") + Materials.scans("quiver_tree_02")
 	x = x0 + _rng.randf_range(2.0, 7.0)
-	while x < x1 - 2.0:
+	while x < x1 - 2.0 and biome == "moon":
 		var pz := _rng.randf_range(-12.5, -5.0)
 		var s := _rng.randf_range(0.85, 1.35)
 		_put(trees[_rng.randi() % trees.size()], path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz) - 0.1), pz), _rng.randf() * TAU, s, Vector3(_rng.randf_range(-0.07, 0.07), 0, _rng.randf_range(-0.07, 0.07)))
@@ -232,7 +303,8 @@ func _far() -> void:
 				t.scale = Vector3.ONE * _rng.randf_range(0.35, 0.6)
 				t.rotation.y = _rng.randf() * TAU
 				n.add_child(t)
-			for k in (0 if layer == 2 else 3):
+			if biome != "moon" and layer < 2: _far_growth(n, s)
+			for k in (0 if layer == 2 or biome != "moon" else 3):
 				var tree := MeshInstance3D.new()
 				tree.mesh = quiver[_rng.randi() % quiver.size()]
 				tree.position = Vector3(_rng.randf_range(-4.5, 4.5), -0.3, _rng.randf_range(-4.5, 4.5))

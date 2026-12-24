@@ -60,6 +60,8 @@ const WEAR := {hood = [Color.WHITE, Color(0.62, 0.76, 0.92), Color(0.62, 0.05, 0
 	suit = [Color.WHITE, Color(0.02, 0.20, 0.72), Color(0.07, 0.035, 0.03), Color(0.25, 0.04, 0.50)]}
 
 var _phase_t := 0.0
+var _stroke := 0.0           # 1 just after a pull, back to 0
+var _bubbles: GPUParticles3D
 func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	p = sim
 	path = cp
@@ -112,6 +114,8 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	_light = light
 	aura = Aura.new()
 	add_child(aura)
+	_bubbles = Aura.bubbles()
+	add_child(_bubbles)
 	var r := MeshInstance3D.new()
 	r.mesh = _ribbon
 	r.top_level = true
@@ -139,6 +143,9 @@ func react(e: StringName) -> void:
 			_change = 0.0
 			aura.begin(p.power)
 		&"jump3": _squash_v = 6.0; _flip = TAU
+		&"stroke": _squash_v = 2.2; _stroke = 1.0
+		&"splash": _squash_v = -3.0
+		&"rope": _squash_v = 2.5
 		&"land": _squash_v = -2.5; _land = 0.5
 		&"land_hard", &"slam": _squash_v = -5.5; _land = 1.0
 		&"dash", &"airdash", &"boost": _squash_v = -2.0
@@ -155,10 +162,12 @@ func state() -> String:
 		return "charge"
 	match p.mode:
 		PlayerSim.ORBIT: return "orbit"
+		PlayerSim.ROPE: return "hang"
 		PlayerSim.HOMING: return "strike"
 		PlayerSim.WARP: return "ball"
 		PlayerSim.POUND: return "ball" if p._float > 0.0 else "pound"
 		PlayerSim.AIR:
+			if p.wet and p.ride.is_empty(): return "swim"
 			if p.gliding: return "glide"
 			if p.wall_t > 0.0 and p.vel.dot(p.up) < 0.5: return "slide"
 			if p.rolling and p._air_dashed and absf(p.vel.dot(p.right())) > 15.0: return "strike"
@@ -260,6 +269,27 @@ func _pose(s: String) -> void:
 			_pair("thigh", Vector3(0, 0, 0.60), Vector3(0, 0, 0.05))
 			_pair("shin", Vector3(0, 0, -0.75), Vector3(0, 0, -0.55))
 			_both("foot", Vector3(0, 0, -0.15))
+		"swim":      # flat out along the way he is going, arms pulling, legs kicking
+			var pull := sin(clampf(_stroke, 0.0, 1.0) * PI)
+			var kick := sin(t * (8.0 + 6.0 * pull)) * 0.42
+			var lie := clampf(absf(p.vel.x) / 8.0, 0.0, 1.0) * (1.0 if not p._was.down else 1.35)
+			_want.hips = Vector3(0, 0, -1.05 * lie)
+			_want.spine = Vector3(0, sin(t * 4.0) * 0.10, 0.05)
+			_want.head = Vector3(0, 0, 0.75 * lie)
+			_pair("arm", Vector3(0.20 + pull * 0.9, 0, 2.5 - pull * 2.3), Vector3(-0.20 - pull * 0.9, 0, 2.5 - pull * 2.3))
+			_both("forearm", Vector3(0, 0, 0.15 + 0.4 * pull))
+			_pair("thigh", Vector3(0, 0, 0.15 + kick), Vector3(0, 0, 0.15 - kick))
+			_pair("shin", Vector3(0, 0, -0.45 + kick * 0.5), Vector3(0, 0, -0.45 - kick * 0.5))
+			_both("foot", Vector3(0, 0, -0.8))
+		"hang":      # both hands on the rope, legs swinging behind the movement
+			var lag := clampf(p.vel.x * p.facing * 0.05, -0.6, 0.6)
+			_want.spine = Vector3(0, 0, 0.06 - lag * 0.2)
+			_want.head = Vector3(0, 0, -0.12)
+			_pair("arm", Vector3(0.10, 0, 2.95), Vector3(-0.10, 0, 2.85))
+			_both("forearm", Vector3(0, 0, 0.12))
+			_pair("thigh", Vector3(0, 0, 0.20 - lag), Vector3(0, 0, 0.55 - lag))
+			_pair("shin", Vector3(0, 0, -0.50 - absf(lag) * 0.4), Vector3(0, 0, -0.85))
+			_both("foot", Vector3(0, 0, -0.5))
 		"glide":
 			var w := sin(t * 9.0) * 0.07
 			_want.hips = Vector3(w * 0.6, 0, -0.75)
@@ -385,6 +415,9 @@ func update(f: float, dt: float) -> void:
 		var shine: float = [0.0, 0.05, 0.10, 0.07][p.power] * (1.0 + 0.25 * sin(_phase_t * 5.0)) + 2.4 * maxf(1.0 - _change / 0.45, 0.0)
 		m.emission_energy_multiplier = lerpf(m.emission_energy_multiplier, shine, 1.0 - exp(-16.0 * dt))
 	_phase_t += dt
+	_stroke = move_toward(_stroke, 0.0, dt * 2.6)
+	_bubbles.emitting = p.wet and p.dead_t <= 0.0
+	_bubbles.amount_ratio = 0.35 + 0.65 * _stroke
 	_light.light_color = _light.light_color.lerp(Aura.TINT[p.power], 1.0 - exp(-8.0 * dt))
 	_light.omni_range = 4.5 if p.power == 0 else 6.5
 	aura.scale = Vector3.ONE * maxf(shown, 0.02)

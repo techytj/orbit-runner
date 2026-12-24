@@ -104,6 +104,121 @@ func _build() -> void:
 	var body := Node3D.new()
 	add_child(body)
 	_parts.body = body
+	if Themes.now.get("biome", "moon") != "moon" and _kind in ["trundler", "shellback", "flutter"]:
+		_dressed(Themes.now.biome)
+	else: _plain(body)
+	if _kind == "magnet":      # a horseshoe of violet steel with bright tips
+		var steel := mat("magnet", Color(0.46, 0.14, 0.85), 0.25, 0.5, 0.7)
+		for k in 9:
+			var a := PI * k / 8.0
+			_ball("arc%d" % k, Vector3(cos(a) * 0.30, 0.05 + sin(a) * 0.30, 0), Vector3(0.12, 0.12, 0.12), steel)
+		for s: float in [-1.0, 1.0]:
+			_ball("leg%d" % s, Vector3(0.30 * s, -0.12, 0), Vector3(0.12, 0.20, 0.12), steel)
+			_ball("tip%d" % s, Vector3(0.30 * s, -0.32, 0), Vector3(0.13, 0.11, 0.13), mat("magtip", Color(0.92, 0.88, 1.0), 0.2, 1.8))
+	if _kind in ["trundler", "shellback"]:
+		for s: float in [-1.0, 1.0]:
+			_ball("foot%d" % s, Vector3(0, -0.36, 0.2 * s), Vector3(0.20, 0.10, 0.13), mat("boot", Color(0.20, 0.16, 0.30), 0.6), self)
+
+func _part(mesh: Mesh, at: Vector3, m: Material, turn := Vector3.ZERO, up: Node3D = null) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = mesh; n.material_override = m; n.position = at; n.rotation = turn
+	(up if up else _parts.body).add_child(n)
+	return n
+
+## The same three kinds as the later worlds wear them: they behave alike, so they keep their size and face.
+func _dressed(biome: String) -> void:
+	var body: Node3D = _parts.body
+	var hue: Color = Themes.now.crystals[0]
+	var brass := mat("brassy", Color(0.86, 0.58, 0.24), 0.32, 0.0, 0.9)
+	var dark := mat("darksteel", Color(0.13, 0.13, 0.17), 0.4, 0.0, 0.8)
+	match [biome, _kind]:
+		["ice", "trundler"]:      # a snowball with a temper
+			_parts.shell_mat = _rocky("frostling", Color(1.25, 1.45, 1.65))
+			_rock("rock", Vector3(0, 0.10, 0), Vector3(0.50, 0.45, 0.48), 3.0)
+			for k in 7: _spike(Vector3(-0.16 - 0.07 * absf(k - 3), 0.46 - 0.05 * absf(k - 3), (k - 3) * 0.13), 0.075, 0.40 - 0.04 * absf(k - 3), Materials.crystal(Color(0.45, 0.85, 1.0), 1.0), Vector3((k - 3) * 0.32, 0, 0.55))
+			_eyes(0.40, 0.14, 0.17, 0.12)
+		["reef", "trundler"]:      # a crab in a borrowed shell
+			_parts.shell_mat = _rocky("crab", Color(1.5, 0.62, 0.50))
+			_rock("rock", Vector3(-0.12, 0.16, 0), Vector3(0.42, 0.44, 0.42), 5.0)
+			for k in 4: _part(_ring(0.30 - k * 0.055, 0.07), Vector3(-0.20 - k * 0.10, 0.28 + k * 0.10, 0), mat("shellring", Color(1.0, 0.78, 0.58), 0.45), Vector3(0, 0, 0.9))
+			for s: float in [-1.0, 1.0]:
+				_ball("claw%d" % s, Vector3(0.42, -0.12, 0.34 * s), Vector3(0.17, 0.12, 0.11), mat("claw", Color(0.95, 0.32, 0.26), 0.4))
+				_spike(Vector3(0.60, -0.06, 0.34 * s), 0.06, 0.18, mat("claw", Color(0.95, 0.32, 0.26), 0.4), Vector3(0, 0, -PI / 2.0))
+			_eyes(0.32, 0.20, 0.17, 0.12)
+		["machine", "trundler"]:      # a wind-up tin thing, key and all
+			_parts.shell_mat = dark
+			var drum := CylinderMesh.new()
+			drum.top_radius = 0.42; drum.bottom_radius = 0.42; drum.height = 0.74
+			_part(drum, Vector3(0, 0.10, 0), brass, Vector3(PI / 2.0, 0, 0))
+			for z: float in [-0.38, 0.38]: _part(Growth.gear(3.0, 22, 0.7), Vector3(0, 0.10, z), dark, Vector3.ZERO).scale = Vector3.ONE * 0.155
+			_parts.key = _part(_ring(0.15, 0.05), Vector3(-0.55, 0.16, 0), brass, Vector3(PI / 2.0, 0, 0))
+			_eyes(0.38, 0.16, 0.17, 0.13)
+		["ice", "shellback"], ["reef", "shellback"], ["machine", "shellback"]:
+			var m := {ice = _rocky("iceshell", Color(0.75, 1.05, 1.4)), reef = _rocky("clam", Color(0.72, 0.52, 1.15)), machine = brass}
+			_parts.shell_mat = m[biome]
+			if biome == "machine": _ball("shell", Vector3(-0.04, 0.04, 0), Vector3(0.46, 0.44, 0.45), brass)
+			else: _rock("shell", Vector3(-0.04, 0.04, 0), Vector3(0.48, 0.45, 0.46), 9.0)
+			var glow: Color = {ice = Color(0.35, 0.75, 1.0), reef = Color(1.0, 0.45, 0.70), machine = Color(1.0, 0.45, 0.12)}[biome]
+			_ball("heart", Vector3(0.12, 0.06, 0), Vector3(0.38, 0.33, 0.36), Materials.crystal(glow, 1.6))
+			_ball("eye", Vector3(0.44, 0.10, 0), Vector3(0.10, 0.15, 0.15), mat("eye", Color(0.96, 0.97, 1.0), 0.2))
+			_ball("pupil", Vector3(0.52, 0.09, 0), Vector3(0.04, 0.08, 0.06), mat("pupil", Color(0.02, 0.02, 0.06), 0.1))
+			if biome == "machine":
+				for k in 3: _part(_ring(0.46 - 0.02 * k, 0.045), Vector3(-0.06 - 0.14 * k, 0.04, 0), dark, Vector3(0, 0, PI / 2.0)).scale = Vector3.ONE * (1.0 - 0.12 * k)
+			else:
+				for k in 7:
+					var a := TAU * k / 7.0
+					_spike(Vector3(-0.10 - 0.08 * cos(a * 2.0), 0.08 + sin(a) * 0.40, cos(a) * 0.40), 0.12, 0.30, Materials.crystal(glow, 1.1), Vector3(PI / 2.0 - a, 0, 0.35))
+		["reef", "flutter"]:      # a bell of light with trailing threads
+			_parts.shell_mat = mat("bell", Color(1.0, 0.55, 0.72), 0.3)
+			if not _mats.has("jelly"):
+				var j := StandardMaterial3D.new()
+				j.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+				j.albedo_color = Color(1.0, 0.58, 0.78, 0.55)
+				j.emission_enabled = true
+				j.emission = Color(0.9, 0.30, 0.55)
+				j.emission_energy_multiplier = 0.7
+				j.rim_enabled = true
+				j.roughness = 0.12
+				_mats.jelly = j
+			_ball("dome", Vector3(0, 0.12, 0), Vector3(0.42, 0.34, 0.42), _mats.jelly)
+			_ball("glow", Vector3(-0.04, 0.12, 0), Vector3(0.20, 0.18, 0.20), Materials.crystal(Color(1.0, 0.75, 0.55), 2.4))
+			_part(_ring(0.38, 0.05), Vector3(0, -0.02, 0), _mats.jelly)
+			_eyes(0.33, 0.10, 0.15, 0.10)
+			for k in 6:
+				var a := TAU * k / 6.0
+				var hinge := Node3D.new()
+				hinge.position = Vector3(cos(a) * 0.26, -0.05, sin(a) * 0.26)
+				body.add_child(hinge)
+				var c2 := CylinderMesh.new()
+				c2.top_radius = 0.035; c2.bottom_radius = 0.006; c2.height = 0.62
+				_part(c2, Vector3(0, -0.31, 0), _mats.jelly, Vector3.ZERO, hinge)
+				_parts["thread%d" % k] = hinge
+		_:      # a snow moth, or a small flying machine
+			var tin := biome == "machine"
+			_parts.shell_mat = brass if tin else mat("snowfuzz", Color(0.75, 0.90, 1.0), 0.9)
+			if tin:
+				_ball("fuzz", Vector3.ZERO, Vector3(0.34, 0.30, 0.30), brass)
+				_part(_ring(0.31, 0.05), Vector3(-0.02, 0, 0), dark, Vector3(0, 0, PI / 2.0))
+			else:
+				if not _mats.has("snowfluff"): _mats.snowfluff = Fur.coat(14, {baked = false, reach = 0.38, density = 17.0, coat = Color(0.55, 0.75, 0.95), tips = Color(1.0, 1.0, 1.0)})
+				_ball("fuzz", Vector3.ZERO, Vector3(0.34, 0.32, 0.32), _mats.snowfluff)
+			_eyes(0.30, 0.08, 0.15, 0.12)
+			for s: float in [-1.0, 1.0]:
+				var hinge := Node3D.new()
+				hinge.position = Vector3(-0.1, 0.2, 0.15 * s)
+				body.add_child(hinge)
+				_parts["wing%d" % s] = hinge
+				var w := mat("wing" + biome, Color(1.0, 0.74, 0.34) if tin else Color(0.55, 0.88, 1.0), 0.25, 0.4, 0.7 if tin else 0.0)
+				w.cull_mode = BaseMaterial3D.CULL_DISABLED
+				_part(_wing(s), Vector3.ZERO, w, Vector3.ZERO, hinge)
+
+static func _ring(r: float, thick: float) -> TorusMesh:
+	var t := TorusMesh.new()
+	t.inner_radius = r - thick; t.outer_radius = r + thick
+	t.rings = 32; t.ring_segments = 12
+	return t
+
+func _plain(body: Node3D) -> void:
 	match _kind:
 		"trundler":       # a grumpy lump of moon rock
 			_parts.shell_mat = mat("rock", Color(0.36, 0.25, 0.45), 0.85)
@@ -150,17 +265,13 @@ func _build() -> void:
 				n.rotation = Vector3(PI / 2.0 * k, 0, 0.5)
 				body.add_child(n)
 				_parts["ring%d" % k] = n
-	if _kind in ["trundler", "shellback"]:
-		for s: float in [-1.0, 1.0]:
-			_ball("foot%d" % s, Vector3(0, -0.36, 0.2 * s), Vector3(0.20, 0.10, 0.13), mat("boot", Color(0.20, 0.16, 0.30), 0.6), self)
-
 func update(path: CoursePath, dt: float) -> void:
 	if c.kind != _kind:
 		_kind = c.kind
 		_build()
 	if not c.alive:
 		_gone += dt
-		visible = _gone < 0.16 and not _kind in ["core", "solar"]
+		visible = _gone < 0.16 and not _kind in ["core", "solar", "magnet"]
 		_parts.body.scale = Vector3(1.35, 0.25, 1.35)
 		_parts.body.position.y = -0.3
 		return
@@ -191,8 +302,16 @@ func update(path: CoursePath, dt: float) -> void:
 				body.rotation.z = body.rotation.z - 22.0 * dt if c.state == "slide" else 0.0
 		"flutter":
 			for s: float in [-1.0, 1.0]:
-				_parts["wing%d" % s].rotation.x = -s * (0.15 + sin(t * 21.0) * 0.75)
+				if _parts.has("wing%d" % s): _parts["wing%d" % s].rotation.x = -s * (0.15 + sin(t * 21.0) * 0.75)
+			if _parts.has("thread0"):      # it pulses along, threads trailing
+				var beat := 0.5 + 0.5 * sin(t * 4.2)
+				_parts.dome.scale = Vector3(0.38 + beat * 0.08, 0.38 - beat * 0.08, 0.38 + beat * 0.08)
+				for k in 6: _parts["thread%d" % k].rotation = Vector3(sin(t * 3.0 + k) * 0.3, 0, cos(t * 2.6 + k * 1.7) * 0.3 + 0.2)
 		"core", "solar":
 			_parts.ring0.rotate_y(dt * 2.5)
 			_parts.ring1.rotate_z(dt * 3.1)
 			body.scale = Vector3.ONE * (0.4 + 0.6 * smoothstep(0.0, 0.5, t) if c.state == "rise" else 1.0 + sin(t * 6.0) * 0.05)
+		"magnet":
+			body.rotate_y(dt * 2.4)
+			body.scale = Vector3.ONE * (0.4 + 0.6 * smoothstep(0.0, 0.5, t) if c.state == "rise" else 1.0 + sin(t * 6.0) * 0.05)
+	if _parts.has("key"): _parts.key.rotation.x += dt * 5.0
