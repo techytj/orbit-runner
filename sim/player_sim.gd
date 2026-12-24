@@ -4,18 +4,19 @@ extends RefCounted
 ## On the ground the hero rides a chain with a single speed, so loops, hills and planets
 ## all work the same way. In the air it is a circle with a velocity.
 
-enum { GROUND, AIR, ORBIT, HOMING, POUND }
+enum { GROUND, AIR, ORBIT, HOMING, POUND, WARP }
 
 const R := 0.45
 # ground
-const RUN_TOP := 14.0
-const RUN_ACCEL := 24.0
+const WALK_TOP := 8.5          # normal pace, for careful platforming
+const RUN_TOP := 14.0          # with the dash button held
+const RUN_ACCEL := 26.0
 const BRAKE := 62.0
 const FRICTION := 20.0
 const OVERSPEED_DRAG := 1.6
 const ROLL_DRAG := 3.2
 const MAX_SPEED := 46.0
-const SLOPE_UP := 0.30
+const SLOPE_UP := 0.28
 const SLOPE_DOWN := 0.72
 const ROLL_UP := 0.26
 const ROLL_DOWN := 1.15
@@ -66,7 +67,18 @@ var glide_left := GLIDE_TIME
 var wall_t := 0.0
 var wall_n := Vector2.ZERO
 var jump_count := 0
-var target := -1
+var target := {}
+var power := 0                 # 0 small, 1 star core, 2 solar
+var reserve := 0               # spare power-up, drops in when you are hit
+var carry := {}
+var hurt_t := 0.0              # safe for a moment after a hit
+var twirl := 0.0               # spin attack
+var chain_stomps := 0
+var medals := 0
+var bonus := 0
+var sprint := false
+var warp := {}
+var warp_t := 0.0
 var anchor := -1
 var orbit_r := 0.0
 var orbit_dir := 1.0
@@ -105,6 +117,11 @@ func speed() -> float:
 func respawn() -> void:
 	deaths += 1
 	events.append(&"lost")
+	power = 0
+	carry = {}
+	warp = {}
+	hurt_t = 1.0
+	world.reset()
 	pos = spawn
 	vel = Vector2.ZERO
 	gs = 0.0
@@ -129,6 +146,12 @@ func step(inp: PlayerInput, dt: float) -> void:
 	wall_t = maxf(wall_t - dt, 0.0)
 	_since_land += dt
 	up = -world.down_at(pos)
+	world.watch = pos.x
+	hurt_t = maxf(hurt_t - dt, 0.0)
+	twirl = maxf(twirl - dt, 0.0)
+	sprint = inp.dash
+	if mode != WARP and _hands(inp, strike_down):
+		strike_down = false
 
 	match mode:
 		GROUND: _ground(inp, dash_down, dt)
@@ -136,8 +159,11 @@ func step(inp: PlayerInput, dt: float) -> void:
 		ORBIT: _orbit(inp, dt)
 		HOMING: _homing(dt)
 		POUND: _pound(dt)
+		WARP: _warp(dt)
 	_loop_sides()
-	_objects()
+	if mode != WARP:
+		_objects()
+		_meet(inp)
 	if pos.y < world.kill_y:
 		respawn()
 	_was.x = inp.x; _was.down = inp.down; _was.jump = inp.jump
@@ -152,16 +178,12 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 	var steep := normal.dot(up)
 	var ix := 0.0 if _lock > 0.0 else inp.x
 
-	# charge dash: hold while slow, let go to launch. At speed the same button rolls.
+	# charge dash: hold while standing, let go to launch. While moving the same button sprints.
 	if dash_down and not charging:
-		if absf(gs) < 4.0:
+		if absf(gs) < 4.0 and ix == 0.0 and carry.is_empty():
 			charging = true
 			charge = 0.0
 			events.append(&"charge")
-		else:
-			rolling = true
-			gs = signf(gs) * maxf(absf(gs), DASH_MIN)
-			events.append(&"dash")
 	if charging:
 		if ix != 0.0:
 			facing = signf(ix)
@@ -172,7 +194,9 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 			rolling = true
 			gs = facing * lerpf(DASH_MIN, DASH_MAX, charge)
 			events.append(&"dash")
-	elif inp.down and absf(gs) > 4.0:
+	elif inp.down and _wormhole():
+		return
+	elif inp.down and absf(gs) > 4.0 and carry.is_empty():
 		rolling = true
 	if rolling and absf(gs) < 3.0 and not charging:
 		rolling = false
@@ -187,15 +211,17 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 		if absf(gs) > 0.5 or steep < 0.8:
 			gs += pull * k * dt
 
+	var top := RUN_TOP if sprint else WALK_TOP
 	if not charging:
 		if ix != 0.0 and not rolling:
 			if gs * ix < -0.5:
 				gs = move_toward(gs, 0.0, BRAKE * dt)
-			elif absf(gs) < RUN_TOP * absf(ix):
+			elif absf(gs) < top * absf(ix):
 				# legs only help while there is ground under them
-				gs = move_toward(gs, RUN_TOP * ix, RUN_ACCEL * clampf(steep, 0.0, 1.0) * dt)
-			elif absf(gs) > RUN_TOP:
-				gs = move_toward(gs, 0.0, OVERSPEED_DRAG * dt)
+				gs = move_toward(gs, top * ix, RUN_ACCEL * clampf(steep, 0.0, 1.0) * dt)
+			elif absf(gs) > top:
+				# above sprint speed you coast; easing off the button slows you to a walk
+				gs = move_toward(gs, 0.0, (OVERSPEED_DRAG if sprint or absf(gs) > RUN_TOP + 0.5 or steep < 0.95 else 14.0) * dt)
 			facing = signf(ix) if absf(gs) < 1.0 or gs * ix > 0.0 else facing
 		elif rolling:
 			gs = move_toward(gs, 0.0, (ROLL_DRAG + (BRAKE * 0.4 if gs * ix < 0.0 else 0.0)) * dt)
@@ -237,10 +263,12 @@ func _ride(dist: float, inp: PlayerInput) -> void:
 		left -= room
 		var j := i + int(dir)
 		if j < 0 or j >= c.seg_count():
-			if c.closed:
+			if c.closed and c.kind != "block":
 				j = posmod(j, c.seg_count())
 			else:
 				u = edge
+				if _step_across(edge, dir):
+					return
 				_leave(c.tangent(i) * gs)
 				_coyote = COYOTE
 				return
@@ -258,6 +286,8 @@ func _ride(dist: float, inp: PlayerInput) -> void:
 				break
 		elif turn < -CORNER:
 			u = edge
+			if _step_across(edge, dir):
+				return
 			var v := a * gs
 			if (a * dir).dot(up) > 0.7 and Vector2(-b.y, b.x).dot(up) > 0.7:
 				v += b * dir * 5.0   # over the top of a wall and onto the ledge
@@ -290,10 +320,22 @@ func _ride(dist: float, inp: PlayerInput) -> void:
 			u = clampf(u - dist, 0.0, c.length)
 		return
 
+## Rows of blocks are separate solids: walk over the joins as if they were one floor.
+func _step_across(edge: float, dir: float) -> bool:
+	var t := Vector2(normal.y, -normal.x)
+	var at := world.terrain.chains[chain].point(edge) + normal * (R - 0.02) + t * dir * 0.06
+	for hit in world.terrain.contacts(at, R, sides, chain):
+		if hit.n.dot(normal) > 0.98:
+			_attach(hit)
+			return true
+	return false
+
 func _jump(t: Vector2) -> void:
 	var climb := _since_land < TRIPLE_WINDOW and absf(gs) > 6.0
-	jump_count = (jump_count + 1) % 3 if climb else 0
-	var v0 := sqrt(2.0 * GRAV_RISE * JUMP_HEIGHTS[jump_count])
+	jump_count = (jump_count + 1) % 3 if climb and carry.is_empty() else 0
+	# a running start jumps a little higher
+	var lift := 1.0 + 0.14 * clampf((absf(gs) - WALK_TOP) / (RUN_TOP - WALK_TOP), 0.0, 1.0)
+	var v0 := sqrt(2.0 * GRAV_RISE * JUMP_HEIGHTS[jump_count] * lift)
 	var was_rolling := rolling
 	var base := t * gs
 	# jump away from the surface, but never lose height on gentle downhills
@@ -367,13 +409,13 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 	if strike_down:
 		var look := vel.normalized() if vel.length() > 4.0 else r * facing
 		var tg := world.find_target(pos, (look + r * facing).normalized(), HOMING_REACH)
-		if tg >= 0:
+		if not tg.is_empty():
 			target = tg
 			mode = HOMING
 			_homing_t = 0.45
 			events.append(&"homing")
 			return
-	if (dash_down or strike_down) and not _air_dashed:
+	if dash_down and not _air_dashed and carry.is_empty():
 		_air_dashed = true
 		if inp.x != 0.0:
 			facing = signf(inp.x)
@@ -391,7 +433,7 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 	var vy := vel.dot(up)
 	var vx := vel.dot(r)
 	if _lock <= 0.0 and inp.x != 0.0:
-		var top := maxf(RUN_TOP * absf(inp.x), absf(vx) if vx * inp.x > 0.0 else 0.0)
+		var top := maxf((RUN_TOP if sprint else WALK_TOP) * absf(inp.x), absf(vx) if vx * inp.x > 0.0 else 0.0)
 		vx = move_toward(vx, top * signf(inp.x), AIR_ACCEL * dt)
 		facing = signf(inp.x)
 	elif _lock <= 0.0:
@@ -420,8 +462,9 @@ func _sweep(dt: float) -> void:
 	var steps := ceili(vel.length() * dt / 0.18)
 	for k in maxi(steps, 1):
 		pos += vel * dt / maxi(steps, 1)
+		_heads()
 		for hit in world.terrain.contacts(pos, R, sides):
-			var into: float = vel.dot(hit.n)
+			var into: float = (vel - world.terrain.chains[hit.chain].vel).dot(hit.n)
 			if into > -0.01:
 				continue
 			var facing_up: float = hit.n.dot(up)
@@ -441,7 +484,7 @@ func _sweep(dt: float) -> void:
 
 func _homing(dt: float) -> void:
 	_homing_t -= dt
-	var tg: Dictionary = world.targets[target]
+	var tg := target
 	var to: Vector2 = tg.pos - pos
 	var hop := HOMING_SPEED * dt
 	if to.length() <= hop + 0.6:
@@ -458,6 +501,11 @@ func _homing(dt: float) -> void:
 	if absf(vel.dot(right())) > 1.0:
 		facing = signf(vel.dot(right()))
 	pos += vel * dt
+	for hit in world.terrain.contacts(pos, R, sides):      # no homing through floors
+		if vel.dot(hit.n) < -0.01 and not world.terrain.chains[hit.chain].one_way:
+			pos += hit.n * (R - hit.d)
+			_leave(vel.slide(hit.n) * 0.4)
+			return
 
 func _bounce(dir: float) -> void:
 	_leave(right() * dir * 11.0 + up * 13.5)
@@ -472,6 +520,14 @@ func _pound(dt: float) -> void:
 	_sweep(dt)
 	if mode == GROUND:
 		events.append(&"slam")
+		var block := world.terrain.chains[chain].block
+		if block >= 0:
+			world.bump(block, true)
+			if world.blocks[block].kind == "gone":
+				_leave(up * 5.0)
+		for c in world.creatures:      # the shock flips anything close by
+			if c.alive and not c.kind in ["core", "solar"] and c.state != "held" and c.pos.distance_squared_to(pos) < 5.0:
+				world.defeat(c)
 		rolling = false
 		# slamming a slope turns the fall into speed
 		if absf(gs) > 8.0:
@@ -551,10 +607,195 @@ func _objects() -> void:
 			dust += 1
 			events.append(&"dust")
 	for c in world.checkpoints:
-		if not c.lit and absf(pos.x - c.pos.x) < 1.0 and absf(pos.y - c.pos.y) < 6.0:
+		if not c.lit and absf(pos.x - c.pos.x) < 1.0 and pos.y > c.pos.y - 0.2 and pos.y < c.pos.y + 7.0:
 			c.lit = true
 			spawn = c.pos + Vector2(0, 0.6)
 			events.append(&"checkpoint")
-	if pos.x > world.goal_x and mode == GROUND and not finished:
+	for m in world.medals:
+		if not m.taken and pos.distance_squared_to(m.pos) < 1.7:
+			m.taken = true
+			medals += 1
+			events.append(&"medal")
+	if pos.x > world.goal_x and not finished:
 		finished = true
+		# catch the sliding star for the big bonus
+		bonus = 50 if absf(pos.y - world.goal_bar) < 1.0 else 10
+		dust += bonus
 		events.append(&"finish")
+
+# ---------------------------------------------------------------- blocks, creatures, items
+
+## Bumping blocks with your head.
+func _heads() -> void:
+	if vel.y <= 0.0 or up.y < 0.9:
+		return
+	var tall := 0.62 if power == 0 else 0.80
+	var best := -1
+	var near := 0.95
+	for i in world.blocks.size():
+		var b: Dictionary = world.blocks[i]
+		if b.kind == "gone":
+			continue
+		var rect: Rect2 = b.rect
+		if pos.y + tall < rect.position.y or pos.y > rect.position.y - 0.2:
+			continue
+		var off := absf(pos.x - rect.get_center().x)
+		if off < near:
+			near = off
+			best = i
+	if best < 0:
+		return
+	var hit: Dictionary = world.blocks[best]
+	pos.y = hit.rect.position.y - tall
+	vel.y = -2.0
+	_cut_ok = false
+	if hit.kind == "pod" and hit.done > 0 and hit.item == "dust":
+		dust += 1
+	world.bump(best, power > 0)
+	for c in world.creatures:
+		if c.has("fresh"):
+			c.erase("fresh")
+			c.kind = "core" if power == 0 else "solar"
+
+## Carrying, throwing, fire and the spin attack. True if the press was used up.
+func _hands(inp: PlayerInput, pressed: bool) -> bool:
+	if not carry.is_empty():
+		if inp.strike:
+			carry.pos = pos + right() * facing * 0.75 + up * 0.1
+			return true
+		var c := carry
+		carry = {}
+		c.dir = facing
+		c.grace = 0.3
+		c.vel = Vector2.ZERO
+		c.state = "shell" if inp.down else "slide"
+		events.append(&"throw")
+		return true
+	if not pressed or charging:
+		return false
+	for c in world.creatures:
+		if c.alive and c.kind == "shellback" and c.state == "shell" and c.pos.distance_squared_to(pos) < 2.6:
+			carry = c
+			c.state = "held"
+			events.append(&"grab")
+			return true
+	if mode == AIR and power < 2 and not world.find_target(pos, right() * facing, HOMING_REACH).is_empty():
+		return false
+	if mode == GROUND or mode == AIR:
+		if power == 2:
+			if world.shots.size() < 3:
+				world.shots.append({pos = pos + right() * facing * 0.6 + up * 0.2, vel = right() * facing * maxf(17.0, vel.dot(right()) * facing + 8.0) + up * -2.0, t = 0.0})
+				events.append(&"fire")
+			return true
+		if twirl > 0.0:
+			return true
+		twirl = 0.32
+		events.append(&"twirl")
+		return true
+	return false
+
+func _meet(inp: PlayerInput) -> void:
+	if mode == GROUND:
+		chain_stomps = 0
+	for c in world.creatures:
+		if not c.alive or c.state == "held":
+			continue
+		var gap: Vector2 = pos - c.pos
+		var reach := 1.5 if twirl > 0.0 else 0.92
+		if gap.length_squared() > reach * reach:
+			continue
+		if c.kind in ["core", "solar"]:
+			if c.state == "rise":
+				continue
+			c.alive = false
+			c.back = INF
+			var worth := 1 if c.kind == "core" else 2
+			if power == 0 or worth > power:
+				if power > 0:
+					reserve = maxi(reserve, power)
+				power = worth
+			else:
+				reserve = maxi(reserve, worth)
+			events.append(&"power")
+			continue
+		if mode == HOMING:
+			continue
+		if rolling or twirl > 0.0 or mode == POUND or mode == ORBIT:
+			world.defeat(c)
+			events.append(&"hit")
+			if mode == AIR:      # keep your own direction, just pop up
+				vel = right() * vel.dot(right()) + up * (16.0 if inp.jump else 11.5)
+				_cut_ok = inp.jump
+				_air_dashed = false
+			continue
+		if c.grace > 0.0:
+			continue
+		if mode == AIR and vel.dot(up) < 0.5 and gap.dot(up) > 0.22:
+			_stomp(c, inp)
+			continue
+		if c.state == "shell":        # walk into a still shell and you kick it
+			c.state = "slide"
+			c.dir = signf(-gap.x) if absf(gap.x) > 0.05 else facing
+			c.grace = 0.3
+			events.append(&"kick")
+			continue
+		_hurt(signf(gap.x))
+		return
+
+func _stomp(c: Dictionary, inp: PlayerInput) -> void:
+	chain_stomps += 1
+	dust += chain_stomps
+	events.append(&"stomp")
+	if c.kind == "shellback":
+		c.state = "shell" if c.state != "shell" else "slide"
+		c.dir = signf(c.pos.x - pos.x) if absf(c.pos.x - pos.x) > 0.05 else facing
+		c.grace = 0.2
+	else:
+		world.defeat(c)
+	# holding jump springs you higher, so stomps can be chained upwards
+	vel = right() * vel.dot(right()) + up * (18.5 if inp.jump else 11.5)
+	_cut_ok = inp.jump
+	gliding = false
+	glide_left = GLIDE_TIME
+	_air_dashed = false
+
+func _hurt(away: float) -> void:
+	if hurt_t > 0.0 or finished:
+		return
+	if power == 0:
+		respawn()
+		return
+	power = 0
+	hurt_t = 1.8
+	events.append(&"hurt")
+	if reserve > 0:      # the spare one floats down to you
+		var it := world.spawn("core" if reserve == 1 else "solar", pos + up * 5.0, facing, false)
+		it.vel = Vector2.ZERO
+		reserve = 0
+	_leave(right() * (away if away != 0.0 else -facing) * 7.0 + up * 9.0)
+	_lock = 0.25
+
+## Standing on a wormhole and pressing down takes you through it.
+func _wormhole() -> bool:
+	for w in world.warps:
+		if pos.distance_squared_to(w.pos) < 1.3 and not _was.down:
+			warp = w
+			warp_t = 0.0
+			mode = WARP
+			gs = 0.0
+			vel = Vector2.ZERO
+			chain = -1
+			events.append(&"warp")
+			return true
+	return false
+
+func _warp(dt: float) -> void:
+	var before := warp_t
+	warp_t += dt / 0.9
+	if warp_t < 0.5:
+		pos = pos.lerp(warp.pos - Vector2(0, 0.5), 1.0 - exp(-12.0 * dt))
+	elif before < 0.5:
+		pos = warp.to + Vector2(0, 0.6)
+		events.append(&"warp_out")
+	elif warp_t >= 1.0:
+		_leave(Vector2(0, 9.0))

@@ -36,11 +36,11 @@ func jump_height(hold: int) -> float:
 		top = maxf(top, p.pos.y - y0)
 	return top
 
-func loop_at(speed: float, r: float) -> bool:
+func loop_at(speed: float, r: float, keys := "d") -> bool:
 	var p := flat_world(func(c: Course) -> void: c.flat(10); c.loop(r); c.flat(60))
 	p.gs = speed
 	for i in 900:
-		p.step(inp(1.0), DT)
+		p.step(inp(1.0, keys if i > 2 else ""), DT)
 		if p.pos.x > 10 + 18 + 12:
 			return p.sides[0] == 1 and top_seen(p)
 		_top = maxf(_top, p.pos.y)
@@ -52,7 +52,7 @@ func top_seen(_p: PlayerSim) -> bool:
 func _initialize() -> void:
 	var p := flat_world()
 	check("rests on the floor", p.mode == PlayerSim.GROUND and absf(p.pos.y - PlayerSim.R) < 0.01)
-	for i in 240: p.step(inp(1.0), DT)
+	for i in 240: p.step(inp(1.0, "d"), DT)
 	check("reaches run speed", absf(p.gs - PlayerSim.RUN_TOP) < 0.1, "%.1f m/s" % p.gs)
 	var hi := jump_height(120)
 	var lo := jump_height(3)
@@ -67,10 +67,10 @@ func _initialize() -> void:
 	_top = 0.0
 	check("loop at 20 m/s", loop_at(20, 6), "top %.1f" % _top)
 	_top = 0.0
-	check("loop refused at 9 m/s", not loop_at(9, 6), "top %.1f" % _top)
+	check("walking can't clear a loop", not loop_at(8, 6, ""), "top %.1f" % _top)
 
 	p = flat_world(func(c: Course) -> void: c.flat(200); c.wall(6); c.flat(30))
-	for i in 1900: p.step(inp(1.0), DT)
+	for i in 1900: p.step(inp(1.0, "d" if i > 60 else ""), DT)
 	check("runs up a 6 m wall", p.pos.y > 6.0, "y %.1f" % p.pos.y)
 
 	# fall as fast as possible onto thin floors

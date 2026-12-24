@@ -2,6 +2,8 @@ extends Node3D
 ## Runs a course. Options after "--":
 ##   --bot               let the bot play
 ##   --shot=FILE,SECS    play SECS with the bot, save a picture and quit
+##   --course=N          1 platforming (default), 2 speed
+##   --at=X,Y,POWER      start somewhere else, for pictures
 ##   --close             near camera, for looking at the hero
 ##   --burst=N           with --shot: N more pictures, three frames apart
 ##   --pose=NAME         hold one pose at the start
@@ -16,6 +18,10 @@ var cam: ChaseCamera
 var hud: Hud
 var sfx: Sfx
 var bot: Bot
+var fx: Bursts
+var course := 0
+var _done := 0.0
+var _at: PackedStringArray
 var secs := 0.0
 var _played := 0.0
 var _pose := ""
@@ -63,6 +69,10 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a == "--bot":
 			bot = Bot.new()
+		elif a.begins_with("--course="):
+			course = int(a.trim_prefix("--course=")) - 1
+		elif a.begins_with("--at="):
+			_at = a.trim_prefix("--at=").split(",")
 		elif a == "--close":
 			ChaseCamera.close = true
 		elif a.begins_with("--burst="):
@@ -82,6 +92,9 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	hud.restart.connect(_start)
+	hud.next_course.connect(_next)
+	fx = Bursts.new()
+	add_child(fx)
 	sfx = Sfx.new()
 	add_child(sfx)
 	cam = ChaseCamera.new()
@@ -95,13 +108,22 @@ func _ready() -> void:
 			_react()
 		cam.snap(player)
 
+func _next() -> void:
+	course = (course + 1) % 2
+	_start()
+
 func _start() -> void:
+	_done = 0.0
 	if view:
 		view.queue_free()
 		hero.queue_free()
-	world = TestCourse.build()
+	world = PlatformCourse.build() if course == 0 else TestCourse.build()
 	path = CoursePath.new(world.bends, world.goal_x + 60.0)
 	player = PlayerSim.new(world)
+	if _at.size() >= 2:
+		player.pos = Vector2(float(_at[0]), float(_at[1]))
+		player.spawn = player.pos
+		if _at.size() > 2: player.power = int(_at[2])
 	view = CourseView.new()
 	add_child(view)
 	view.setup(world, path)
@@ -166,15 +188,25 @@ func _tick(dt: float) -> void:
 
 func _react() -> void:
 	for e in player.events:
-		sfx.play(e)
+		sfx.play(e, player.chain_stomps)
 		hero.react(e)
 		match e:
+			&"stomp": _stop = 0.03; cam.bump(0.25); _rumble(0.3, 0.3, 0.08)
+			&"power": _stop = 0.10; fx.burst(hero.position, &"power")
+			&"medal": fx.burst(hero.position, &"medal")
+			&"hurt": _stop = 0.08; cam.bump(0.6); _rumble(0.6, 0.8, 0.25)
+			&"land", &"land_hard": fx.burst(hero.position - Vector3(0, 0.4, 0), &"land")
+			&"warp": fx.burst(hero.position, &"warp")
+			&"warp_out": cam.snap(player); fx.burst(path.to3(player.pos), &"warp")
 			&"hit": _stop = 0.045; cam.bump(0.45); _rumble(0.3, 0.6, 0.12)
 			&"slam": _stop = 0.05; cam.bump(0.8); _rumble(0.9, 0.6, 0.2)
-			&"land_hard": cam.bump(0.35); _rumble(0.4, 0.1, 0.08)
 			&"dash", &"boost", &"sling", &"spring": cam.bump(0.3); _rumble(0.2, 0.5, 0.14)
 			&"lost": cam.snap(player)
 	player.events.clear()
+	for e: Array in world.events:
+		sfx.play(e[0])
+		fx.burst(path.to3(e[1]), e[0])
+	world.events.clear()
 
 func _rumble(weak: float, strong: float, t: float) -> void:
 	for id in Input.get_connected_joypads():
@@ -194,6 +226,10 @@ func _advance(dt: float) -> void:
 		player.respawn()
 	_tick(dt)
 	_react()
+	if player.finished:
+		_done += dt
+		if _done > 1.0 and Input.is_action_just_pressed("jump"):
+			_next()
 
 func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("fullscreen"):

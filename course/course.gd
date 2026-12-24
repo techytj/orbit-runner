@@ -8,6 +8,7 @@ var at := Vector2.ZERO
 var _c: Terrain.Chain
 var _z := 0.0
 var _half := 2.2
+var cliff := 0.0      # depth of the land, 0 for thin tracks
 
 func _init() -> void:
 	begin(Vector2.ZERO)
@@ -16,10 +17,15 @@ func begin(p: Vector2) -> void:
 	end()
 	at = p
 	_c = Terrain.Chain.new()
+	if cliff > 0.0:
+		_push(p - Vector2(0, cliff))
+		_c.base = p.y - cliff
 	_push(p)
 
 func end() -> void:
 	if _c != null and _c.pts.size() > 1:
+		if cliff > 0.0 and _c.base < INF:
+			_push(Vector2(at.x, _c.base))
 		w.terrain.add(_c)
 	_c = null
 
@@ -104,6 +110,42 @@ func planet(p: Vector2, r: float, reach := 7.0) -> void:
 		c.pts.append(p + Vector2.from_angle(PI / 2.0 - TAU * i / n) * r)
 		c.z.append(0.0); c.half.append(1.6)
 	w.planets.append({pos = p, r = r, reach = reach, chain = w.terrain.add(c)})
+
+const TILE := 1.2
+
+## A row of blocks: ? dust pod, 5 pod with five dust, P power-up pod, b brick, # solid, space for a hole.
+## p is the bottom left corner.
+func row(p: Vector2, tiles: String) -> void:
+	for i in tiles.length():
+		var k := tiles[i]
+		if k == " ":
+			continue
+		var at_p := p + Vector2(i * TILE, 0)
+		var c := Terrain.Chain.new()
+		c.closed = true
+		c.kind = "block"
+		for q: Vector2 in [Vector2(0, TILE), Vector2(TILE, TILE), Vector2(TILE, 0), Vector2.ZERO]:
+			c.pts.append(at_p + q); c.z.append(0.0); c.half.append(0.6)
+		c.block = w.blocks.size()
+		w.blocks.append({rect = Rect2(at_p, Vector2(TILE, TILE)), kind = {"b": "brick", "#": "pod"}.get(k, "pod"),
+			item = "power" if k == "P" else "dust", done = {"5": 5, "#": 0, "b": 0}.get(k, 1), bump = 0.0, chain = w.terrain.add(c)})
+
+func mover(a: Vector2, b: Vector2, secs: float, width := 4.0) -> void:
+	var c := Terrain.Chain.new()
+	c.one_way = true
+	c.kind = "mover"
+	for x in [-0.5, 0.5]:
+		c.pts.append(a + Vector2(x * width, 0)); c.z.append(0.0); c.half.append(1.4)
+	w.movers.append({chain = w.terrain.add(c, true), a = a, b = b, secs = secs, half = width * 0.5})
+
+func creature(kind: String, p: Vector2, dir := -1.0) -> void:
+	w.spawn(kind, p + Vector2(0, 0.45), dir)
+
+func wormhole(p: Vector2, to: Vector2) -> void:
+	w.warps.append({pos = p + Vector2(0, 0.45), to = to})
+
+func medal(p: Vector2) -> void:
+	w.medals.append({pos = p, taken = false})
 
 func anchor(p: Vector2, reach := 8.0) -> void:
 	w.anchors.append({pos = p, reach = reach})

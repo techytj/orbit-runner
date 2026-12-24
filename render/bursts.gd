@@ -1,0 +1,59 @@
+class_name Bursts
+extends Node3D
+## Short particle bursts: dust, sparks, brick chips.
+
+var _pool: Array[GPUParticles3D] = []
+var _next := 0
+
+func _ready() -> void:
+	for i in 14:
+		var g := GPUParticles3D.new()
+		g.one_shot = true
+		g.emitting = false
+		g.explosiveness = 0.95
+		g.process_material = ParticleProcessMaterial.new()
+		add_child(g)
+		_pool.append(g)
+
+func burst(at: Vector3, kind: StringName) -> void:
+	var g := _pool[_next]
+	_next = (_next + 1) % _pool.size()
+	var m: ParticleProcessMaterial = g.process_material
+	m.spread = 180.0
+	m.direction = Vector3.UP
+	m.gravity = Vector3(0, -14, 0)
+	m.damping_min = 1.0; m.damping_max = 3.0
+	m.scale_min = 0.4; m.scale_max = 1.0
+	var curve := Curve.new()
+	curve.add_point(Vector2(0, 1)); curve.add_point(Vector2(1, 0))
+	var ct := CurveTexture.new()
+	ct.curve = curve
+	m.scale_curve = ct
+	var col := Color(1.0, 0.8, 0.4)
+	var size := 0.09
+	g.amount = 14
+	g.lifetime = 0.55
+	m.initial_velocity_min = 2.0; m.initial_velocity_max = 6.0
+	match kind:
+		&"crumble": col = Color(0.55, 0.36, 0.30); size = 0.24; g.amount = 18; m.initial_velocity_max = 8.0; g.lifetime = 0.8
+		&"pop": col = Color(0.80, 0.55, 1.0); g.amount = 20
+		&"pod_item", &"power": col = Color(0.5, 0.8, 1.0); g.amount = 26; m.gravity = Vector3(0, 2, 0)
+		&"medal": col = Color(0.6, 1.0, 0.95); g.amount = 34; size = 0.12; m.gravity = Vector3.ZERO; g.lifetime = 0.9
+		&"spark": col = Color(1.0, 0.5, 0.15)
+		&"land": col = Color(0.65, 0.68, 0.80); g.amount = 8; m.initial_velocity_max = 2.5; m.gravity = Vector3(0, 1, 0); g.lifetime = 0.4
+		&"warp": col = Color(0.65, 0.45, 1.0); g.amount = 40; m.gravity = Vector3(0, 6, 0); g.lifetime = 0.8
+	var q: PrimitiveMesh = BoxMesh.new() if kind == &"crumble" else SphereMesh.new()
+	if q is BoxMesh:
+		q.size = Vector3.ONE * size
+	else:
+		q.radius = size; q.height = size * 2.0; q.radial_segments = 8; q.rings = 4
+	var sm := StandardMaterial3D.new()
+	sm.albedo_color = col
+	if kind != &"crumble" and kind != &"land":
+		sm.emission_enabled = true
+		sm.emission = col
+		sm.emission_energy_multiplier = 2.5
+	q.material = sm
+	g.draw_pass_1 = q
+	g.position = at
+	g.restart()

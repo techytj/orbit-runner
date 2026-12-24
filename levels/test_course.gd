@@ -81,6 +81,7 @@ static func build() -> WorldSim:
 	c.wall(9)
 	c.flat(24)
 	c.w.goal_x = c.at.x - 12.0
+	c.w.goal_y = c.at.y
 	c.flat(20)
 	c.wall(14)
 	c.end()

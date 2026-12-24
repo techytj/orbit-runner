@@ -15,6 +15,10 @@ class Chain:
 	var closed := false
 	var one_way := false
 	var kind := "ground"
+	var solid := true
+	var base := INF                    # solid land is drawn down to this height
+	var block := -1                    # index in WorldSim.blocks
+	var vel := Vector2.ZERO            # for moving platforms
 	var loops: Array[Dictionary] = []  # {u0, um, u1, x, r, id}
 
 	func finish() -> void:
@@ -45,12 +49,16 @@ class Chain:
 
 var chains: Array[Chain] = []
 var loops: Array[Dictionary] = []
+var movers: Array[int] = []
 var _grid := {}   # column -> PackedInt32Array of chain, segment, chain, segment...
 
-func add(c: Chain) -> int:
+func add(c: Chain, moves := false) -> int:
 	c.finish()
 	var id := chains.size()
 	chains.append(c)
+	if moves:
+		movers.append(id)
+		return id
 	for l in c.loops:
 		l.id = loops.size()
 		loops.append(l)
@@ -76,16 +84,21 @@ func loop_half(c: Chain, i: int) -> Array:
 func contacts(p: Vector2, r: float, sides: PackedInt32Array, skip_chain := -1) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	var seen := {}
+	var cells: Array[PackedInt32Array] = []
 	for col in range(floori((p.x - r) / CELL), floori((p.x + r) / CELL) + 1):
-		if not _grid.has(col):
-			continue
-		var cell: PackedInt32Array = _grid[col]
+		if _grid.has(col):
+			cells.append(_grid[col])
+	for id in movers:
+		cells.append(PackedInt32Array([id, 0]))
+	for cell in cells:
 		for k in range(0, cell.size(), 2):
 			var ci := cell[k]
 			if ci == skip_chain:
 				continue
 			var i := cell[k + 1]
 			var c := chains[ci]
+			if not c.solid:
+				continue
 			var a := c.pts[i]
 			var ab := c.pts[i + 1] - a
 			var len_sq := ab.length_squared()
@@ -113,9 +126,13 @@ func contacts(p: Vector2, r: float, sides: PackedInt32Array, skip_chain := -1) -
 ## Height of the first floor under a point, or -INF.
 func floor_below(p: Vector2, reach: float, above := 0.3) -> float:
 	var best := -INF
-	var cell: PackedInt32Array = _grid.get(floori(p.x / CELL), PackedInt32Array())
+	var cell: PackedInt32Array = _grid.get(floori(p.x / CELL), PackedInt32Array()).duplicate()
+	for id in movers:
+		cell.append(id); cell.append(0)
 	for k in range(0, cell.size(), 2):
 		var c := chains[cell[k]]
+		if not c.solid:
+			continue
 		var a := c.pts[cell[k + 1]]
 		var b := c.pts[cell[k + 1] + 1]
 		if b.x <= a.x or p.x < a.x or p.x > b.x:

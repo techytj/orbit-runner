@@ -25,6 +25,15 @@ func _ready() -> void:
 		&"charge": _tone(110, 330, 0.6, 0.2), &"checkpoint": _chord([523, 659, 784], 0.7),
 		&"finish": _chord([523, 659, 784, 1047], 1.6), &"lost": _tone(420, 90, 0.5, 0.3),
 		&"wallrun": _noise(0.18, 1500, 0.2), &"glide": _noise(0.4, 900, 0.14),
+		&"stomp": _tone(520, 180, 0.13, 0.4), &"kick": _tone(300, 700, 0.12, 0.35),
+		&"grab": _tone(500, 620, 0.08, 0.25), &"throw": _noise(0.16, 2200, 0.3),
+		&"twirl": _noise(0.26, 2800, 0.28), &"fire": _tone(900, 260, 0.18, 0.25),
+		&"power": _chord([392, 523, 659, 784, 1047], 0.7), &"hurt": _tone(500, 140, 0.4, 0.35),
+		&"medal": _chord([784, 988, 1175, 1568], 0.9), &"warp": _tone(700, 120, 0.45, 0.3),
+		&"warp_out": _tone(120, 700, 0.4, 0.3), &"clack": _tone(260, 200, 0.07, 0.3),
+		&"crumble": _noise(0.28, 900, 0.7), &"pod_item": _chord([523, 784, 1047], 0.45),
+		&"pod_dust": _chord([1318, 1976], 0.3), &"pop": _tone(700, 240, 0.14, 0.25),
+		&"spark": _noise(0.10, 3000, 0.25),
 		&"dust": _chord([1318, 1976], 0.22),
 	}
 
@@ -68,13 +77,15 @@ func _process(dt: float) -> void:
 	if _dust_t < 0.0:
 		_dust_step = 0
 
-func play(e: StringName) -> void:
+func play(e: StringName, step := 0) -> void:
 	if not _bank.has(e):
 		return
 	var a := _players[_next]
 	_next = (_next + 1) % _players.size()
 	a.stream = _bank[e]
 	a.pitch_scale = randf_range(0.97, 1.03)
+	if e == &"stomp":      # each stomp in a chain rings higher
+		a.pitch_scale = pow(2.0, mini(step, 9) * 2.0 / 12.0)
 	if e == &"dust":
 		a.pitch_scale = pow(2.0, [0, 2, 4, 7, 9, 12][_dust_step % 6] / 12.0)
 		_dust_step = mini(_dust_step + 1, 5)

@@ -3,6 +3,8 @@ extends CanvasLayer
 ## Clean readouts plus a controls strip that follows whichever device was used last.
 
 signal restart
+signal next_course
+var _extra: Label
 var _speed: Label
 var _dust: Label
 var _time: Label
@@ -31,6 +33,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_dust = _label(40, Control.PRESET_TOP_LEFT, Vector2(48, 32))
 	_dust.add_theme_color_override("font_color", Color(1.0, 0.85, 0.5))
+	_extra = _label(30, Control.PRESET_TOP_LEFT, Vector2(48, 88))
 	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 36), HORIZONTAL_ALIGNMENT_CENTER)
 	_speed = _label(40, Control.PRESET_TOP_RIGHT, Vector2(-48, 32), HORIZONTAL_ALIGNMENT_RIGHT)
 	_help = _label(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -62), HORIZONTAL_ALIGNMENT_CENTER)
@@ -50,7 +53,7 @@ func _make_pause() -> void:
 	box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
-	for item: Array in [["Resume", func() -> void: toggle_pause()], ["Start again", func() -> void: toggle_pause(); restart.emit()], ["Quit", func() -> void: get_tree().quit()]]:
+	for item: Array in [["Resume", func() -> void: toggle_pause()], ["Start again", func() -> void: toggle_pause(); restart.emit()], ["Next course", func() -> void: toggle_pause(); next_course.emit()], ["Quit", func() -> void: get_tree().quit()]]:
 		var b := Button.new()
 		b.text = item[0]
 		b.custom_minimum_size = Vector2(380, 68)
@@ -86,7 +89,11 @@ func _input(e: InputEvent) -> void:
 func update(p: PlayerSim, secs: float) -> void:
 	_dust.text = "✦ %d" % p.dust
 	_speed.text = "%d m/s" % roundi(p.speed())
+	var slots := ""
+	for m in p.world.medals:
+		slots += "★" if m.taken else "☆"
+	_extra.text = slots + ("\nSpare: %s" % ["", "Star core", "Solar"][p.reserve] if p.reserve > 0 else "")
 	_time.text = "%d:%05.2f" % [int(secs) / 60, fmod(secs, 60.0)]
-	_help.text = "A Jump / Glide     X Strike     B or RB Dash / Roll     RT Orbit     Stick down Roll / Slam     Menu Pause" if pad \
-		else "←→ or A D Run     Space Jump / Glide     J Strike     K Dash / Roll     L Orbit     ↓ or S Roll / Slam     Esc Pause"
-	_done.text = "Course complete\n%s" % _time.text if p.finished else ""
+	_help.text = "A Jump / Glide     X Strike / Carry     B or RB Run / Dash     RT Orbit     Down Roll / Slam / Enter     Menu Pause" if pad \
+		else "←→ or A D Run     Space Jump / Glide     J Strike / Carry     K or Shift Run / Dash     L Orbit     ↓ or S Roll / Slam / Enter     Esc Pause"
+	_done.text = "%s\n%s   +%d\n%s" % ["Star caught!" if p.bonus == 50 else "Course complete", _time.text, p.bonus, "A for the next course" if pad else "Space for the next course"] if p.finished else ""

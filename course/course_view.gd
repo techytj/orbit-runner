@@ -9,6 +9,14 @@ var _dust: Array[MeshInstance3D] = []
 var _targets: Array[Node3D] = []
 var _anchors: Array[Node3D] = []
 var _flags: Array[MeshInstance3D] = []
+var _blocks: Array[MeshInstance3D] = []
+var _creatures: Array[CreatureView] = []
+var _movers: Array[MeshInstance3D] = []
+var _medals: Array[Node3D] = []
+var _warps: Array[Node3D] = []
+var _shots: Array[MeshInstance3D] = []
+var _star: Node3D
+var _shot_mesh: SphereMesh
 
 static func glow(c: Color, e := 2.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -25,7 +33,9 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://render/grid.gdshader")
 	for c in w.terrain.chains:
-		_chain(c)
+		if c.block < 0 and c.kind != "mover":
+			_chain(c)
+	_platforming()
 	var dust_mesh := SphereMesh.new()
 	dust_mesh.radius = 0.16; dust_mesh.height = 0.32
 	dust_mesh.radial_segments = 12; dust_mesh.rings = 6
@@ -79,7 +89,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		var l := Label3D.new()
 		l.text = s.text
 		l.font_size = 96
-		l.pixel_size = 0.0075
+		l.pixel_size = 0.0062
 		l.outline_size = 0
 		l.modulate = Color(0.86, 0.93, 1.0, 0.92)
 		add_child(l)
@@ -90,8 +100,81 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		gate.inner_radius = 2.8; gate.outer_radius = 3.1
 		gate.material = glow(Color(1.0, 0.85, 0.45), 2.5)
 		var y := w.terrain.floor_below(Vector2(w.goal_x, 200), 500)
+		w.goal_y = y
+		_star = _mesh(_star_mesh(0.8, Color(1.0, 0.85, 0.45)), Vector3.ZERO)
 		var g := _mesh(gate, path.to3(Vector2(w.goal_x, y + 1.6)))
 		g.basis = Basis(Vector3.UP, path.yaw(w.goal_x)) * Basis(Vector3.BACK, PI / 2.0)
+
+static func _star_mesh(r: float, col: Color) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 8:
+		var a := Vector3(sin(TAU * i / 8.0), cos(TAU * i / 8.0), 0) * (r if i % 2 == 0 else r * 0.36)
+		var b := Vector3(sin(TAU * (i + 1) / 8.0), cos(TAU * (i + 1) / 8.0), 0) * (r if i % 2 == 1 else r * 0.36)
+		for s: float in [1.0, -1.0]:
+			var tip := Vector3(0, 0, r * 0.26 * s)
+			for v: Vector3 in ([tip, a, b] if s > 0.0 else [tip, b, a]):
+				st.add_vertex(v)
+	st.generate_normals()
+	st.set_material(glow(col, 1.4))
+	return st.commit()
+
+func _platforming() -> void:
+	for b in w.blocks:
+		var box := BoxMesh.new()
+		box.size = Vector3.ONE * Course.TILE * 0.985
+		var m := ShaderMaterial.new()
+		m.shader = load("res://render/block.gdshader")
+		var n := _mesh(box, path.to3(b.rect.get_center()))
+		n.rotation.y = path.yaw(b.rect.get_center().x)
+		n.material_override = m
+		_blocks.append(n)
+	for v in w.movers:
+		var slab := BoxMesh.new()
+		slab.size = Vector3(v.half * 2.0, 0.35, 2.6)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.86, 0.88, 0.95)
+		m.roughness = 0.35
+		slab.material = m
+		var n := _mesh(slab, Vector3.ZERO)
+		var strip := BoxMesh.new()
+		strip.size = Vector3(v.half * 2.0 + 0.04, 0.09, 2.66)
+		strip.material = glow(Color(0.35, 0.8, 1.0), 1.8)
+		var k := MeshInstance3D.new()
+		k.mesh = strip
+		n.add_child(k)
+		_movers.append(n)
+	for v in w.medals:
+		var n := Node3D.new()
+		add_child(n)
+		n.position = path.to3(v.pos)
+		var a := MeshInstance3D.new()
+		a.mesh = _star_mesh(0.62, Color(0.45, 1.0, 0.92))
+		n.add_child(a)
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.72; ring.outer_radius = 0.84
+		ring.material = CreatureView.mat("gold", Color(1.0, 0.72, 0.28), 0.25, 0.5, 0.8)
+		var r := MeshInstance3D.new()
+		r.mesh = ring
+		r.rotation.x = PI / 2.0
+		n.add_child(r)
+		_medals.append(n)
+	for v in w.warps:
+		for at: Vector2 in [v.pos - Vector2(0, 0.40), v.to + Vector2(0, 0.05)]:
+			var n := Node3D.new()
+			add_child(n)
+			n.position = path.to3(at)
+			for k in 3:
+				var ring := TorusMesh.new()
+				ring.outer_radius = 1.05 - k * 0.27; ring.inner_radius = ring.outer_radius - 0.10
+				ring.material = glow(Color(0.62, 0.38, 1.0).lerp(Color(0.4, 0.8, 1.0), k / 2.0), 1.8)
+				var r := MeshInstance3D.new()
+				r.mesh = ring
+				r.position.y = k * 0.03
+				n.add_child(r)
+			_warps.append(n)
+	_shot_mesh = _ball(0.2)
+	_shot_mesh.material = glow(Color(1.0, 0.45, 0.10), 4.0)
 
 func _ball(r: float) -> SphereMesh:
 	var m := SphereMesh.new()
@@ -136,17 +219,22 @@ func _chain(c: Terrain.Chain) -> void:
 		for k in 2:
 			var q := c.pts[i + k]
 			N.append(path.dir3(ends[k], q.x))
+			var under := q - ends[k] * thick
+			if c.base < INF:
+				under = Vector2(q.x, c.base)
 			for sgn in [1.0, -1.0]:
 				P.append(path.to3(q, c.z[i + k] + sgn * c.half[i + k]))
-				L.append(path.to3(q - ends[k] * thick, c.z[i + k] + sgn * c.half[i + k]))
+				L.append(path.to3(under, c.z[i + k] + sgn * c.half[i + k]))
 		var u0 := c.cum[i]; var u1 := c.cum[i + 1]
 		var h0 := c.half[i]; var h1 := c.half[i + 1]
 		_quad(st, [P[0], P[1], P[3], P[2]], [N[0], N[0], N[1], N[1]], [Vector2(u0, h0), Vector2(u0, -h0), Vector2(u1, -h1), Vector2(u1, h1)], tint)
-		if c.closed:
+		if c.closed or (c.base < INF and absf(n.y) < 0.2):
 			continue
 		var s0 := path.side(c.pts[i].x); var s1 := path.side(c.pts[i + 1].x)
 		var dark := Color(0.7, 0.72, 0.8, 0.3)
-		_quad(st, [P[0], P[2], L[2], L[0]], [s0, s1, s1, s0], [Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, thick), Vector2(u0, thick)], dark)
+		var d0 := thick if c.base == INF else c.pts[i].y - c.base
+		var d1 := thick if c.base == INF else c.pts[i + 1].y - c.base
+		_quad(st, [P[0], P[2], L[2], L[0]], [s0, s1, s1, s0], [Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, d1), Vector2(u0, d0)], dark)
 		_quad(st, [P[1], P[3], L[3], L[1]], [-s0, -s1, -s1, -s0], [Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, thick), Vector2(u0, thick)], dark)
 		_quad(st, [L[0], L[1], L[3], L[2]], [-N[0], -N[0], -N[1], -N[1]], [Vector2(u0, h0), Vector2(u0, -h0), Vector2(u1, -h1), Vector2(u1, h1)], dark)
 	if c.closed:
@@ -175,6 +263,47 @@ func _process(dt: float) -> void:
 		n.rotation += Vector3(0.7, 1.3, 0) * dt
 	for n in _anchors:
 		n.rotate_object_local(Vector3.BACK, dt * 0.8)
+	for i in _blocks.size():
+		var b: Dictionary = w.blocks[i]
+		var n := _blocks[i]
+		n.visible = b.kind != "gone"
+		n.position = path.to3(b.rect.get_center() + Vector2(0, sin(b.bump * PI) * 0.35))
+		n.scale = Vector3.ONE * (1.0 + sin(b.bump * PI) * 0.12)
+		var look := 1 if b.kind == "brick" else (0 if b.done > 0 else 2)
+		if n.get_meta("look", -1) != look:
+			n.set_meta("look", look)
+			var m: ShaderMaterial = n.material_override
+			m.set_shader_parameter("kind", look)
+			m.set_shader_parameter("body", [Color(0.13, 0.20, 0.62), Color(0.40, 0.44, 0.60), Color(0.30, 0.30, 0.40)][look])
+	while _creatures.size() < w.creatures.size():
+		var v := CreatureView.new()
+		add_child(v)
+		_creatures.append(v)
+	for i in _creatures.size():
+		_creatures[i].visible = i < w.creatures.size()
+		if i < w.creatures.size():
+			_creatures[i].c = w.creatures[i]
+			_creatures[i].update(path, dt)
+	for i in _movers.size():
+		var c := w.terrain.chains[w.movers[i].chain]
+		var mid := (c.pts[0] + c.pts[1]) * 0.5
+		_movers[i].position = path.to3(mid - Vector2(0, 0.175))
+		_movers[i].rotation.y = path.yaw(mid.x)
+	for i in _medals.size():
+		_medals[i].visible = not w.medals[i].taken
+		_medals[i].rotation.y += dt * 2.2
+	for n in _warps:
+		n.rotation.y += dt * 1.5
+		n.scale = Vector3.ONE * (1.0 + sin(w.time * 3.0) * 0.05)
+	while _shots.size() < w.shots.size():
+		_shots.append(_mesh(_shot_mesh, Vector3.ZERO))
+	for i in _shots.size():
+		_shots[i].visible = i < w.shots.size()
+		if i < w.shots.size():
+			_shots[i].position = path.to3(w.shots[i].pos)
+	if _star:
+		_star.position = path.to3(Vector2(w.goal_x, w.goal_bar))
+		_star.rotation.y = path.yaw(w.goal_x) + sin(w.time * 2.0) * 0.6
 	for i in _flags.size():
 		if w.checkpoints[i].lit:
 			(_flags[i].mesh as BoxMesh).material = glow(Color(0.4, 1.0, 0.7), 2.5)

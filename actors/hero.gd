@@ -42,6 +42,11 @@ var _tv: Array[Vector3] = []
 var _trail: Array[Vector3] = []
 var _trail_age: Array[float] = []
 var _ribbon := ImmediateMesh.new()
+var _model: Node3D
+var _light: OmniLight3D
+var _size := 0.82
+var _heat := 0.0
+var _suit: Array = []       # [material, own colour, colour when solar]
 
 func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	p = sim
@@ -51,6 +56,7 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	add_child(_pivot)
 	var model := MODEL.instantiate()
 	model.position.y = -PlayerSim.R
+	_model = model
 	_pivot.add_child(model)
 	sk = model.find_children("*", "Skeleton3D", true, false)[0]
 	for i in sk.get_bone_count():
@@ -61,6 +67,14 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 		_rest[n] = [pb, sk.get_bone_rest(i).basis.orthonormalized()]
 		_now[n] = Vector3.ZERO
 		_want[n] = Vector3.ZERO
+	var mesh: MeshInstance3D = model.find_children("*", "MeshInstance3D", true, false)[0]
+	for i in mesh.mesh.get_surface_count():
+		var own := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+		var hot: Variant = {"hood": Color(0.95, 0.90, 0.80), "suit": Color(0.70, 0.26, 0.03)}.get(own.resource_name)
+		if hot != null:
+			own = own.duplicate()
+			mesh.set_surface_override_material(i, own)
+			_suit.append([own, own.albedo_color, hot])
 	_hip_rest = sk.get_bone_rest(_bone.hips).origin
 	_foot_y = sk.get_bone_global_rest(_bone.foot_L).origin.y
 	for i in 5:
@@ -76,6 +90,7 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	light.omni_range = 4.5
 	light.position = Vector3(0.6, 0.7, 1.5)
 	add_child(light)
+	_light = light
 	var r := MeshInstance3D.new()
 	r.mesh = _ribbon
 	r.top_level = true
@@ -97,7 +112,8 @@ func remember() -> void:
 
 func react(e: StringName) -> void:
 	match e:
-		&"jump", &"walljump", &"spring", &"hit": _squash_v = 4.5
+		&"jump", &"walljump", &"spring", &"hit", &"stomp": _squash_v = 4.5
+		&"power": _squash_v = 7.0
 		&"jump3": _squash_v = 6.0; _flip = TAU
 		&"land": _squash_v = -2.5; _land = 0.5
 		&"land_hard", &"slam": _squash_v = -5.5; _land = 1.0
@@ -112,6 +128,7 @@ func state() -> String:
 	match p.mode:
 		PlayerSim.ORBIT: return "orbit"
 		PlayerSim.HOMING: return "strike"
+		PlayerSim.WARP: return "ball"
 		PlayerSim.POUND: return "ball" if p._float > 0.0 else "pound"
 		PlayerSim.AIR:
 			if p.gliding: return "glide"
@@ -262,6 +279,15 @@ func _pose(s: String) -> void:
 			_pair("forearm", Vector3(-1.35, 0, 0.9), Vector3(0, 0, 0.2))
 			_pair("thigh", Vector3(0.15, 0, 0.05), Vector3(-0.15, 0, 0.0))
 
+## Arms out in front when carrying, wide when spinning.
+func _hold() -> void:
+	if not p.carry.is_empty():
+		_both("arm", Vector3(-0.35, 0, 1.45))
+		_both("forearm", Vector3(-0.35, 0.3, 0.25))
+	elif p.twirl > 0.0:
+		_pair("arm", Vector3(1.1, 0, 0), Vector3(-1.1, 0, 0))
+		_both("forearm", Vector3(0.3, 0, 0))
+
 func update(f: float, dt: float) -> void:
 	_clock += dt
 	dt = minf(dt, 0.05)
@@ -290,14 +316,26 @@ func update(f: float, dt: float) -> void:
 	else:
 		_spin = lerpf(_spin - TAU * roundf(_spin / TAU), 0.0, 1.0 - exp(-14.0 * dt))
 	_flip = move_toward(_flip, 0.0, 13.0 * dt) if not ground else 0.0
-	var rot := Basis(Vector3.BACK, _spin)
+	var yaw_spin := (1.0 - p.twirl / 0.32) * TAU * 2.0 if p.twirl > 0.0 else 0.0
+	var rot := Basis(Vector3.UP, yaw_spin) * Basis(Vector3.BACK, _spin)
+	# small until powered up; growing and shrinking pops between sizes
+	_size = lerpf(_size, 0.82 if p.power == 0 else 1.0, 1.0 - exp(-14.0 * dt))
+	var shown := _size
+	if p.mode == PlayerSim.WARP:
+		shown *= maxf(absf(p.warp_t * 2.0 - 1.0), 0.02)
+	_heat = move_toward(_heat, 1.0 if p.power == 2 else 0.0, dt * 4.0)
+	for s2: Array in _suit:
+		s2[0].albedo_color = (s2[1] as Color).lerp(s2[2], _heat)
+	_light.light_color = Color(0.75, 0.85, 1.0).lerp(Color(1.0, 0.55, 0.25), _heat)
+	_model.visible = p.hurt_t <= 0.0 or fmod(p.hurt_t, 0.14) < 0.09
 	var mid := Vector3(0, 0.13, 0)      # spin round his middle, not his feet
 	var low := Vector3(0, -0.10, 0) if balled else Vector3.ZERO
-	_pivot.transform = Transform3D(rot.scaled(Vector3(1.0 / sqrt(tall), tall, 1.0 / sqrt(tall))), mid - rot * mid + low + Vector3(shiver, (tall - 1.0) * 0.45, 0))
+	_pivot.transform = Transform3D(rot.scaled(Vector3(1.0 / sqrt(tall), tall, 1.0 / sqrt(tall)) * shown), (mid - rot * mid) * shown + low + Vector3(shiver, (tall * shown - 1.0) * PlayerSim.R, 0))
 
 	# limbs
 	_phase = fmod(_phase + clampf(absf(p.gs) * 1.55, 3.0, 27.0) * dt * signf(p.gs * p.facing + 0.001), TAU)
 	_pose(s)
+	_hold()
 	_land = move_toward(_land, 0.0, dt * 4.5)
 	if ground and not balled and s != "run":
 		_want.spine += Vector3(0, 0, -0.5 * _land)
