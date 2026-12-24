@@ -93,6 +93,60 @@ func platform(p: Vector2, width: float) -> void:
 		c.pts.append(p + Vector2(width * i, 0)); c.z.append(0.0); c.half.append(1.6)
 	w.terrain.add(c)
 
+## Start a piece of solid land (or, with depth 0, a thin stone track).
+func land(p: Vector2, depth := 16.0) -> void:
+	end()
+	cliff = depth
+	begin(p)
+
+## A platform that drops away just after you land on it.
+func crumble(p: Vector2, width := 3.0) -> void:
+	platform(p, width)
+	w.terrain.chains[-1].kind = "crumble"
+	w.crumbles.append({chain = w.terrain.chains.size() - 1, t = 0.0})
+
+## A platform that is only there on some beats of the music.
+func pulse(p: Vector2, width: float, on: float, length := 2.0, beats := 4.0) -> void:
+	platform(p, width)
+	w.terrain.chains[-1].kind = "pulse"
+	w.pulses.append({chain = w.terrain.chains.size() - 1, on = on, len = length, beats = beats})
+
+## A grind rail through some points.
+func rail(points: Array[Vector2]) -> void:
+	var c := Terrain.Chain.new()
+	c.one_way = true
+	c.kind = "rail"
+	var n := points.size()
+	for i in n - 1:
+		var a := points[maxi(i - 1, 0)]
+		var b := points[i]
+		var d := points[i + 1]
+		var e := points[mini(i + 2, n - 1)]
+		var steps := maxi(ceili(b.distance_to(d) / STEP), 2)
+		for k in steps:
+			c.pts.append(b.cubic_interpolate(d, a, e, float(k) / steps))
+	c.pts.append(points[n - 1])
+	for i in c.pts.size():
+		c.z.append(0.0); c.half.append(0.12)
+	w.terrain.add(c)
+
+func hazard(p: Vector2, r := 0.55) -> void:
+	w.hazards.append({pos = p, r = r, a = p, b = p, secs = 0.0})
+
+func hazard_move(a: Vector2, b: Vector2, secs: float, r := 0.6) -> void:
+	w.hazards.append({pos = a, r = r, a = a, b = b, secs = secs})
+
+## An arena between two gates: the first shuts behind you, the second opens when the boss falls.
+func boss(p: Vector2, width: float) -> void:
+	block(p + Vector2(-1.5, 0), Vector2(1.5, 14))
+	var gate := w.terrain.chains.size() - 1
+	block(p + Vector2(width, 0), Vector2(1.5, 14))
+	w.terrain.chains[gate].kind = "gate"
+	w.terrain.chains[gate + 1].kind = "gate"
+	w.terrain.chains[gate].solid = false
+	var home := p + Vector2(width * 0.62, 9.0)
+	w.boss = {pos = home, home = home, r = 1.9, floor = p.y, x0 = p.x, x1 = p.x + width, hp = 3, state = "sleep", t = 0.0, vy = 0.0, gate = gate, exit = gate + 1}
+
 func block(p: Vector2, size: Vector2) -> void:
 	var c := Terrain.Chain.new()
 	c.closed = true

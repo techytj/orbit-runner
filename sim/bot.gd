@@ -4,6 +4,7 @@ extends RefCounted
 
 var _hold := 0.0
 var _strike := false
+var _way := 0.0
 
 func think(p: PlayerSim, dt: float) -> PlayerInput:
 	var w := p.world
@@ -17,6 +18,8 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 	if p.wall_t > 0.0 and w.terrain.floor_below(p.pos, 14.0) == -INF and w.terrain.floor_below(p.pos + Vector2(0.8, 3.0), 3.4) == -INF and p.world.goal_bar != 0.0 and not w.creatures.is_empty():
 		i.x = -0.3      # missed the ledge: let go
 		return i
+	if not w.boss.is_empty() and w.boss.state != "dead" and p.pos.x > w.boss.x0 + 4.0:
+		return _fight(p, i)
 	match p.mode:
 		PlayerSim.GROUND:
 			var c := w.terrain.chains[p.chain]
@@ -27,6 +30,15 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 				var ahead := p.pos + Vector2(0.6 + p.gs * 0.06, 0.0)
 				if w.terrain.floor_below(ahead + Vector2(0, 0.4), 5.0, 9.0 if p.gs > 11.0 else 0.3) == -INF:
 					_hold = 0.4
+			if w.terrain.chains[p.chain].kind != "rail":
+				for h in w.hazards:
+					var gap: Vector2 = h.pos - p.pos
+					if gap.x > 0.0 and gap.x < 1.4 + p.gs * 0.16 and gap.y < 2.4 and gap.y > -1.2:
+						if h.secs > 0.0:
+							i.x = 0.0 if gap.x > 1.6 else -1.0      # wait for it to clear
+							i.dash = false
+							return i
+						if _hold <= 0.0: _hold = 0.3
 			for e in w.creatures:      # hop onto anything in the way
 				var gap: Vector2 = e.pos - p.pos
 				if e.alive and not e.kind in WorldSim.FRIENDLY and gap.x > 0.0 and gap.x < 1.8 + p.gs * 0.22 and absf(gap.y) < 1.2 and _hold <= 0.0:
@@ -54,6 +66,13 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 			if p.world.planets.is_empty() and p.vel.y < -3.0 and w.terrain.floor_below(p.pos, 14.0) == -INF and p.wall_t <= 0.0 and w.find_anchor(p.pos) < 0 and w.find_target(p.pos, Vector2(1, 0), 12.0).is_empty():
 				i.jump = p.gliding or not p._was.jump      # nothing below: glide
 				return i
+			if p.vel.y < 3.0 and p.up.y > 0.99 and not p.gliding and not w.creatures.is_empty() and w.find_anchor(p.pos) < 0:
+				if not _lands(p, 0.0):      # would miss: brake just enough to come down on something
+					for t: float in [0.08, 0.16, 0.26, 0.4, 0.6]:
+						if _lands(p, t):
+							i.x = -1.0
+							i.dash = false
+							return i
 			var a := w.find_anchor(p.pos)
 			if a >= 0 and w.anchors[a].pos.x > p.pos.x - 0.5 and p.vel.y < 6.0:
 				i.orbit = true
@@ -69,3 +88,52 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 			i.orbit = not (p.pos.x > at.x and p.vel.x > 0.0 and p.vel.y > p.vel.x * 0.7) \
 				and not (p.orbit_dir < 0.0 and p.pos.x < at.x and p.vel.x > 0.0 and p.vel.y > 0.0 and p.vel.y < p.vel.x * 1.1)
 	return i
+
+## Dodge the drop, jump the waves, then land on it while it lies open.
+func _fight(p: PlayerSim, i: PlayerInput) -> PlayerInput:
+	var b := p.world.boss
+	var gap: float = b.pos.x - p.pos.x
+	i.dash = false
+	i.jump = _hold > 0.0
+	i.x = 0.0
+	if b.state == "open" and b.t > 0.15:
+		i.x = signf(gap) if absf(gap) > 0.5 else 0.0
+		if p.mode == PlayerSim.GROUND and absf(gap) <= 2.9 and _hold <= 0.0: i.x = -signf(gap + 0.01)      # too close: back off for a run-up
+		if p.mode == PlayerSim.GROUND and absf(gap) < 4.5 and absf(gap) > 2.9 and _hold <= 0.0 and not p._was.jump:
+			_hold = 0.46
+	elif b.state != "hit":
+		var mid: float = (b.x0 + b.x1) * 0.5
+		if b.state == "hover":
+			_way = 0.0
+		if b.state == "hover":      # wait in the middle, where there is room both ways
+			i.x = clampf((mid - p.pos.x) * 0.5, -1.0, 1.0) if absf(mid - p.pos.x) > 1.0 else 0.0
+		elif absf(gap) < 5.0:
+			if _way == 0.0:
+				_way = (-signf(gap) if absf(gap) > 1.0 else 1.0)
+				if p.pos.x + _way * 7.0 < b.x0 or p.pos.x + _way * 7.0 > b.x1: _way = -_way
+			i.x = _way
+			i.dash = p.gs * i.x > 5.0
+	for v in p.world.waves:
+		var d: float = (p.pos.x - v.pos.x) * v.dir
+		if d > 0.0 and d < 3.2 and p.mode == PlayerSim.GROUND and _hold <= 0.0 and not p._was.jump:
+			_hold = 0.3
+	i.jump = _hold > 0.0
+	return i
+
+## Would braking for this long, then carrying on, bring him down on solid ground?
+func _lands(p: PlayerSim, brake: float) -> bool:
+	var at := p.pos
+	var v := p.vel
+	const H := 0.04
+	for n in 32:
+		if n * H < brake:
+			v.x = move_toward(v.x, -8.0, 34.0 * H)
+		v.y = maxf(v.y - (48.0 if v.y < 0.0 else 38.0) * H, -32.0)
+		at += v * H
+		if v.y < 0.0:
+			var f := p.world.terrain.floor_below(at, 0.45, -v.y * H)
+			if f > -INF and p.world.terrain.floor_below(at - Vector2(0.35, 0), 0.6, -v.y * H) > -INF:
+				return true
+		if at.y < p.world.kill_y:
+			return false
+	return false

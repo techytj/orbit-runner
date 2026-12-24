@@ -18,6 +18,15 @@ var movers: Array[Dictionary] = []    # {chain, a, b, secs, half}
 var warps: Array[Dictionary] = []     # {pos, to}
 var medals: Array[Dictionary] = []    # {pos, taken}
 var shots: Array[Dictionary] = []     # {pos, vel, t}
+var crumbles: Array[Dictionary] = []  # {chain, t}: falls soon after you step on it, comes back later
+var pulses: Array[Dictionary] = []    # {chain, beats, on, len}: solid only on some beats
+var hazards: Array[Dictionary] = []   # {pos, r, a, b, secs, turn}: hurts to touch
+var waves: Array[Dictionary] = []     # {pos, dir, t}: shock waves along the floor
+var chase := {}                       # {x, from, speed, to}: a wall of light that hunts you
+var boss := {}                        # see _boss
+var bpm := 120.0
+var name := ""
+var theme := "dawn"
 var events: Array = []                # [name, position] for effects and sound
 var watch := 0.0                      # creatures only wake up near this x
 var goal_x := INF
@@ -53,6 +62,8 @@ func step(dt: float) -> void:
 		c.pts[1] = at + Vector2(m.half, 0)
 	for b in blocks:
 		b.bump = maxf(b.bump - dt * 5.0, 0.0)
+	_timed(dt)
+	_boss(dt)
 	_creatures(dt)
 	_shots(dt)
 	for t in targets:
@@ -102,6 +113,13 @@ func spawn(kind: String, pos: Vector2, dir := -1.0, keep := true) -> Dictionary:
 ## After losing a life everything is back in its place. Loose items are gone.
 func reset() -> void:
 	shots.clear()
+	waves.clear()
+	for k in crumbles:
+		k.t = 0.0
+		terrain.chains[k.chain].solid = true
+	if not boss.is_empty() and boss.state != "dead":
+		boss.state = "sleep"; boss.hp = 3; boss.t = 0.0; boss.pos = boss.home
+		terrain.chains[boss.gate].solid = false
 	for i in range(creatures.size() - 1, -1, -1):
 		var c := creatures[i]
 		if c.home == Vector2.INF:
@@ -223,3 +241,95 @@ func bump(i: int, strong: bool) -> void:
 		events.append([&"crumble", top - Vector2(0, 0.6)])
 	else:
 		events.append([&"clack", top])
+
+# ---------------------------------------------------------------- timed things and the boss
+
+func beat() -> float:
+	return time * bpm / 60.0
+
+## The player is standing on this chain.
+func step_on(chain: int) -> void:
+	for k in crumbles:
+		if k.chain == chain and k.t == 0.0:
+			k.t = 0.001
+			events.append([&"crack", (terrain.chains[chain].pts[0] + terrain.chains[chain].pts[1]) * 0.5])
+
+func _timed(dt: float) -> void:
+	for k in crumbles:
+		if k.t > 0.0:
+			var was: float = k.t
+			k.t += dt
+			if was < 0.7 and k.t >= 0.7:
+				terrain.chains[k.chain].solid = false
+				events.append([&"crumble", (terrain.chains[k.chain].pts[0] + terrain.chains[k.chain].pts[1]) * 0.5])
+			elif k.t > 3.4:
+				k.t = 0.0
+				terrain.chains[k.chain].solid = true
+	for k in pulses:
+		terrain.chains[k.chain].solid = fposmod(beat() - k.on, k.beats) < k.len
+	for h in hazards:
+		if h.secs > 0.0:
+			h.pos = h.a.lerp(h.b, 0.5 - 0.5 * cos(time * TAU / h.secs))
+	for i in range(waves.size() - 1, -1, -1):
+		var v := waves[i]
+		v.t += dt
+		v.pos.x += v.dir * 10.0 * dt
+		if v.t > 2.4:
+			waves.remove_at(i)
+	if not chase.is_empty() and watch > chase.from:
+		# keeps up the pressure, but never lets a good run feel hopeless
+		chase.x = maxf(chase.x + chase.speed * dt, minf(watch - 34.0, chase.to))
+		chase.x = minf(chase.x, chase.to)
+
+## The Magnetar hovers over you, drops, sends out shock waves, then lies open for a moment.
+func _boss(dt: float) -> void:
+	if boss.is_empty() or boss.state == "dead":
+		return
+	var b := boss
+	b.t += dt
+	var rage: float = 3 - b.hp
+	match b.state:
+		"sleep":
+			if watch > b.x0 + 5.0:
+				terrain.chains[b.gate].solid = true
+				b.state = "hover"; b.t = 0.0
+				events.append([&"boss_wake", b.pos])
+		"hover":
+			var want := Vector2(clampf(watch, b.x0 + 3.0, b.x1 - 3.0), b.floor + 8.0 + sin(b.t * 3.0) * 0.4)
+			b.pos = b.pos.lerp(want, 1.0 - exp(-(2.4 + rage * 0.7) * dt))
+			if b.t > 2.4 - rage * 0.45:
+				b.state = "warn"; b.t = 0.0
+				events.append([&"boss_warn", b.pos])
+		"warn":
+			b.pos.y += dt * 1.5
+			if b.t > 0.65 - rage * 0.08:
+				b.state = "slam"; b.t = 0.0; b.vy = 0.0
+		"slam":
+			b.vy -= 130.0 * dt
+			b.pos.y += b.vy * dt
+			if b.pos.y <= b.floor + b.r:
+				b.pos.y = b.floor + b.r
+				b.state = "open"; b.t = 0.0
+				events.append([&"boss_slam", b.pos - Vector2(0, b.r)])
+				for d: float in [-1.0, 1.0]:
+					waves.append({pos = Vector2(b.pos.x + d * 1.6, b.floor + 0.35), dir = d, t = 0.0})
+		"open":
+			if b.t > 3.5 - rage * 0.35:
+				b.state = "hover"; b.t = 0.0
+		"hit":
+			b.pos.y += dt * 5.0
+			if b.t > 0.9:
+				b.state = "hover"; b.t = 0.0
+
+func hit_boss() -> void:
+	boss.hp -= 1
+	boss.t = 0.0
+	waves.clear()
+	if boss.hp <= 0:
+		boss.state = "dead"
+		terrain.chains[boss.gate].solid = false
+		terrain.chains[boss.exit].solid = false
+		events.append([&"boss_dead", boss.pos])
+	else:
+		boss.state = "hit"
+		events.append([&"boss_hit", boss.pos])

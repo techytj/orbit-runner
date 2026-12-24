@@ -13,6 +13,7 @@ const RUN_TOP := 14.0          # with the dash button held
 const RIDE_WALK := 10.0
 const RIDE_RUN := 17.0
 const RAM_SPEED := 27.0
+const RAIL_SPEED := 18.0
 const RUN_ACCEL := 26.0
 const BRAKE := 62.0
 const FRICTION := 20.0
@@ -132,7 +133,10 @@ func respawn() -> void:
 	ram = 0.0
 	hurt_t = 1.0
 	world.reset()
+	world.watch = spawn.x
 	pos = spawn
+	if not world.chase.is_empty():
+		world.chase.x = spawn.x - 26.0
 	vel = Vector2.ZERO
 	gs = 0.0
 	mode = AIR
@@ -183,6 +187,8 @@ func step(inp: PlayerInput, dt: float) -> void:
 	if not ride.is_empty():
 		ride.pos = pos
 		ride.dir = facing
+	if mode != WARP:
+		_danger()
 	if pos.y < world.kill_y:
 		respawn()
 	_was.x = inp.x; _was.down = inp.down; _was.jump = inp.jump
@@ -192,7 +198,18 @@ func step(inp: PlayerInput, dt: float) -> void:
 
 func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 	var c := world.terrain.chains[chain]
+	if not c.solid:      # it fell away or blinked out
+		_leave(vel)
+		_coyote = COYOTE
+		return
+	world.step_on(chain)
 	var t := c.tangent(c.seg_at(u))
+	if c.kind == "rail":      # rails carry you along
+		var way := signf(gs) if absf(gs) > 0.5 else facing
+		gs = move_toward(gs, way * RAIL_SPEED, 30.0 * dt) if absf(gs) < RAIL_SPEED else gs
+		rolling = false
+		charging = false
+		facing = way
 	normal = Vector2(-t.y, t.x)
 	var steep := normal.dot(up)
 	var ix := 0.0 if _lock > 0.0 else inp.x
@@ -233,7 +250,7 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 	var top := RUN_TOP if sprint else WALK_TOP
 	if not ride.is_empty():
 		top = RIDE_RUN if sprint else RIDE_WALK
-	if not charging:
+	if not charging and c.kind != "rail":
 		if ix != 0.0 and not rolling:
 			if gs * ix < -0.5:
 				gs = move_toward(gs, 0.0, BRAKE * dt)
@@ -907,3 +924,34 @@ func _smash(hit: Dictionary) -> bool:
 	world.blocks[block].bump = 0.0
 	world.bump(block, true)
 	return true
+
+# ---------------------------------------------------------------- dangers
+
+func _danger() -> void:
+	for h in world.hazards:
+		if pos.distance_to(h.pos) < h.r + R * 0.6:
+			_hurt(signf(pos.x - h.pos.x))
+			return
+	for v in world.waves:
+		if absf(pos.x - v.pos.x) < 0.6 and pos.y < v.pos.y + 0.75 and pos.y > v.pos.y - 0.8:
+			_hurt(v.dir)
+			return
+	if not world.chase.is_empty() and pos.x < world.chase.x and not finished:
+		respawn()
+		return
+	if world.boss.is_empty() or world.boss.state in ["dead", "sleep", "hit"] or (world.boss.state == "hover" and world.boss.t < 0.6):
+		return
+	var b := world.boss
+	if pos.distance_to(b.pos) > b.r + R:
+		return
+	if b.state == "open" and mode != GROUND and pos.y > b.pos.y + b.r * 0.35:
+		world.hit_boss()
+		_leave(Vector2(signf(pos.x - b.pos.x + 0.01) * 5.0, 21.0))
+		hurt_t = maxf(hurt_t, 0.7)
+		events.append(&"stomp")
+	elif b.state == "open":      # its sides are safe while it lies open, just solid
+		var side := signf(pos.x - b.pos.x + 0.001)
+		if mode == GROUND: gs = side * 4.0
+		else: vel.x = side * maxf(absf(vel.x) * 0.4, 3.0)
+	else:
+		_hurt(signf(pos.x - b.pos.x))
