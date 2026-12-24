@@ -43,6 +43,9 @@ var _trail: Array[Vector3] = []
 var _trail_age: Array[float] = []
 var _ribbon := ImmediateMesh.new()
 var _model: Node3D
+var seat := Vector3.ZERO       # set by the ride each frame
+var seat_tilt := 0.0
+var _up := 0.0                 # 0 on foot, 1 in the saddle
 var _light: OmniLight3D
 var _size := 0.82
 var _heat := 0.0
@@ -70,6 +73,9 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	var mesh: MeshInstance3D = model.find_children("*", "MeshInstance3D", true, false)[0]
 	for i in mesh.mesh.get_surface_count():
 		var own := mesh.mesh.surface_get_material(i) as StandardMaterial3D
+		var cloth: Array = {"hood": ["rough_linen", 5.0, 0.9], "suit": ["denim_fabric", 7.0, 0.8], "glove": ["fabric_leather_02", 4.0, 0.9], "armor": ["metal_plate_02", 1.5, 0.35], "gold": ["metal_plate_02", 2.0, 0.4]}.get(own.resource_name, [])
+		if not cloth.is_empty():
+			Materials.dress(own, cloth[0], cloth[1], cloth[2])
 		var hot: Variant = {"hood": Color(0.95, 0.90, 0.80), "suit": Color(0.70, 0.26, 0.03)}.get(own.resource_name)
 		if hot != null:
 			own = own.duplicate()
@@ -123,6 +129,8 @@ func react(e: StringName) -> void:
 func state() -> String:
 	if force != "":
 		return force
+	if not p.ride.is_empty() and p.mode != PlayerSim.WARP:
+		return "ride"
 	if p.charging:
 		return "charge"
 	match p.mode:
@@ -271,6 +279,18 @@ func _pose(s: String) -> void:
 			_pair("thigh", Vector3(0, 0, -0.55), Vector3(0, 0, -0.15))
 			_pair("shin", Vector3(0, 0, -0.35), Vector3(0, 0, -0.95))
 			_both("foot", Vector3(0, 0, -0.6))
+		"ride":
+			var fast := clampf(p.speed() / 14.0, 0.0, 1.0)
+			var post := sin(t * 14.0) * 0.05 * fast
+			var ram := 1.0 if p.ram > 0.0 else 0.0
+			_want.hips = Vector3(0, 0, -0.10 - 0.18 * fast - 0.25 * ram)
+			_want.spine = Vector3(0, 0, -0.12 - 0.18 * fast - 0.20 * ram + post)
+			_want.head = Vector3(0, 0, 0.22 + 0.24 * fast + 0.35 * ram)
+			_pair("thigh", Vector3(0.50, 0, 1.05 + 0.2 * fast), Vector3(-0.50, 0, 1.05 + 0.2 * fast))
+			_pair("shin", Vector3(-0.30, 0, -1.35 - 0.35 * fast), Vector3(0.30, 0, -1.35 - 0.35 * fast))
+			_both("foot", Vector3(0, 0, 0.35))
+			_both("arm", Vector3(-0.30, 0, 0.95 + post))
+			_both("forearm", Vector3(-0.1, 0.25, 0.35))
 		"victory":
 			var hop := absf(sin(t * 5.0))
 			_want.head = Vector3(0, -0.55, 0.12)
@@ -294,7 +314,7 @@ func update(f: float, dt: float) -> void:
 	draw_pos = _prev.lerp(p.pos, f) if _prev.distance_to(p.pos) < 3.0 else p.pos
 	var n := _prev_n.lerp(p.normal, f).normalized()
 	var s := state()
-	var ground := p.mode == PlayerSim.GROUND
+	var ground := p.mode == PlayerSim.GROUND and s != "ride"
 	_still = _still + dt if s == "idle" else 0.0
 
 	position = path.to3(draw_pos, lerpf(_prev_z, p.z, f))
@@ -330,6 +350,10 @@ func update(f: float, dt: float) -> void:
 	_model.visible = p.hurt_t <= 0.0 or fmod(p.hurt_t, 0.14) < 0.09
 	var mid := Vector3(0, 0.13, 0)      # spin round his middle, not his feet
 	var low := Vector3(0, -0.10, 0) if balled else Vector3.ZERO
+	_up = lerpf(_up, 1.0 if s == "ride" else 0.0, 1.0 - exp(-20.0 * dt))
+	if _up > 0.01:      # hips sit in the saddle, whatever his size
+		low += (seat + Vector3(0, 1.10 - 0.47 * shown, 0)) * _up
+		rot = Basis(Vector3.BACK, seat_tilt * _up) * rot
 	_pivot.transform = Transform3D(rot.scaled(Vector3(1.0 / sqrt(tall), tall, 1.0 / sqrt(tall)) * shown), (mid - rot * mid) * shown + low + Vector3(shiver, (tall * shown - 1.0) * PlayerSim.R, 0))
 
 	# limbs

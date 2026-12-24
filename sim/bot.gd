@@ -29,7 +29,7 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 					_hold = 0.4
 			for e in w.creatures:      # hop onto anything in the way
 				var gap: Vector2 = e.pos - p.pos
-				if e.alive and not e.kind in ["core", "solar"] and gap.x > 0.0 and gap.x < 1.8 + p.gs * 0.22 and absf(gap.y) < 1.2 and _hold <= 0.0:
+				if e.alive and not e.kind in WorldSim.FRIENDLY and gap.x > 0.0 and gap.x < 1.8 + p.gs * 0.22 and absf(gap.y) < 1.2 and _hold <= 0.0:
 					_hold = 0.12
 			if _hold <= 0.0 and absf(p.gs) < 0.2 and p.normal.y > 0.7 and p._since_land > 0.1:
 				_hold = 0.4
@@ -38,9 +38,14 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 			var prey := {}
 			for e in w.creatures:
 				var gap: Vector2 = e.pos - p.pos
-				if e.alive and not e.kind in ["core", "solar"] and gap.x > -0.6 and gap.x < 3.5 and gap.y < 1.5 and gap.y > -5.0:
+				if e.alive and not e.kind in WorldSim.FRIENDLY and gap.x > -0.6 and gap.x < 3.5 and gap.y < 1.5 and gap.y > -5.0:
 					if prey.is_empty() or absf(gap.x) < absf(prey.pos.x - p.pos.x):
 						prey = e
+			if not p.ride.is_empty():      # riding: second leap over drops, charge at trouble
+				i.strike = not prey.is_empty() and absf(prey.pos.y - p.pos.y) < 1.2 and not p._was.strike
+				if p.vel.y < -4.0 and w.terrain.floor_below(p.pos + Vector2(p.vel.x * 0.25, 0), 6.0) == -INF:
+					i.jump = not p._was.jump
+				return i
 			if not prey.is_empty():      # line up to land on it, and spin when close
 				var to: Vector2 = prey.pos - p.pos
 				i.x = clampf((to.x - p.vel.x * 0.12) * 1.5, -1.0, 1.0)

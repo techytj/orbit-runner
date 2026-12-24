@@ -113,7 +113,36 @@ func _initialize() -> void:
 	run(1.3, 0, "v")
 	check("wormhole takes you through", p.pos.x > 39.0 and p.deaths == 0, str(p.pos))
 
+	var riding := func(at: Vector2) -> void:
+		scene(func(c: Course) -> void:
+			c.creature("ride", Vector2(5, 0), 1.0)
+			c.creature("trundler", Vector2(12, 0))
+			c.row(Vector2(16, 0), "b"); c.row(Vector2(16, 1.2), "b"), at)
+	riding.call(Vector2(5, 3))
+	check("landing on the ride mounts it", not p.ride.is_empty() and p.deaths == 0)
+	run(0.4); run(0.45, 0, "s"); run(0.3, 1.0, "d")
+	check("charging defeats creatures and smashes blocks", not w.creatures[1].alive and w.blocks[0].kind == "gone" and p.pos.x > 16.5, "x %.1f" % p.pos.x)
+	riding.call(Vector2(5, 3))
+	run(0.4)
+	var top := 0.0
+	for i in 150:
+		run(DT, 0, "" if i in range(48, 52) else "j")
+		top = maxf(top, p.pos.y)
+	check("a second leap goes higher than a jump", top > 5.5, "%.1f m" % top)
+	riding.call(Vector2(5, 3))
+	run(0.4); run(0.1, 0, "vj"); run(0.2, 0, "j")
+	check("down and jump hops off", p.ride.is_empty() and p.pos.y > 2.5 and w.creatures[0].state == "idle")
+	riding.call(Vector2(5, 3))
+	for i in 600:
+		run(DT)
+		if i > 60 and p.ride.is_empty(): break
+	check("a hit makes the ride bolt, not cost a life", p.ride.is_empty() and p.deaths == 0 and p.power == 0 and w.creatures[0].state == "flee", "ride at %.1f" % w.creatures[0].pos.x)
+
 	w = PlatformCourse.build()
+	var slivers := 0
+	for c in w.terrain.chains:
+		if c.base < INF and c.pts[c.pts.size() - 1].x - c.pts[0].x < 1.0: slivers += 1
+	check("no invisible slivers of land", slivers == 0, "%d" % slivers)
 	p = PlayerSim.new(w)
 	var bot := Bot.new()
 	var t := 0.0

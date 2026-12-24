@@ -59,13 +59,14 @@ static func build() -> WorldSim:
 	c.platform(Vector2(x + 49, 1.2), 3)
 	c.platform(Vector2(x + 55, 2.4), 3)
 	c.creature("flutter", Vector2(x + 53, 4.5))
-	c.medal(Vector2(x + 56.5, 6.0))
 	c.begin(Vector2(x + 60, 2.4))
 	c.flat(44)
 	x += 60.0
 	c.checkpoint(Vector2(x + 3, 2.4))
 	c.row(Vector2(x + 9, 5.4), "?P?")
 	c.sign_at(Vector2(x + 8, 7.6), "SOLAR POWER  ·  STRIKE throws fire")
+	# a ride, then things that are fun to charge through
+	c.creature("ride", Vector2(x + 14.5, 2.4), 1.0)
 	for i in 4:
 		c.creature("trundler" if i % 2 == 0 else "shellback", Vector2(x + 20 + i * 3.0, 2.4))
 	# stomp ladder: spring from one flutter to the next to reach the top medal
@@ -74,13 +75,23 @@ static func build() -> WorldSim:
 	c.medal(Vector2(x + 39.5, 15.6))
 	for i in 5:
 		c.block(Vector2(x + 38 + i * 1.2, 2.4), Vector2(1.2, 1.2 * (i + 1)))
-	c.gap(4)
-	c.flat(34)
-	c.sign_at(Vector2(x + 50, 11), "CATCH THE STAR")
-	c.w.goal_x = x + 60.0
+	c.gap(5)
+	c.flat(12)
+	c.gap(13)      # a running leap and a second one, or a long glide
+	c.flat(64)
+	c.checkpoint(Vector2(x + 76, 2.4))
+	for i in 2:      # low enough to clear on foot, more fun to charge
+		c.row(Vector2(x + 86, 2.4 + i * 1.2), "bb")
+		c.row(Vector2(x + 90, 2.4 + i * 1.2), "b")
+	for i in 3:
+		c.creature("trundler", Vector2(x + 94 + i * 2.2, 2.4))
+	c.block(Vector2(x + 104, 2.4), Vector2(3, 3.0))
+	c.medal(Vector2(x + 105.5, 10.4))
+	c.sign_at(Vector2(x + 116, 8), "CATCH THE STAR")
+	c.w.goal_x = x + 122.0
 	c.w.goal_y = 2.4
 	c.end()
-	c.block(Vector2(x + 80, 2.4), Vector2(2.5, 14))
+	c.block(Vector2(x + 134, 2.4), Vector2(2.5, 14))
 	c.bend(60, 110, 22)
 	c.bend(130, 170, -30)
 	c.w.kill_y = -12.0

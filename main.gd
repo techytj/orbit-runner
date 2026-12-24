@@ -3,7 +3,7 @@ extends Node3D
 ##   --bot               let the bot play
 ##   --shot=FILE,SECS    play SECS with the bot, save a picture and quit
 ##   --course=N          1 platforming (default), 2 speed
-##   --at=X,Y,POWER      start somewhere else, for pictures
+##   --at=X,Y,POWER,ride      start somewhere else, for pictures
 ##   --close             near camera, for looking at the hero
 ##   --burst=N           with --shot: N more pictures, three frames apart
 ##   --pose=NAME         hold one pose at the start
@@ -124,12 +124,16 @@ func _start() -> void:
 		player.pos = Vector2(float(_at[0]), float(_at[1]))
 		player.spawn = player.pos
 		if _at.size() > 2: player.power = int(_at[2])
+		if _at.size() > 3:      # start in the saddle
+			world.creatures.append({kind = "ride", pos = player.pos, vel = Vector2.ZERO, dir = 1.0, state = "idle", alive = true, home = player.pos, grace = 0.0, r = 0.45, t = 0.0})
+			player._mount(world.creatures[-1])
 	view = CourseView.new()
 	add_child(view)
 	view.setup(world, path)
 	hero = Hero.new()
 	add_child(hero)
 	hero.setup(player, path)
+	view.hero = hero
 	hero.force = _pose
 	cam.path = path
 	cam.snap(player)
@@ -140,30 +144,60 @@ func _environment() -> void:
 	var sm := ShaderMaterial.new()
 	sm.shader = load("res://render/stars.gdshader")
 	sky.sky_material = sm
+	sky.radiance_size = Sky.RADIANCE_SIZE_256
+	sky.process_mode = Sky.PROCESS_MODE_QUALITY      # the sky holds still, so its light is worked out once
 	var e := Environment.new()
 	e.background_mode = Environment.BG_SKY
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	e.ambient_light_energy = 5.0
+	e.ambient_light_energy = 0.8
 	e.tonemap_mode = Environment.TONE_MAPPER_AGX
-	e.tonemap_exposure = 1.25
+	e.tonemap_exposure = 1.15
 	e.glow_enabled = true
-	e.glow_intensity = 0.7
-	e.glow_bloom = 0.06
+	e.glow_intensity = 0.55
+	e.glow_bloom = 0.03
+	e.glow_hdr_threshold = 1.1
 	e.ssao_enabled = true
+	e.ssao_radius = 1.2
+	e.ssao_intensity = 2.4
+	e.ssil_enabled = true
+	e.sdfgi_enabled = true
+	e.sdfgi_use_occlusion = true
+	e.sdfgi_energy = 1.15
+	e.sdfgi_cascades = 4
 	e.fog_enabled = true
-	e.fog_light_color = Color(0.13, 0.14, 0.30)
-	e.fog_density = 0.004
+	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
+	e.fog_light_color = Color(0.34, 0.37, 0.62)
+	e.fog_sun_scatter = 0.25
+	e.fog_density = 0.0016
+	e.fog_aerial_perspective = 0.35
 	e.fog_sky_affect = 0.0
+	e.volumetric_fog_enabled = true
+	e.volumetric_fog_density = 0.0035
+	e.volumetric_fog_albedo = Color(0.80, 0.84, 1.0)
+	e.volumetric_fog_anisotropy = 0.55
+	e.volumetric_fog_length = 90.0
+	e.volumetric_fog_sky_affect = 0.0
+	e.adjustment_enabled = true
+	e.adjustment_contrast = 1.14
+	e.adjustment_saturation = 1.18
 	var we := WorldEnvironment.new()
 	we.environment = e
+	var lens := CameraAttributesPractical.new()      # the far distance goes a touch soft
+	lens.dof_blur_far_enabled = true
+	lens.dof_blur_far_distance = 55.0
+	lens.dof_blur_far_transition = 90.0
+	lens.dof_blur_amount = 0.035
+	we.camera_attributes = lens
 	add_child(we)
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-48, -32, 0)
-	sun.light_color = Color(1.0, 0.93, 0.84)
-	sun.light_energy = 1.9
+	sun.look_at_from_position(Vector3(0.72, 0.62, 0.42), Vector3.ZERO)
+	sun.light_color = Color(1.0, 0.86, 0.68)
+	sun.light_energy = 3.3
+	sun.light_angular_distance = 0.6
 	sun.shadow_enabled = true
-	sun.directional_shadow_max_distance = 90.0
+	sun.shadow_blur = 1.2
+	sun.directional_shadow_max_distance = 110.0
 	add_child(sun)
 
 func _read() -> PlayerInput:
@@ -194,6 +228,9 @@ func _react() -> void:
 			&"stomp": _stop = 0.03; cam.bump(0.25); _rumble(0.3, 0.3, 0.08)
 			&"power": _stop = 0.10; fx.burst(hero.position, &"power")
 			&"medal": fx.burst(hero.position, &"medal")
+			&"mount": _stop = 0.04; cam.bump(0.35); _rumble(0.3, 0.5, 0.12); fx.burst(hero.position, &"land")
+			&"ram": cam.bump(0.45); _rumble(0.4, 0.9, 0.25); fx.burst(hero.position - Vector3(0, 0.3, 0), &"power")
+			&"leap": fx.burst(hero.position - Vector3(0, 0.5, 0), &"warp")
 			&"hurt": _stop = 0.08; cam.bump(0.6); _rumble(0.6, 0.8, 0.25)
 			&"land", &"land_hard": fx.burst(hero.position - Vector3(0, 0.4, 0), &"land")
 			&"warp": fx.burst(hero.position, &"warp")
@@ -237,7 +274,9 @@ func _process(dt: float) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	var t0 := Time.get_ticks_usec()
 	hero.update(Engine.get_physics_interpolation_fraction(), dt)
+	view.creatures(dt)
 	cam.update(player, hero.draw_pos, dt)
+	view.scenery.follow(hero.global_position, dt)
 	hud.update(player, secs)
 	_logic_us += Time.get_ticks_usec() - t0
 	if _shot != "" and _played >= _shot_at:

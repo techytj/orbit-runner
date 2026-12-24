@@ -10,6 +10,9 @@ const R := 0.45
 # ground
 const WALK_TOP := 8.5          # normal pace, for careful platforming
 const RUN_TOP := 14.0          # with the dash button held
+const RIDE_WALK := 10.0
+const RIDE_RUN := 17.0
+const RAM_SPEED := 27.0
 const RUN_ACCEL := 26.0
 const BRAKE := 62.0
 const FRICTION := 20.0
@@ -78,6 +81,11 @@ var medals := 0
 var bonus := 0
 var sprint := false
 var warp := {}
+# riding
+var ride := {}
+var leaps := 0                 # mid-air leaps left
+var ram := 0.0                 # time left in a charge
+var _ram_wait := 0.0
 var warp_t := 0.0
 var anchor := -1
 var orbit_r := 0.0
@@ -120,6 +128,8 @@ func respawn() -> void:
 	power = 0
 	carry = {}
 	warp = {}
+	ride = {}
+	ram = 0.0
 	hurt_t = 1.0
 	world.reset()
 	pos = spawn
@@ -150,6 +160,12 @@ func step(inp: PlayerInput, dt: float) -> void:
 	hurt_t = maxf(hurt_t - dt, 0.0)
 	twirl = maxf(twirl - dt, 0.0)
 	sprint = inp.dash
+	if not ride.is_empty() and mode != WARP:
+		if _riding(inp, jump_down, strike_down, dt):
+			jump_down = false
+			pound_down = false
+		strike_down = false
+		dash_down = false
 	if mode != WARP and _hands(inp, strike_down):
 		strike_down = false
 
@@ -164,6 +180,9 @@ func step(inp: PlayerInput, dt: float) -> void:
 	if mode != WARP:
 		_objects()
 		_meet(inp)
+	if not ride.is_empty():
+		ride.pos = pos
+		ride.dir = facing
 	if pos.y < world.kill_y:
 		respawn()
 	_was.x = inp.x; _was.down = inp.down; _was.jump = inp.jump
@@ -196,7 +215,7 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 			events.append(&"dash")
 	elif inp.down and _wormhole():
 		return
-	elif inp.down and absf(gs) > 4.0 and carry.is_empty():
+	elif inp.down and absf(gs) > 4.0 and carry.is_empty() and ride.is_empty():
 		rolling = true
 	if rolling and absf(gs) < 3.0 and not charging:
 		rolling = false
@@ -212,6 +231,8 @@ func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
 			gs += pull * k * dt
 
 	var top := RUN_TOP if sprint else WALK_TOP
+	if not ride.is_empty():
+		top = RIDE_RUN if sprint else RIDE_WALK
 	if not charging:
 		if ix != 0.0 and not rolling:
 			if gs * ix < -0.5:
@@ -314,6 +335,8 @@ func _ride(dist: float, inp: PlayerInput) -> void:
 			continue
 		if hit.n.dot(normal) > 0.5:
 			_attach(hit)
+		elif _smash(hit):
+			continue
 		else:
 			gs = 0.0
 			pos = before
@@ -401,7 +424,7 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 			glide_left = GLIDE_TIME
 			events.append(&"walljump")
 			return
-	if inp.orbit and _orbit_wait <= 0.0:
+	if inp.orbit and _orbit_wait <= 0.0 and ride.is_empty():
 		var a := world.find_anchor(pos)
 		if a >= 0:
 			_start_orbit(a)
@@ -433,7 +456,10 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 	var vy := vel.dot(up)
 	var vx := vel.dot(r)
 	if _lock <= 0.0 and inp.x != 0.0:
-		var top := maxf((RUN_TOP if sprint else WALK_TOP) * absf(inp.x), absf(vx) if vx * inp.x > 0.0 else 0.0)
+		var pace := RUN_TOP if sprint else WALK_TOP
+		if not ride.is_empty():
+			pace = RIDE_RUN if sprint else RIDE_WALK
+		var top := maxf(pace * absf(inp.x), absf(vx) if vx * inp.x > 0.0 else 0.0)
 		vx = move_toward(vx, top * signf(inp.x), AIR_ACCEL * dt)
 		facing = signf(inp.x)
 	elif _lock <= 0.0:
@@ -441,7 +467,7 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 	if _cut_ok and not inp.jump and vy > JUMP_CUT:
 		vy = JUMP_CUT
 		_cut_ok = false
-	if jump_down and glide_left > 0.0 and _buffer > 0.0:
+	if jump_down and glide_left > 0.0 and _buffer > 0.0 and ride.is_empty():
 		gliding = true
 		events.append(&"glide")
 	if not inp.jump or glide_left <= 0.0:
@@ -474,7 +500,7 @@ func _sweep(dt: float) -> void:
 			if (facing_up > 0.5 or curved) and _no_attach <= 0.0:
 				_attach(hit)
 				return
-			if c.one_way:
+			if c.one_way or _smash(hit):
 				continue
 			pos += hit.n * (R - hit.d)
 			vel -= hit.n * into
@@ -526,7 +552,7 @@ func _pound(dt: float) -> void:
 			if world.blocks[block].kind == "gone":
 				_leave(up * 5.0)
 		for c in world.creatures:      # the shock flips anything close by
-			if c.alive and not c.kind in ["core", "solar"] and c.state != "held" and c.pos.distance_squared_to(pos) < 5.0:
+			if c.alive and not c.kind in WorldSim.FRIENDLY and c.state != "held" and c.pos.distance_squared_to(pos) < 5.0:
 				world.defeat(c)
 		rolling = false
 		# slamming a slope turns the fall into speed
@@ -630,6 +656,8 @@ func _heads() -> void:
 	if vel.y <= 0.0 or up.y < 0.9:
 		return
 	var tall := 0.62 if power == 0 else 0.80
+	if not ride.is_empty():
+		tall += 0.75
 	var best := -1
 	var near := 0.95
 	for i in world.blocks.size():
@@ -651,7 +679,7 @@ func _heads() -> void:
 	_cut_ok = false
 	if hit.kind == "pod" and hit.done > 0 and hit.item == "dust":
 		dust += 1
-	world.bump(best, power > 0)
+	world.bump(best, power > 0 or not ride.is_empty())
 	for c in world.creatures:
 		if c.has("fresh"):
 			c.erase("fresh")
@@ -704,7 +732,11 @@ func _meet(inp: PlayerInput) -> void:
 		var reach := 1.5 if twirl > 0.0 else 0.92
 		if gap.length_squared() > reach * reach:
 			continue
-		if c.kind in ["core", "solar"]:
+		if c.kind == "ride":
+			if ride.is_empty() and c.grace <= 0.0 and mode == AIR and vel.dot(up) < 0.0 and carry.is_empty():
+				_mount(c)
+			continue
+		if c.kind in WorldSim.FRIENDLY:
 			if c.state == "rise":
 				continue
 			c.alive = false
@@ -720,10 +752,10 @@ func _meet(inp: PlayerInput) -> void:
 			continue
 		if mode == HOMING:
 			continue
-		if rolling or twirl > 0.0 or mode == POUND or mode == ORBIT:
+		if ram > 0.0 or rolling or twirl > 0.0 or mode == POUND or mode == ORBIT:
 			world.defeat(c)
 			events.append(&"hit")
-			if mode == AIR:      # keep your own direction, just pop up
+			if mode == AIR and ram <= 0.0:      # keep your own direction, just pop up
 				vel = right() * vel.dot(right()) + up * (16.0 if inp.jump else 11.5)
 				_cut_ok = inp.jump
 				_air_dashed = false
@@ -762,6 +794,14 @@ func _stomp(c: Dictionary, inp: PlayerInput) -> void:
 func _hurt(away: float) -> void:
 	if hurt_t > 0.0 or finished:
 		return
+	if not ride.is_empty():      # the ride takes the hit and bolts: catch it again
+		var r := ride
+		_dismount(up * 13.0 + right() * -facing * 3.0)
+		r.state = "flee"
+		r.dir = facing
+		hurt_t = 1.4
+		events.append(&"hurt")
+		return
 	if power == 0:
 		respawn()
 		return
@@ -799,3 +839,71 @@ func _warp(dt: float) -> void:
 		events.append(&"warp_out")
 	elif warp_t >= 1.0:
 		_leave(Vector2(0, 9.0))
+
+# ---------------------------------------------------------------- riding
+
+func _mount(c: Dictionary) -> void:
+	ride = c
+	c.state = "held"
+	pos = c.pos
+	rolling = false
+	gliding = false
+	twirl = 0.0
+	leaps = 1
+	vel = right() * vel.dot(right()) - up * 2.0
+	events.append(&"mount")
+
+func _dismount(v: Vector2) -> void:
+	ride.state = "idle"
+	ride.grace = 0.45
+	ride.vel = Vector2.ZERO
+	ride = {}
+	ram = 0.0
+	_leave(v)
+	_no_attach = 0.05
+
+## Leap again in the air, charge with strike, hop off with down + jump. True if the jump was used.
+func _riding(inp: PlayerInput, jump_down: bool, strike_down: bool, dt: float) -> bool:
+	rolling = false
+	charging = false
+	_ram_wait = maxf(_ram_wait - dt, 0.0)
+	if mode == GROUND:
+		leaps = 1
+	if jump_down and inp.down:
+		pos += up * 0.8
+		_buffer = 0.0
+		_dismount(right() * vel.dot(right()) + up * 19.0)
+		_cut_ok = true
+		events.append(&"jump3")
+		return true
+	if strike_down and _ram_wait <= 0.0 and (mode == GROUND or mode == AIR):
+		ram = 0.42
+		_ram_wait = 0.75
+		events.append(&"ram")
+	if ram > 0.0:
+		ram -= dt
+		if mode == GROUND:
+			gs = facing * maxf(absf(gs), RAM_SPEED)
+		elif mode == AIR:
+			vel = right() * facing * maxf(vel.dot(right()) * facing, RAM_SPEED) + up * maxf(vel.dot(up), -2.0)
+		if ram <= 0.0:
+			gs = clampf(gs, -RIDE_RUN, RIDE_RUN)
+			if mode == AIR:
+				vel = right() * clampf(vel.dot(right()), -RIDE_RUN, RIDE_RUN) + up * vel.dot(up)
+	if jump_down and mode == AIR and leaps > 0 and _coyote <= 0.0 and wall_t <= 0.0:
+		leaps -= 1
+		vel = right() * vel.dot(right()) + up * 16.5
+		_cut_ok = true
+		_buffer = 0.0
+		events.append(&"leap")
+		return true
+	return false
+
+## A charge goes straight through breakable blocks.
+func _smash(hit: Dictionary) -> bool:
+	var block := world.terrain.chains[hit.chain].block
+	if ram <= 0.0 or block < 0 or world.blocks[block].kind != "brick":
+		return false
+	world.blocks[block].bump = 0.0
+	world.bump(block, true)
+	return true

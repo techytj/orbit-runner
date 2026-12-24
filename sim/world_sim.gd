@@ -2,6 +2,8 @@ class_name WorldSim
 extends RefCounted
 ## Everything the game logic knows about a level. No graphics here.
 
+const FRIENDLY: Array[String] = ["core", "solar", "ride"]   # never a target
+
 var terrain := Terrain.new()
 var planets: Array[Dictionary] = []   # {pos, r, reach, chain}
 var anchors: Array[Dictionary] = []   # {pos, reach}
@@ -134,7 +136,8 @@ func _creatures(dt: float) -> void:
 				c.state = "walk"
 			continue
 		var speed := 2.2
-		if c.kind in ["core", "solar"]: speed = 3.6
+		if c.kind == "ride": speed = 11.0 if c.state == "flee" else 0.0
+		elif c.kind in FRIENDLY: speed = 3.6
 		elif c.state == "shell": speed = 0.0
 		elif c.state == "slide": speed = SHELL_SPEED
 		c.vel.x = speed * c.dir
@@ -154,12 +157,12 @@ func _creatures(dt: float) -> void:
 				if c.state == "slide":
 					events.append([&"clack", c.pos])
 				break
-		if grounded and c.state == "walk" and not c.kind in ["core", "solar"]:
+		if grounded and c.state == "walk" and not c.kind in FRIENDLY:
 			if terrain.floor_below(c.pos + Vector2(c.dir * 0.7, 0), 1.4) == -INF:
 				c.dir = -c.dir
 		if c.state == "slide":
 			for o in creatures:
-				if o.alive and not is_same(o, c) and o.state != "held" and not o.kind in ["core", "solar"] and o.pos.distance_squared_to(c.pos) < 0.9:
+				if o.alive and not is_same(o, c) and o.state != "held" and not o.kind in FRIENDLY and o.pos.distance_squared_to(c.pos) < 0.9:
 					defeat(o)
 		if c.pos.y < kill_y:
 			c.alive = false
@@ -180,7 +183,7 @@ func _shots(dt: float) -> void:
 			if absf(h.n.y) < 0.5 and h.n.dot(s.vel) < 0.0:
 				gone = true
 		for c in creatures:
-			if c.alive and not c.kind in ["core", "solar"] and c.pos.distance_squared_to(s.pos) < 0.55:
+			if c.alive and not c.kind in FRIENDLY and c.pos.distance_squared_to(s.pos) < 0.55:
 				defeat(c)
 				gone = true
 		if gone:
@@ -196,7 +199,9 @@ func bump(i: int, strong: bool) -> void:
 	var top: Vector2 = b.rect.position + Vector2(b.rect.size.x * 0.5, b.rect.size.y)
 	for c in creatures:      # whatever stands on it gets knocked off
 		if c.alive and absf(c.pos.x - top.x) < 1.0 and absf(c.pos.y - c.r - top.y) < 0.4:
-			if c.kind in ["core", "solar"]:
+			if c.kind == "ride":
+				pass
+			elif c.kind in FRIENDLY:
 				c.vel.y = 9.0
 			else:
 				defeat(c)

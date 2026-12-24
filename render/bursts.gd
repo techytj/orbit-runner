@@ -35,7 +35,7 @@ func burst(at: Vector3, kind: StringName) -> void:
 	g.lifetime = 0.55
 	m.initial_velocity_min = 2.0; m.initial_velocity_max = 6.0
 	match kind:
-		&"crumble": col = Color(0.55, 0.36, 0.30); size = 0.24; g.amount = 18; m.initial_velocity_max = 8.0; g.lifetime = 0.8
+		&"crumble": col = Color(0.50, 0.50, 0.56); size = 0.24; g.amount = 18; m.initial_velocity_max = 8.0; g.lifetime = 0.8
 		&"pop": col = Color(0.80, 0.55, 1.0); g.amount = 20
 		&"pod_item", &"power": col = Color(0.5, 0.8, 1.0); g.amount = 26; m.gravity = Vector3(0, 2, 0)
 		&"medal": col = Color(0.6, 1.0, 0.95); g.amount = 34; size = 0.12; m.gravity = Vector3.ZERO; g.lifetime = 0.9
@@ -54,6 +54,29 @@ func burst(at: Vector3, kind: StringName) -> void:
 		sm.emission = col
 		sm.emission_energy_multiplier = 2.5
 	q.material = sm
+	if kind == &"land":      # soft smoke instead of balls
+		var card := QuadMesh.new()
+		card.size = Vector2.ONE * 0.75
+		sm.albedo_color = Color(0.72, 0.70, 0.66, 0.22)
+		sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+		sm.albedo_texture = _soft()
+		sm.proximity_fade_enabled = true
+		sm.proximity_fade_distance = 0.4
+		q = card
+		q.material = sm
 	g.draw_pass_1 = q
 	g.position = at
 	g.restart()
+
+static var _dot: GradientTexture2D
+static func _soft() -> GradientTexture2D:
+	if _dot == null:
+		_dot = GradientTexture2D.new()
+		_dot.gradient = Gradient.new()
+		_dot.gradient.set_color(0, Color.WHITE)
+		_dot.gradient.set_color(1, Color(1, 1, 1, 0))
+		_dot.fill = GradientTexture2D.FILL_RADIAL
+		_dot.fill_from = Vector2(0.5, 0.5)
+		_dot.fill_to = Vector2(0.5, 0.0)
+	return _dot

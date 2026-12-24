@@ -94,6 +94,8 @@ func update(p: PlayerSim, secs: float) -> void:
 		slots += "★" if m.taken else "☆"
 	_extra.text = slots + ("\nSpare: %s" % ["", "Star core", "Solar"][p.reserve] if p.reserve > 0 else "")
 	_time.text = "%d:%05.2f" % [int(secs) / 60, fmod(secs, 60.0)]
-	_help.text = "A Jump / Glide     X Strike / Carry     B or RB Run / Dash     RT Orbit     Down Roll / Slam / Enter     Menu Pause" if pad \
+	var riding := not p.ride.is_empty()
+	_help.text = ("A Jump, again in the air     X Charge     B or RB Gallop     Down + A Hop off" if pad else "Space Jump, again in the air     J Charge     K or Shift Gallop     ↓ + Space Hop off") if riding \
+		else "A Jump / Glide     X Strike / Carry     B or RB Run / Dash     RT Orbit     Down Roll / Slam / Enter     Menu Pause" if pad \
 		else "←→ or A D Run     Space Jump / Glide     J Strike / Carry     K or Shift Run / Dash     L Orbit     ↓ or S Roll / Slam / Enter     Esc Pause"
 	_done.text = "%s\n%s   +%d\n%s" % ["Star caught!" if p.bonus == 50 else "Course complete", _time.text, p.bonus, "A for the next course" if pad else "Space for the next course"] if p.finished else ""

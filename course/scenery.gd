@@ -1,0 +1,302 @@
+class_name Scenery
+extends Node3D
+## Everything beyond the running lane: grass, rocks, plants, ruins, islands, mountains, clouds.
+
+var path: CoursePath
+var w: WorldSim
+var _rng := RandomNumberGenerator.new()
+var _grass: ShaderMaterial
+var _drift: Array = []      # [node, home, phase]
+
+func setup(world: WorldSim, p: CoursePath) -> void:
+	w = world
+	path = p
+	_rng.seed = 20261224
+	_grass = Materials.grass()
+	for c in w.terrain.chains:
+		if c.base < INF:
+			_dress(c)
+	_far()
+
+func follow(at: Vector3, dt: float) -> void:
+	_grass.set_shader_parameter("hero", at)
+	for d: Array in _drift:
+		d[0].position.y = d[1] + sin(w.time * 0.25 + d[2]) * 0.8
+
+func _put(m: Mesh, at: Vector3, yaw: float, size: float, tilt := Vector3.ZERO) -> MeshInstance3D:
+	var n := MeshInstance3D.new()
+	n.mesh = m
+	n.position = at
+	n.rotation = Vector3(tilt.x, yaw, tilt.z)
+	n.scale = Vector3.ONE * size
+	add_child(n)
+	return n
+
+static func tuft() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var r := RandomNumberGenerator.new()
+	r.seed = 3
+	for i in 15:
+		var a := r.randf() * TAU
+		var o := Vector3(cos(a), 0, sin(a)) * r.randf_range(0.0, 0.20)
+		var f := Vector3(cos(a * 2.3), 0, sin(a * 2.3))
+		var s := Vector3(-f.z, 0, f.x) * r.randf_range(0.0055, 0.0095)
+		var h := r.randf_range(0.12, 0.33)
+		var lean := f * r.randf_range(0.03, 0.12)
+		var mid := o + Vector3(0, h * 0.55, 0) + lean * 0.35
+		var top := o + Vector3(0, h, 0) + lean
+		st.set_normal(f.lerp(Vector3.UP, 0.5).normalized())
+		for v: Array in [[o - s, 0.0], [o + s, 0.0], [mid + s * 0.8, 0.55], [o - s, 0.0], [mid + s * 0.8, 0.55], [mid - s * 0.8, 0.55], [mid - s * 0.8, 0.55], [mid + s * 0.8, 0.55], [top, 1.0]]:
+			st.set_uv(Vector2(0.5, v[1]))
+			st.add_vertex(v[0])
+	return st.commit()
+
+func _many(m: Mesh, spots: Array, mat: Material = null, shadows := false, reach := 0.0) -> void:
+	if spots.is_empty():
+		return
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = m
+	mm.instance_count = spots.size()
+	for i in spots.size():
+		mm.set_instance_transform(i, spots[i])
+		mm.set_instance_custom_data(i, Color(_rng.randf(), _rng.randf(), 0, 0))
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	if mat:
+		n.material_override = mat
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if reach > 0.0:
+		n.visibility_range_end = reach
+	add_child(n)
+
+static func crystals(r: RandomNumberGenerator) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 7:
+		var lean := Vector3(r.randf_range(-0.55, 0.55), 1.0, r.randf_range(-0.45, 0.45)).normalized()
+		var foot := Vector3(lean.x * 0.7, -0.15, lean.z * 0.7)
+		var h := r.randf_range(0.5, 1.7) * (1.0 - absf(lean.x) * 0.5)
+		var rad := h * r.randf_range(0.10, 0.16)
+		var a := lean.cross(Vector3.FORWARD).normalized()
+		var b := lean.cross(a)
+		for k in 6:
+			var p0 := (a * cos(TAU * k / 6.0) + b * sin(TAU * k / 6.0)) * rad
+			var p1 := (a * cos(TAU * (k + 1) / 6.0) + b * sin(TAU * (k + 1) / 6.0)) * rad
+			var up := lean * h * 0.8
+			for v: Vector3 in [foot + p0, foot + p1 * 1.1 + up, foot + p1, foot + p0, foot + p0 * 1.1 + up, foot + p1 * 1.1 + up, foot + p0 * 1.1 + up, foot + lean * h, foot + p1 * 1.1 + up]:
+				st.set_smooth_group(-1)
+				st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
+
+## Grass, stones, plants and ruins on one piece of land.
+func _dress(c: Terrain.Chain) -> void:
+	var line := Land.heights(c)
+	var x0 := line[0].x
+	var x1 := line[line.size() - 1].x
+	var blade := tuft()
+	var x := x0
+	while x < x1:      # grass in 12 m patches, so off-screen patches cost nothing
+		var spots := []
+		var to := minf(x + 12.0, x1)
+		for i in int((to - x) * 190.0):
+			var px := _rng.randf_range(x, to)
+			var pz := 2.65 - pow(_rng.randf(), 1.5) * 12.5
+			if Land.noise(px * 0.22, 40.0, pz * 0.22) < -0.16:      # bare patches
+				continue
+			var lane := 1.0 - 0.45 * smoothstep(1.5, 0.4, absf(pz))
+			var size := _rng.randf_range(0.65, 1.25) * lane
+			spots.append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(size, size * _rng.randf_range(0.8, 1.3), size)), path.to3(Vector2(px, Land.height_at(line, px) + Land.swell(px, pz) - 0.02), pz)))
+		for i in int((to - x) * 34.0):      # long grass spilling over the lip
+			var px := _rng.randf_range(x, to)
+			var pz := 2.62 + Land.rim(px) + _rng.randf_range(-0.22, 0.02)
+			var tip := Basis(Vector3.RIGHT, _rng.randf_range(0.5, 1.5)) * Basis(Vector3.UP, _rng.randf() * TAU)
+			var size := _rng.randf_range(0.9, 1.7)
+			spots.append(Transform3D(Basis(Vector3.UP, path.yaw(px)) * tip.scaled(Vector3.ONE * size), path.to3(Vector2(px, Land.height_at(line, px) + Land.swell(px, 2.62) - 0.04), pz)))
+		_many(blade, spots, _grass, false, 75.0)
+		x = to
+	var plants := Materials.scans("fern_02")
+	var blooms := Materials.scans("flower_empodium")
+	var ferns := []
+	var flowers := []
+	for i in plants.size(): ferns.append([])
+	for i in blooms.size(): flowers.append([])
+	for i in int((x1 - x0) * 1.3):
+		var px := _rng.randf_range(x0 + 0.6, x1 - 0.6)
+		var pz := _rng.randf_range(-9.0, -2.4) if _rng.randf() < 0.86 else _rng.randf_range(2.0, 2.4)
+		var s := _rng.randf_range(0.8, 1.7) * (0.45 if pz > 0.0 else 1.0)
+		var at := path.to3(Vector2(px, Land.height_at(line, px) + Land.swell(px, pz) - 0.03), pz)
+		ferns[_rng.randi() % ferns.size()].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * s), at))
+	for i in int((x1 - x0) * 2.2):
+		var px := _rng.randf_range(x0 + 0.4, x1 - 0.4)
+		var pz := _rng.randf_range(-6.0, -1.6) if _rng.randf() < 0.75 else _rng.randf_range(1.7, 2.4)
+		var at := path.to3(Vector2(px, Land.height_at(line, px) + Land.swell(px, pz) - 0.02), pz)
+		flowers[_rng.randi() % flowers.size()].append(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3.ONE * _rng.randf_range(1.2, 2.2)), at))
+	for i in plants.size(): _many(plants[i], ferns[i], null, true, 70.0)
+	for i in blooms.size(): _many(blooms[i], flowers[i], null, false, 45.0)
+	# scanned boulders behind the lane, half sunk in
+	var stones: Array[Mesh] = Materials.scans("rock_moss_set_01") + Materials.scans("rock_moss_set_02")
+	x = x0 + 2.0
+	while x < x1 - 2.0:
+		var pz := _rng.randf_range(-10.0, -3.8)
+		var s := _rng.randf_range(0.7, 1.7) * (1.5 if pz < -7.0 else 1.0)
+		_put(stones[_rng.randi() % stones.size()], path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz) - 0.25 * s), pz), _rng.randf() * TAU, s, Vector3(_rng.randf_range(-0.15, 0.15), 0, _rng.randf_range(-0.15, 0.15)))
+		x += _rng.randf_range(2.6, 7.0)
+	# glowing crystals
+	x = x0 + _rng.randf_range(4.0, 9.0)
+	while x < x1 - 3.0:
+		var pz := _rng.randf_range(-6.5, -3.2)
+		var col: Color = [Color(0.25, 0.75, 1.0), Color(0.62, 0.35, 1.0), Color(0.2, 0.95, 0.8)][_rng.randi() % 3]
+		var at := path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz)), pz)
+		var n := _put(crystals(_rng), at, _rng.randf() * TAU, _rng.randf_range(0.6, 1.3))
+		n.material_override = Materials.crystal(col)
+		var l := OmniLight3D.new()
+		l.light_color = col
+		l.light_energy = 1.6
+		l.omni_range = 5.0
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 45.0
+		l.position = at + Vector3(0, 1.0, 0.4)
+		add_child(l)
+		x += _rng.randf_range(11.0, 22.0)
+	# quiver trees
+	var trees: Array[Mesh] = Materials.scans("quiver_tree_01") + Materials.scans("quiver_tree_02")
+	x = x0 + _rng.randf_range(2.0, 7.0)
+	while x < x1 - 2.0:
+		var pz := _rng.randf_range(-12.5, -5.0)
+		var s := _rng.randf_range(0.85, 1.35)
+		_put(trees[_rng.randi() % trees.size()], path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz) - 0.1), pz), _rng.randf() * TAU, s, Vector3(_rng.randf_range(-0.07, 0.07), 0, _rng.randf_range(-0.07, 0.07)))
+		x += _rng.randf_range(6.0, 15.0)
+	# ruins of the old halo builders
+	var fort := Materials.scans("modular_fort_01")
+	x = x0 + 8.0
+	while x < x1 - 8.0:
+		var pz := _rng.randf_range(-19.0, -14.0)
+		var m := fort[_rng.randi() % fort.size()]
+		var s := _rng.randf_range(0.75, 1.1)
+		_put(m, path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz) - 0.8), pz), path.yaw(x) + PI / 2.0 + _rng.randf_range(-0.4, 0.4), s, Vector3(_rng.randf_range(-0.05, 0.05), 0, _rng.randf_range(-0.06, 0.06)))
+		x += _rng.randf_range(18.0, 32.0)
+
+func _far() -> void:
+	var length := w.goal_x + 40.0
+	var isles: Array[ArrayMesh] = []
+	for i in 6:
+		isles.append(Land.island(i * 13.7, 9.0, 13.0))
+	var ground := Materials.ground()
+	var fort := Materials.scans("modular_fort_01")
+	var cliffs: Array[Mesh] = Materials.scans("rock_face_01") + Materials.scans("rock_face_02")
+	var quiver: Array[Mesh] = Materials.scans("quiver_tree_01") + Materials.scans("quiver_tree_02")
+	var water := ShaderMaterial.new()
+	water.shader = load("res://render/fall.gdshader")
+	water.set_shader_parameter("noise", Materials.noise())
+	# floating islands in three depths
+	for layer in 3:
+		var x := -30.0
+		while x < length:
+			var z: float = -[_rng.randf_range(30, 42), _rng.randf_range(58, 82), _rng.randf_range(105, 150)][layer]
+			var s: float = [_rng.randf_range(0.5, 1.0), _rng.randf_range(1.0, 2.2), _rng.randf_range(2.2, 4.5)][layer]
+			var lane := w.terrain.floor_below(Vector2(x, 200), 400.0)
+			if lane == -INF: lane = 0.0
+			var y := lane + _rng.randf_range(-9.0, 9.0) - z * 0.03
+			var n := _put(isles[_rng.randi() % isles.size()], path.to3(Vector2(x, y), z), _rng.randf() * TAU, s)
+			n.material_override = ground
+			_drift.append([n, n.position.y, _rng.randf() * TAU])
+			if _rng.randf() < 0.40:
+				var t := MeshInstance3D.new()
+				t.mesh = fort[_rng.randi() % fort.size()]
+				t.position = Vector3(_rng.randf_range(-2, 2), 0.2, _rng.randf_range(-2, 2))
+				t.scale = Vector3.ONE * _rng.randf_range(0.35, 0.6)
+				t.rotation.y = _rng.randf() * TAU
+				n.add_child(t)
+			for k in (0 if layer == 2 else 3):
+				var tree := MeshInstance3D.new()
+				tree.mesh = quiver[_rng.randi() % quiver.size()]
+				tree.position = Vector3(_rng.randf_range(-4.5, 4.5), -0.3, _rng.randf_range(-4.5, 4.5))
+				tree.scale = Vector3.ONE * _rng.randf_range(0.7, 1.2) / s
+				tree.rotation.y = _rng.randf() * TAU
+				tree.lod_bias = 0.5
+				n.add_child(tree)
+			for k in 2:
+				var r := MeshInstance3D.new()
+				r.mesh = cliffs[_rng.randi() % cliffs.size()]
+				r.position = Vector3(_rng.randf_range(-5, 5), -0.6, _rng.randf_range(-5, 5))
+				r.scale = Vector3.ONE * _rng.randf_range(0.7, 1.5)
+				r.rotation.y = _rng.randf() * TAU
+				n.add_child(r)
+			if _rng.randf() < 0.4:
+				var fall := MeshInstance3D.new()
+				var q := QuadMesh.new()
+				q.size = Vector2(2.2, 26.0)
+				fall.mesh = q
+				fall.material_override = water
+				fall.position = path.side(x).rotated(Vector3.UP, -n.rotation.y) * 9.2 + Vector3(0, -13.0, 0)
+				fall.rotation.y = path.yaw(x) - n.rotation.y
+				fall.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				n.add_child(fall)
+			x += [_rng.randf_range(26, 48), _rng.randf_range(30, 60), _rng.randf_range(45, 90)][layer]
+	# broken arcs of the halo itself, and mountains, in one straight frame behind the whole course
+	var a := path.to3(Vector2(0, 0))
+	var axis := (path.to3(Vector2(length, 0)) - a).normalized()
+	var toward := Vector3(-axis.z, 0, axis.x) * -1.0
+	if toward.dot(path.side(length * 0.5)) < 0.0:
+		toward = -toward
+	for i in 4:
+		_arc(a + axis * (length * (i + 0.3) / 3.6) - toward * _rng.randf_range(150, 230) + Vector3(0, -20, 0), axis, _rng.randf_range(60, 105), _rng.randf_range(0.15, 0.9), _rng.randf_range(1.0, 1.9))
+	_mountains(a, axis, toward, length)
+	var sea := w.kill_y - 9.0
+	var pl := PlaneMesh.new()
+	pl.size = Vector2(length + 1300.0, 1300.0)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://render/clouds.gdshader")
+	m.set_shader_parameter("noise", Materials.noise())
+	m.render_priority = -3
+	var n := _put(pl, a + axis * length * 0.5 + Vector3(0, sea + 8.0, 0), atan2(-axis.z, axis.x), 1.0)
+	n.material_override = m
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+## A piece of the shattered ring: carved stone, broken at both ends.
+func _arc(at: Vector3, axis: Vector3, r: float, from: float, sweep: float) -> void:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	var g := []
+	var out := axis.cross(Vector3.UP)
+	for i in 41:
+		var t := from + sweep * i / 40.0
+		var dir := axis * cos(t) + Vector3.UP * sin(t)
+		var wear := 1.0 - 0.5 * pow(absf(i / 20.0 - 1.0), 6.0) + Land.noise(i * 0.35, r, 0.0) * 0.25
+		var row := PackedVector3Array()
+		for c: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, -0.4), Vector2(0.7, -0.3), Vector2(0.7, 0.5), Vector2(1, 0.6), Vector2(1, 1), Vector2(-1, 1), Vector2(-1, -1)]:
+			row.append(dir * (r + c.y * 4.5 * wear) + out * c.x * 6.0 * wear)
+		g.append(row)
+	Land._grid(st, g, true)
+	st.generate_normals()
+	var n := _put(st.commit(), at, 0.0, 1.0)
+	n.material_override = Materials.stone("rock_tile_floor", 0.07, Color(0.62, 0.68, 0.86))
+
+func _mountains(a: Vector3, axis: Vector3, toward: Vector3, length: float) -> void:
+	for layer in 2:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_smooth_group(0)
+		var g := []
+		var far := 210.0 + layer * 110.0
+		for i in 150:
+			var x := -260.0 + (length + 520.0) * i / 149.0
+			var row := PackedVector3Array()
+			for j in 26:
+				var z := far + (12 - j) * 7.0
+				var ridge := 1.0 - absf(Land.noise(x * 0.0085, 60.0 + layer * 9.0, z * 0.0085)) * 2.6
+				var y := (ridge * 46.0 + Land.noise(x * 0.04, 70.0, z * 0.04) * 16.0) * (1.0 + layer * 0.45) - (1.0 - smoothstep(0.0, 8.0, minf(j, 25.0 - j))) * 90.0
+				row.append(a + axis * x - toward * z + Vector3(0, y - 42.0, 0))
+			g.append(row)
+		Land._grid(st, g, true)
+		st.generate_normals()
+		var n := _put(st.commit(), Vector3.ZERO, 0.0, 1.0)
+		var m: ShaderMaterial = Materials.ground().duplicate()
+		m.set_shader_parameter("side_scale", 0.028)
+		m.set_shader_parameter("top_scale", 0.03)
+		n.material_override = m

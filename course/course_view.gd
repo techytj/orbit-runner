@@ -4,7 +4,8 @@ extends Node3D
 
 var w: WorldSim
 var path: CoursePath
-var _mat: ShaderMaterial
+var scenery: Scenery
+var hero: Hero
 var _dust: Array[MeshInstance3D] = []
 var _targets: Array[Node3D] = []
 var _anchors: Array[Node3D] = []
@@ -30,24 +31,27 @@ static func glow(c: Color, e := 2.0) -> StandardMaterial3D:
 func setup(world: WorldSim, p: CoursePath) -> void:
 	w = world
 	path = p
-	_mat = ShaderMaterial.new()
-	_mat.shader = load("res://render/grid.gdshader")
 	for c in w.terrain.chains:
 		if c.block < 0 and c.kind != "mover":
-			_chain(c)
+			if c.base < INF:
+				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
+			elif c.kind == "planet":
+				_planet(c)
+			else:
+				_chain(c)
 	_platforming()
-	var dust_mesh := SphereMesh.new()
-	dust_mesh.radius = 0.16; dust_mesh.height = 0.32
-	dust_mesh.radial_segments = 12; dust_mesh.rings = 6
-	dust_mesh.material = glow(Color(1.0, 0.78, 0.35), 2.6)
+	scenery = Scenery.new()
+	add_child(scenery)
+	scenery.setup(w, path)
+	var dust_mesh := _star_mesh(0.27, Color(1.0, 0.74, 0.30))
 	for d in w.dust:
 		_dust.append(_mesh(dust_mesh, path.to3(d.pos)))
 	for t in w.targets:
 		var n := _mesh(_ball(0.5), path.to3(t.pos))
-		n.material_override = glow(Color(1.0, 0.28, 0.33), 1.2)
+		n.material_override = Materials.crystal(Color(1.0, 0.16, 0.20), 2.0)
 		var ring := TorusMesh.new()
 		ring.inner_radius = 0.72; ring.outer_radius = 0.84
-		ring.material = glow(Color(1.0, 0.5, 0.45), 1.6)
+		ring.material = Materials.stone("metal_plate_02", 0.9, Color(1.9, 1.75, 1.5))
 		var r := MeshInstance3D.new()
 		r.mesh = ring
 		n.add_child(r)
@@ -80,30 +84,133 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 			tri.material = glow(Color(0.3, 0.85, 1.0), 1.6)
 			var n := _mesh(tri, path.to3(b.pos + Vector2(k * 1.1 - 1.1, -0.40)))
 			n.basis = Basis(Vector3.UP, path.yaw(b.pos.x)) * Basis(Vector3.UP, -PI / 2.0 * signf(b.speed)) * Basis(Vector3.RIGHT, -PI / 2.0)
-	for c in w.checkpoints:
-		var post := BoxMesh.new()
-		post.size = Vector3(0.12, 3.4, 0.12)
-		post.material = glow(Color(0.5, 0.6, 0.8), 0.4)
-		_flags.append(_mesh(post, path.to3(c.pos + Vector2(0, 1.7), -1.7)))
+	var post := bevel(Vector3(0.55, 1.5, 0.55), 0.07)
+	var gem := gem_mesh()
+	for c in w.checkpoints:      # a carved post with a crystal hovering over it
+		var base := _mesh(post, path.to3(c.pos + Vector2(0, 0.55), -1.9))
+		base.rotation.y = path.yaw(c.pos.x)
+		base.material_override = Materials.stone("rock_tile_floor", 0.8)
+		_flags.append(_mesh(gem, path.to3(c.pos + Vector2(0, 1.95), -1.9)))
 	for s in w.signs:
 		var l := Label3D.new()
 		l.text = s.text
 		l.font_size = 96
 		l.pixel_size = 0.0062
-		l.outline_size = 0
+		l.outline_size = 18
+		l.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
+		l.outline_modulate = Color(0.02, 0.04, 0.12, 0.75)
 		l.modulate = Color(0.86, 0.93, 1.0, 0.92)
 		add_child(l)
 		l.position = path.to3(s.pos + Vector2(3, 0), -3.2)
 		l.rotation.y = path.yaw(s.pos.x + 3.0)
 	if w.goal_x < INF:
 		var gate := TorusMesh.new()
-		gate.inner_radius = 2.8; gate.outer_radius = 3.1
-		gate.material = glow(Color(1.0, 0.85, 0.45), 2.5)
+		gate.inner_radius = 2.65; gate.outer_radius = 3.35
+		gate.rings = 40; gate.ring_segments = 4
+		gate.material = Materials.stone("rock_tile_floor", 0.6)
+		var inlay := TorusMesh.new()
+		inlay.inner_radius = 2.60; inlay.outer_radius = 2.70
+		inlay.rings = 96
+		inlay.material = glow(Color(1.0, 0.80, 0.40), 3.0)
 		var y := w.terrain.floor_below(Vector2(w.goal_x, 200), 500)
 		w.goal_y = y
 		_star = _mesh(_star_mesh(0.8, Color(1.0, 0.85, 0.45)), Vector3.ZERO)
 		var g := _mesh(gate, path.to3(Vector2(w.goal_x, y + 1.6)))
 		g.basis = Basis(Vector3.UP, path.yaw(w.goal_x)) * Basis(Vector3.BACK, PI / 2.0)
+		var g2 := _mesh(inlay, g.position)
+		g2.basis = g.basis
+
+## A box with rounded edges, which catch the light.
+static func bevel(size: Vector3, b: float) -> ArrayMesh:
+	var box := BoxMesh.new()
+	box.size = Vector3.ONE * 2.0
+	box.subdivide_width = 7; box.subdivide_height = 7; box.subdivide_depth = 7
+	var arr := box.get_mesh_arrays()
+	var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var n: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var h := size * 0.5
+	var core := h - Vector3.ONE * b
+	for i in v.size():
+		var p := Vector3.ZERO
+		for k in 3:      # bunch the cuts up near the edges
+			var c := v[i][k]
+			p[k] = signf(c) * (h[k] - b * (1.0 - absf(c)) * 2.6 if absf(c) > 0.6 else core[k] * absf(c) * 1.2)
+		var q := p.clamp(-core, core)
+		var d := (p - q)
+		if d.length() > 0.0001:
+			n[i] = d.normalized()
+			v[i] = q + n[i] * b
+		else:
+			v[i] = p
+	arr[Mesh.ARRAY_VERTEX] = v
+	arr[Mesh.ARRAY_NORMAL] = n
+	arr[Mesh.ARRAY_TANGENT] = null
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+	return m
+
+func _planet(c: Terrain.Chain) -> void:
+	var mid := Vector2.ZERO
+	for i in c.seg_count(): mid += c.pts[i]
+	mid /= c.seg_count()
+	var r := c.pts[0].distance_to(mid)
+	var centre := path.to3(mid)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	var g := []
+	var basis3 := Basis(Vector3.UP, path.yaw(mid.x))
+	var tufts := []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(mid.x * 10.0)
+	for i in 49:      # rings from the far pole to the near one; the middle ring is the exact running line
+		var a := PI * i / 48.0
+		var ring := PackedVector3Array()
+		for j in 97:
+			var t := TAU * (j % 96) / 96.0
+			var d := Vector3(cos(t) * sin(a), sin(t) * sin(a), -cos(a))
+			ring.append(centre + basis3 * d * _globe_r(d, r))
+		g.append(ring)
+	Land._grid(st, g, true)
+	st.generate_normals()
+	_mesh(st.commit(), Vector3.ZERO).material_override = Materials.globe(centre, r)
+	for i in int(r * r * 110.0):
+		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
+		if Land.noise(d.x * 2.2 + mid.x, d.y * 2.2, d.z * 2.2) < -0.12:
+			continue
+		var s := rng.randf_range(0.5, 1.1)
+		var up := basis3 * d
+		var side := up.cross(Vector3(0.3, 0.2, 0.9)).normalized()
+		tufts.append(Transform3D(Basis(side, up, side.cross(up)).rotated(up, rng.randf() * TAU).scaled_local(Vector3.ONE * s), centre + up * (_globe_r(d, r) - 0.02)))
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_custom_data = true
+	mm.mesh = Scenery.tuft()
+	mm.instance_count = tufts.size()
+	for i in tufts.size():
+		mm.set_instance_transform(i, tufts[i])
+		mm.set_instance_custom_data(i, Color(rng.randf(), 0, 0, 0))
+	var n := MultiMeshInstance3D.new()
+	n.multimesh = mm
+	n.material_override = Materials.grass()
+	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(n)
+
+static func _globe_r(d: Vector3, r: float) -> float:
+	var off := smoothstep(1.3, 3.0, absf(d.z) * r)
+	return r + off * (Land.noise(d.x * 1.6 + r, d.y * 1.6, d.z * 1.6) * r * 0.35)
+
+static func gem_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(-1)
+	for i in 6:
+		var a := Vector3(cos(TAU * i / 6.0), 0, sin(TAU * i / 6.0)) * 0.30
+		var b := Vector3(cos(TAU * (i + 1) / 6.0), 0, sin(TAU * (i + 1) / 6.0)) * 0.30
+		for v: Vector3 in [a, Vector3(0, 0.62, 0), b, a, b, Vector3(0, -0.42, 0)]:
+			st.add_vertex(v)
+	st.generate_normals()
+	return st.commit()
 
 static func _star_mesh(r: float, col: Color) -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -121,22 +228,20 @@ static func _star_mesh(r: float, col: Color) -> ArrayMesh:
 
 func _platforming() -> void:
 	for b in w.blocks:
-		var box := BoxMesh.new()
-		box.size = Vector3.ONE * Course.TILE * 0.985
+		var box := bevel(Vector3.ONE * Course.TILE * 0.985, 0.07)
 		var m := ShaderMaterial.new()
 		m.shader = load("res://render/block.gdshader")
+		m.set_shader_parameter("stone_d", Materials.tex("rock_boulder_dry", "diff"))
+		m.set_shader_parameter("stone_a", Materials.tex("rock_boulder_dry", "arm"))
+		m.set_shader_parameter("metal_d", Materials.tex("metal_plate_02", "diff"))
+		m.set_shader_parameter("metal_a", Materials.tex("metal_plate_02", "arm"))
 		var n := _mesh(box, path.to3(b.rect.get_center()))
 		n.rotation.y = path.yaw(b.rect.get_center().x)
 		n.material_override = m
 		_blocks.append(n)
 	for v in w.movers:
-		var slab := BoxMesh.new()
-		slab.size = Vector3(v.half * 2.0, 0.35, 2.6)
-		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.86, 0.88, 0.95)
-		m.roughness = 0.35
-		slab.material = m
-		var n := _mesh(slab, Vector3.ZERO)
+		var n := _mesh(bevel(Vector3(v.half * 2.0, 0.35, 2.6), 0.08), Vector3.ZERO)
+		n.material_override = Materials.stone("metal_plate_02", 0.45, Color(1.9, 1.75, 1.5))
 		var strip := BoxMesh.new()
 		strip.size = Vector3(v.half * 2.0 + 0.04, 0.09, 2.66)
 		strip.material = glow(Color(0.35, 0.8, 1.0), 1.8)
@@ -202,9 +307,6 @@ func _chain(c: Terrain.Chain) -> void:
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var count := c.seg_count()
 	var thick := 0.35 if c.one_way else 0.6
-	var tint := Color(1, 1, 1, 1)
-	if c.kind == "planet": tint = Color(1.25, 1.05, 0.9, 1)
-	elif c.kind != "ground": tint = Color(1.15, 1.2, 1.3, 1)
 	for i in count:
 		var t := c.tangent(i)
 		var n := Vector2(-t.y, t.x)
@@ -227,11 +329,11 @@ func _chain(c: Terrain.Chain) -> void:
 				L.append(path.to3(under, c.z[i + k] + sgn * c.half[i + k]))
 		var u0 := c.cum[i]; var u1 := c.cum[i + 1]
 		var h0 := c.half[i]; var h1 := c.half[i + 1]
-		_quad(st, [P[0], P[1], P[3], P[2]], [N[0], N[0], N[1], N[1]], [Vector2(u0, h0), Vector2(u0, -h0), Vector2(u1, -h1), Vector2(u1, h1)], tint)
+		_quad(st, [P[0], P[1], P[3], P[2]], [N[0], N[0], N[1], N[1]], [Vector2(u0, h0), Vector2(u0, -h0), Vector2(u1, -h1), Vector2(u1, h1)], Color(h0 / 4.0, 1, 0))
 		if c.closed or (c.base < INF and absf(n.y) < 0.2):
 			continue
 		var s0 := path.side(c.pts[i].x); var s1 := path.side(c.pts[i + 1].x)
-		var dark := Color(0.7, 0.72, 0.8, 0.3)
+		var dark := Color(h0 / 4.0, 0, 0)
 		var d0 := thick if c.base == INF else c.pts[i].y - c.base
 		var d1 := thick if c.base == INF else c.pts[i + 1].y - c.base
 		_quad(st, [P[0], P[2], L[2], L[0]], [s0, s1, s1, s0], [Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, d1), Vector2(u0, d0)], dark)
@@ -246,16 +348,24 @@ func _chain(c: Terrain.Chain) -> void:
 				if ((q[1] - q[0]).cross(q[2] - q[0]) > 0.0) == (sgn > 0.0):
 					q.reverse()
 				for v: Vector2 in q:
-					st.set_normal(path.side(v.x) * sgn); st.set_uv(v); st.set_color(tint * Color(0.8, 0.8, 0.85, 0.5))
+					st.set_normal(path.side(v.x) * sgn); st.set_uv(v); st.set_color(Color.BLACK)
 					st.add_vertex(path.to3(v, sgn * c.half[0]))
 	var m := MeshInstance3D.new()
 	m.mesh = st.commit()
-	m.material_override = _mat
+	if c.kind == "block":      # solid carved stone
+		m.mesh = bevel(Vector3(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y, 3.2), 0.10)
+		var mid := (c.pts[0] + c.pts[2]) * 0.5
+		m.position = path.to3(mid)
+		m.rotation.y = path.yaw(mid.x)
+		m.material_override = Materials.stone("rock_tile_floor", 0.42)
+	else:
+		m.material_override = Materials.stone("rock_tile_floor", 0.5, Color(0.80, 0.86, 1.0), true)
 	add_child(m)
 
 func _process(dt: float) -> void:
 	for i in _dust.size():
 		_dust[i].visible = not w.dust[i].taken
+		_dust[i].rotation.y = w.time * 2.6 + w.dust[i].pos.x * 0.25
 	for i in _targets.size():
 		var n := _targets[i]
 		var on: bool = w.targets[i].alive
@@ -274,16 +384,6 @@ func _process(dt: float) -> void:
 			n.set_meta("look", look)
 			var m: ShaderMaterial = n.material_override
 			m.set_shader_parameter("kind", look)
-			m.set_shader_parameter("body", [Color(0.13, 0.20, 0.62), Color(0.40, 0.44, 0.60), Color(0.30, 0.30, 0.40)][look])
-	while _creatures.size() < w.creatures.size():
-		var v := CreatureView.new()
-		add_child(v)
-		_creatures.append(v)
-	for i in _creatures.size():
-		_creatures[i].visible = i < w.creatures.size()
-		if i < w.creatures.size():
-			_creatures[i].c = w.creatures[i]
-			_creatures[i].update(path, dt)
 	for i in _movers.size():
 		var c := w.terrain.chains[w.movers[i].chain]
 		var mid := (c.pts[0] + c.pts[1]) * 0.5
@@ -305,5 +405,24 @@ func _process(dt: float) -> void:
 		_star.position = path.to3(Vector2(w.goal_x, w.goal_bar))
 		_star.rotation.y = path.yaw(w.goal_x) + sin(w.time * 2.0) * 0.6
 	for i in _flags.size():
-		if w.checkpoints[i].lit:
-			(_flags[i].mesh as BoxMesh).material = glow(Color(0.4, 1.0, 0.7), 2.5)
+		var lit: bool = w.checkpoints[i].lit
+		_flags[i].material_override = Materials.crystal(Color(0.25, 1.0, 0.65), 3.2) if lit else Materials.crystal(Color(0.45, 0.62, 0.85), 0.5)
+		_flags[i].rotation.y = w.time * (2.6 if lit else 0.6)
+
+## Drawn right after the hero, so a ride stays glued under him.
+func creatures(dt: float) -> void:
+	while _creatures.size() < w.creatures.size():
+		var v: CreatureView = CreatureView.new()
+		if w.creatures[_creatures.size()].kind == "ride":
+			var r := RideView.new()
+			r.hero = hero
+			r.sim = hero.p if hero else null
+			v.free()
+			v = r
+		add_child(v)
+		_creatures.append(v)
+	for i in _creatures.size():
+		_creatures[i].visible = i < w.creatures.size()
+		if i < w.creatures.size():
+			_creatures[i].c = w.creatures[i]
+			_creatures[i].update(path, dt)

@@ -1,9 +1,9 @@
 """Builds the hero: model, materials and skeleton. Faces +X, feet at z=0, about 1.15 m tall.
 blender -b --factory-startup -P art/blender/hero.py -- art/models/hero.glb [preview.png]"""
-import bpy, bmesh, math, sys
+import bpy, bmesh, math, os, sys
 from mathutils import Vector, Matrix
 
-args = sys.argv[sys.argv.index("--") + 1:]
+args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "models", "hero.glb")]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
 
@@ -292,6 +292,7 @@ for o in parts: o.select_set(True)
 bpy.context.view_layer.objects.active = parts[0]
 bpy.ops.object.join()
 body = parts[0]; body.name = "HeroMesh"
+bpy.ops.object.mode_set(mode="EDIT"); bpy.ops.mesh.select_all(action="SELECT"); bpy.ops.uv.smart_project(angle_limit=1.15, island_margin=.004); bpy.ops.object.mode_set(mode="OBJECT")
 body.parent = rig
 md = body.modifiers.new("rig", "ARMATURE"); md.object = rig
 print("HERO: %d triangles, %d bones" % (sum(len(p.vertices) - 2 for p in body.data.polygons), len(arm.bones)))

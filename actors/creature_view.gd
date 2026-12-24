@@ -31,6 +31,58 @@ func _ball(name: String, at: Vector3, size: Vector3, m: Material, parent: Node3D
 	_parts[name] = n
 	return n
 
+## A lump of stone, knocked about so no two sides match.
+func _rock(name: String, at: Vector3, size: Vector3, seed_v: float) -> void:
+	var key := "mesh%s" % seed_v
+	if not _mats.has(key):
+		var s := SphereMesh.new()
+		s.radius = 1.0; s.height = 2.0; s.radial_segments = 48; s.rings = 24
+		var arr := s.get_mesh_arrays()
+		var v: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		for i in v.size():
+			var d := v[i].normalized()
+			var cut := absf(Land.noise(d.x * 1.3 + seed_v, d.y * 1.3, d.z * 1.3)) * 0.42 + Land.noise(d.x * 5.0, d.y * 5.0 + seed_v, d.z * 5.0) * 0.07
+			v[i] = d * (1.05 - cut * (1.0 - 0.75 * smoothstep(0.35, 0.8, d.x)))
+		arr[Mesh.ARRAY_VERTEX] = v
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+		var st := SurfaceTool.new()
+		st.create_from(m, 0)
+		st.generate_normals()
+		_mats[key] = st.commit()
+	var n := MeshInstance3D.new()
+	n.mesh = _mats[key]
+	n.material_override = _parts.shell_mat
+	n.position = at; n.scale = size
+	_parts.body.add_child(n)
+	_parts[name] = n
+
+static func _wing(side: float) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var edge: Array[Vector2] = [Vector2(0.10, 0.05), Vector2(0.42, 0.45), Vector2(0.40, 0.85), Vector2(0.10, 0.98), Vector2(-0.18, 0.74), Vector2(-0.30, 0.62), Vector2(-0.52, 0.55), Vector2(-0.50, 0.28), Vector2(-0.16, 0.05)]
+	for i in edge.size() - 1:
+		for v: Vector2 in [Vector2(-0.05, 0.04), edge[i], edge[i + 1]]:
+			var tip := v.length()
+			st.set_color(Color(0.25, 0.05, 0.12).lerp(Color(1.0, 0.75, 0.45), smoothstep(0.15, 0.55, tip) * (1.0 - smoothstep(0.80, 0.98, tip))))
+			st.set_normal(Vector3.UP)
+			st.add_vertex(Vector3(v.x, tip * 0.12, v.y * side))
+	return st.commit()
+
+static func _rocky(key: String, col: Color) -> StandardMaterial3D:
+	if not _mats.has(key):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = Materials.tex("rock_boulder_dry", "diff")
+		m.albedo_color = col
+		m.normal_enabled = true
+		m.normal_texture = Materials.tex("rock_boulder_dry", "nor")
+		m.normal_scale = 1.6
+		m.roughness = 0.75
+		m.uv1_triplanar = true
+		m.uv1_scale = Vector3.ONE * 0.45
+		_mats[key] = m
+	return _mats[key]
+
 func _spike(at: Vector3, r: float, h: float, m: Material, tilt: Vector3) -> void:
 	var k := CylinderMesh.new()
 	k.top_radius = 0.0; k.bottom_radius = r; k.height = h; k.radial_segments = 6
@@ -55,30 +107,38 @@ func _build() -> void:
 	match _kind:
 		"trundler":       # a grumpy lump of moon rock
 			_parts.shell_mat = mat("rock", Color(0.36, 0.25, 0.45), 0.85)
-			_ball("rock", Vector3(0, 0.10, 0), Vector3(0.50, 0.44, 0.48), _parts.shell_mat)
-			_ball("belly", Vector3(0.10, -0.06, 0), Vector3(0.40, 0.30, 0.38), mat("belly", Color(0.80, 0.66, 0.60), 0.7))
+			_parts.shell_mat = _rocky("trundler", Color(0.62, 0.50, 0.80))
+			_rock("rock", Vector3(0, 0.10, 0), Vector3(0.50, 0.44, 0.48), 1.0)
 			for k in 5:
-				_spike(Vector3(-0.05 - 0.10 * absf(k - 2), 0.50 - 0.05 * absf(k - 2), (k - 2) * 0.17), 0.10, 0.26, mat("crystal", Color(0.75, 0.42, 1.0), 0.15, 0.9), Vector3((k - 2) * 0.35, 0, 0.3))
+				_spike(Vector3(-0.05 - 0.10 * absf(k - 2), 0.50 - 0.05 * absf(k - 2), (k - 2) * 0.17), 0.10, 0.26, Materials.crystal(Color(0.62, 0.32, 1.0), 1.4), Vector3((k - 2) * 0.35, 0, 0.3))
 			_eyes(0.40, 0.14, 0.17, 0.12)
 		"shellback":      # a one-eyed geode: closes up into a ball of crystal
 			_parts.shell_mat = mat("slate", Color(0.16, 0.20, 0.34), 0.5, 0.0, 0.3)
-			_ball("shell", Vector3(-0.04, 0.04, 0), Vector3(0.48, 0.45, 0.46), _parts.shell_mat)
-			_ball("heart", Vector3(0.12, 0.06, 0), Vector3(0.38, 0.33, 0.36), mat("geode", Color(0.25, 0.85, 1.0), 0.08, 0.9))
+			_parts.shell_mat = _rocky("geode", Color(0.36, 0.42, 0.62))
+			_rock("shell", Vector3(-0.04, 0.04, 0), Vector3(0.48, 0.45, 0.46), 9.0)
+			_ball("heart", Vector3(0.12, 0.06, 0), Vector3(0.38, 0.33, 0.36), Materials.crystal(Color(0.20, 0.80, 1.0), 1.5))
 			_ball("eye", Vector3(0.44, 0.10, 0), Vector3(0.10, 0.15, 0.15), mat("eye", Color(0.96, 0.97, 1.0), 0.2))
 			_ball("pupil", Vector3(0.52, 0.09, 0), Vector3(0.04, 0.08, 0.06), mat("pupil", Color(0.02, 0.02, 0.06), 0.1))
 			for k in 7:
 				var a := TAU * k / 7.0
-				_spike(Vector3(-0.10 - 0.08 * cos(a * 2.0), 0.08 + sin(a) * 0.40, cos(a) * 0.40), 0.12, 0.30, mat("ice", Color(0.45, 0.90, 1.0), 0.1, 0.7), Vector3(PI / 2.0 - a, 0, 0.35))
+				_spike(Vector3(-0.10 - 0.08 * cos(a * 2.0), 0.08 + sin(a) * 0.40, cos(a) * 0.40), 0.12, 0.30, Materials.crystal(Color(0.35, 0.85, 1.0), 1.2), Vector3(PI / 2.0 - a, 0, 0.35))
 		"flutter":        # a moth of light
-			_parts.shell_mat = mat("fuzz", Color(0.95, 0.38, 0.50), 0.9)
-			_ball("fuzz", Vector3(0, 0, 0), Vector3(0.40, 0.38, 0.38), _parts.shell_mat)
+			_parts.shell_mat = mat("fuzz", Color(0.75, 0.22, 0.34), 0.9)
+			if not _mats.has("fluff"):
+				_mats.fluff = Fur.coat(14, {baked = false, reach = 0.38, density = 17.0, coat = Color(0.90, 0.30, 0.42), tips = Color(1.0, 0.8, 0.7)})
+			_ball("fuzz", Vector3(0, 0, 0), Vector3(0.34, 0.32, 0.32), _mats.fluff)
 			_eyes(0.30, 0.08, 0.15, 0.12)
 			for s: float in [-1.0, 1.0]:
 				var hinge := Node3D.new()
 				hinge.position = Vector3(-0.1, 0.2, 0.15 * s)
 				body.add_child(hinge)
 				_parts["wing%d" % s] = hinge
-				_ball("w%d" % s, Vector3(-0.08, 0.05, 0.42 * s), Vector3(0.30, 0.03, 0.44), mat("wing", Color(1.0, 0.80, 0.55), 0.3, 0.6), hinge)
+				var wing := MeshInstance3D.new()
+				wing.mesh = _wing(s)
+				wing.material_override = mat("wing", Color(1.0, 0.62, 0.42), 0.3, 0.55)
+				(wing.material_override as StandardMaterial3D).cull_mode = BaseMaterial3D.CULL_DISABLED
+				(wing.material_override as StandardMaterial3D).vertex_color_use_as_albedo = true
+				hinge.add_child(wing)
 		"core", "solar":
 			var hot := _kind == "solar"
 			_ball("orb", Vector3.ZERO, Vector3.ONE * 0.36, mat(_kind, Color(1.0, 0.40, 0.10) if hot else Color(0.35, 0.70, 1.0), 0.15, 1.6))

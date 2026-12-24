@@ -1,0 +1,93 @@
+class_name Materials
+extends RefCounted
+## Shared surfaces built from the scans in art/scans.
+
+static var _made := {}
+## Cooler light on the warm desert scans, so everything belongs to one place.
+const TINT := {"rock_moss_set_01": Color(0.62, 0.74, 0.86), "rock_moss_set_02": Color(0.72, 0.80, 0.90), "modular_fort_01": Color(0.58, 0.66, 0.84),
+	"rock_face_01": Color(0.62, 0.70, 0.86), "rock_face_02": Color(0.66, 0.74, 0.88)}
+const DIR := "res://art/scans/"
+
+static func tex(name: String, part: String) -> Texture2D:
+	return load("%s%s/%s_%s.jpg" % [DIR, name, name, part])
+
+static func _shader(path: String, sets: Dictionary) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = load(path)
+	for k: String in sets:
+		m.set_shader_parameter(k, sets[k])
+	return m
+
+static func ground(bare := false) -> ShaderMaterial:
+	var key := "bare" if bare else "ground"
+	if not _made.has(key):
+		_made[key] = _shader("res://render/ground.gdshader", {
+			top_d = tex("rocky_terrain_02", "diff"), top_n = tex("rocky_terrain_02", "nor"), top_a = tex("rocky_terrain_02", "arm"),
+			side_d = tex("rock_face_03", "diff"), side_n = tex("rock_face_03", "nor"), side_a = tex("rock_face_03", "arm"),
+			moss = 0.0 if bare else 1.0})
+	return _made[key]
+
+static func globe(centre: Vector3, r: float) -> ShaderMaterial:
+	var m: ShaderMaterial = ground().duplicate()
+	m.set_shader_parameter("globe", Vector4(centre.x, centre.y, centre.z, r))
+	return m
+
+static func stone(name := "rock_tile_floor", scale := 0.5, tint := Color(0.80, 0.86, 1.0), track := false) -> ShaderMaterial:
+	var key := "%s%s%s%s" % [name, scale, tint, track]
+	if not _made.has(key):
+		_made[key] = _shader("res://render/stone.gdshader", {
+			tex_d = tex(name, "diff"), tex_n = tex(name, "nor"), tex_a = tex(name, "arm"),
+			metal_d = tex("metal_plate_02", "diff"), metal_a = tex("metal_plate_02", "arm"),
+			scale = scale, tint = tint, track = track, metal = name == "metal_plate_02"})
+	return _made[key]
+
+## Woven cloth or worn metal over a plain colour, for the hero's outfit.
+static func dress(m: StandardMaterial3D, scan: String, size: float, depth: float) -> void:
+	m.normal_enabled = true
+	m.normal_texture = tex(scan, "nor")
+	m.normal_scale = depth
+	m.roughness_texture = tex(scan, "arm")
+	m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+	m.uv1_scale = Vector3.ONE * size
+
+static func noise() -> NoiseTexture2D:
+	if not _made.has("noise"):
+		var n := FastNoiseLite.new()
+		n.frequency = 0.012
+		n.fractal_octaves = 5
+		var t := NoiseTexture2D.new()
+		t.width = 512; t.height = 512
+		t.seamless = true
+		t.noise = n
+		t.generate_mipmaps = true
+		_made.noise = t
+	return _made.noise
+
+static func grass() -> ShaderMaterial:
+	if not _made.has("grass"):
+		_made.grass = _shader("res://render/grass.gdshader", {})
+	return _made.grass
+
+static func crystal(c: Color, glow := 1.0) -> ShaderMaterial:
+	var key := "crystal%s%s" % [c, glow]
+	if not _made.has(key):
+		_made[key] = _shader("res://render/crystal.gdshader", {tint = c, glow = glow})
+	return _made[key]
+
+## Named meshes out of a scanned model.
+static func scans(name: String) -> Array[Mesh]:
+	var key := "scan" + name
+	if not _made.has(key):
+		var out: Array[Mesh] = []
+		var s: Node = load("%s%s/%s.gltf" % [DIR, name, name]).instantiate()
+		for n: MeshInstance3D in s.find_children("*", "MeshInstance3D", true, false):
+			if not "LOD" in n.name or "LOD0" in n.name:
+				var tint: Color = TINT.get(name, Color.WHITE)
+				for i in n.mesh.get_surface_count():
+					var m := n.mesh.surface_get_material(i) as StandardMaterial3D
+					if m and tint != Color.WHITE:
+						m.albedo_color = tint
+				out.append(n.mesh)
+		s.free()
+		_made[key] = out
+	return _made[key]

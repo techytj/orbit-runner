@@ -23,7 +23,7 @@ func begin(p: Vector2) -> void:
 	_push(p)
 
 func end() -> void:
-	if _c != null and _c.pts.size() > 1:
+	if _c != null and _c.pts.size() > 1 and not (cliff > 0.0 and _c.base < INF and at.x - _c.pts[0].x < 0.1):
 		if cliff > 0.0 and _c.base < INF:
 			_push(Vector2(at.x, _c.base))
 		w.terrain.add(_c)
