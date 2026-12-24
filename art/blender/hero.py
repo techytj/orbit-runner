@@ -34,7 +34,7 @@ IRIS = material("iris", (0.10, 0.60, 1.0), 0.2, emit=1.8)
 SHINE = material("shine", (1.0, 1.0, 1.0), 0.2, emit=1.6)
 BLUSH = material("blush", (0.95, 0.42, 0.38), 0.6)
 STAR = material("star", (1.0, 0.70, 0.24), 0.3, emit=3.5)
-MOUTH = material("mouth", (0.25, 0.05, 0.07), 0.5)
+MOUTH = material("mouth", (0.20, 0.10, 0.08), 0.6)
 
 parts = []
 NECK = Vector((0, 0, .58))
@@ -47,16 +47,20 @@ def grow(p, bone):
     p = Vector(p)
     if bone.startswith(("head", "tail", "eye")):
         q = p - NECK
-        return Vector((0, 0, body_z(.58))) + Vector((q.x * .76, q.y * .70, q.z * .76))
+        return Vector((0, 0, body_z(.58))) + Vector((q.x * .72, q.y * .68, q.z * .73))
     if bone.startswith("hand"):      # hands keep their shape and just follow the wrist
         wr = Vector((.03, math.copysign(.275, p.y), .335))
-        return grow(wr, "forearm") + (p - wr) * .86
+        return grow(wr, "forearm") + (p - wr) * 1.12
     if bone.startswith(("arm", "forearm", "hand")):
         sh = Vector((0, math.copysign(.105, p.y), .515))
         q = p - sh
-        return Vector((0, sh.y * 1.02, body_z(.515))) + Vector((q.x * 1.1, q.y * .92, q.z * 1.34))
-    k = 1 + .10 * ramp(p.z, .40, .50) - .10 * (1 - abs(ramp(p.z, .30, .44) * 2 - 1)) if p.z > .29 else (.86 if p.z > .165 else .92)
-    return Vector((p.x * k, p.y * k, body_z(p.z)))
+        return Vector((0, sh.y * 1.50, body_z(.515) - .012)) + Vector((q.x * 1.34, q.y * .98, q.z * 1.34))
+    if bone.startswith(("thigh", "shin", "foot")):
+        c = math.copysign(.076, p.y)      # thicken each leg around its own middle and widen the stance
+        k = 1.0 if p.z < .165 else 1.10
+        return Vector((p.x * k, c * 1.12 + (p.y - c) * k, body_z(p.z)))
+    chest = ramp(p.z, .36, .49)
+    return Vector((p.x * (.84 + .16 * chest), p.y * (.86 + .56 * chest), body_z(p.z)))
 def finish(bm, name, mat, weights, subsurf=0, smooth=True):
     """weights: function(position) -> {bone: weight}"""
     me = bpy.data.meshes.new(name)
@@ -141,20 +145,21 @@ def ramp(x, a, b): return max(0.0, min(1.0, (x - a) / (b - a)))
 HC = Vector((0.015, 0, 0.80))
 head = only("head")
 def cheeks(p):
-    k = 1 - 0.16 * max(0, -p.z) ** 1.5      # leaner jaw
-    return Vector((p.x * k, p.y * k, p.z))
+    k = 1 + 0.16 * max(0, -p.z) * (1 - abs(p.z)) * 2      # square jaw, flat chin
+    return Vector((p.x * k, p.y * k, max(p.z, -.90)))
 ball("face", HC, (0.262, 0.285, 0.255), FACE, head, 48, shape=cheeks)
 
 # hood: a shell with a soft heart-shaped face opening
 def opening(d):
     """>0 inside the opening"""
     y, z = d.y, d.z + 0.10
-    return 0 if d.x < 0 else 1 - math.sqrt((y / 0.80) ** 2 + (z / ((0.50 - 0.24 * max(0, 1 - abs(y) * 2.4) if z > 0 else 0.70))) ** 2)
+    h = .44 if z > 0 else .74
+    return 0 if d.x < 0 else 1 - (abs(y / .80) ** 3.4 + abs(z / h) ** 3.4) ** (1 / 3.4)
 bm = bmesh.new()
 bmesh.ops.create_uvsphere(bm, u_segments=96, v_segments=64, radius=1)
 bmesh.ops.rotate(bm, verts=bm.verts, matrix=Matrix.Rotation(math.pi / 2, 3, "Y"))   # poles face forward
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if opening(v.co) > 0], context="VERTS")
-for _ in range(3):
+for _ in range(10):
     edge = [v for v in bm.verts if v.is_boundary]
     new = {v: sum((e.other_vert(v).co for e in v.link_edges if e.is_boundary), Vector()) / 2 for v in edge}
     for v, c in new.items(): v.co = v.co.lerp(c, 0.6).normalized()
@@ -185,22 +190,22 @@ for s, side in ((1, "L"), (-1, "R")):
     e = only("eye." + side)
     at = HC + Vector((0.243, 0.108 * s, -0.022))
     turn = Matrix.Rotation(0.38 * s, 3, "Z")
-    def lid(p, s=s, top=.56, slope=.24):
+    def lid(p, s=s, top=.42, slope=.16):
         lim = top + slope * p.y * s
         return Vector((p.x, p.y, min(p.z, lim)))
-    ball("eye" + side, at, (0.026, 0.070, 0.082), EYE, e, 48, turn, lid)
+    ball("eye" + side, at, (0.024, 0.060, 0.056), EYE, e, 48, turn, lid)
     f = turn @ Vector((1, 0, 0)); r = turn @ Vector((0, 1, 0))
-    ball("iris" + side, at + f * 0.0100 + r * -.004 * s + Vector((0, 0, -0.016)), (0.0205, 0.044, 0.054), IRIS, e, 32, turn, lambda p, s=s: lid(p, s, .80, .22))
-    ball("pupil" + side, at + f * 0.0165 + r * -.004 * s + Vector((0, 0, -0.016)), (0.0180, 0.022, 0.030), EYE, e, 24, turn)
-    ball("shine" + side, at + f * 0.0290 + r * 0.013 + Vector((0, 0, 0.012)), (0.0060, 0.0115, 0.0140), SHINE, e, 16, turn)
-    brow = curve([at + f * .031 + r * s * y + Vector((-.012 * abs(y) * 12, 0, z)) for y, z in ((-.062, .048), (-.02, .066), (.035, .078), (.080, .070))], 16)
-    tube("brow" + side, brow, [.0030 + .0078 * math.sin(math.pi * (.12 + .80 * i / 16)) for i in range(17)], HOOD, head, 14)
+    ball("iris" + side, at + f * 0.0100 + r * -.004 * s + Vector((0, 0, -0.016)), (0.0185, 0.033, 0.040), IRIS, e, 32, turn, lambda p, s=s: lid(p, s, .86, .12))
+    ball("pupil" + side, at + f * 0.0165 + r * -.004 * s + Vector((0, 0, -0.016)), (0.0165, 0.016, 0.020), EYE, e, 24, turn)
+    ball("shine" + side, at + f * 0.0290 + r * 0.013 + Vector((0, 0, 0.012)), (0.0045, 0.0070, 0.0080), SHINE, e, 16, turn)
+    brow = curve([at + f * .031 + r * s * y + Vector((-.012 * abs(y) * 12, 0, z)) for y, z in ((-.070, .034), (-.02, .046), (.035, .056), (.080, .050))], 16)
+    tube("brow" + side, brow, [.0065 + .0095 * math.sin(math.pi * (.22 + .62 * i / 16)) for i in range(17)], HOOD, head, 14)
 # a hint of a one-sided smile
-smile = [HC + Vector((0.262 - t * t * 0.007, t * 0.040 - .010, -0.128 + .016 * max(0, -t) ** 1.5 + .002 * t * t)) for t in [i / 6 - 1 for i in range(13)]]
+smile = [HC + Vector((0.262 - t * t * 0.007, t * 0.046 - .006, -0.128 + .016 * max(0, -t) ** 1.5 + .002 * t * t)) for t in [i / 6 - 1 for i in range(13)]]
 tube("mouth", smile, [0.0048 * math.sqrt(max(0.05, 1 - (i / 6 - 1) ** 2)) for i in range(13)], MOUTH, head, 10)
 
 # comet tail of the hood: grows out of the crown and sweeps back
-TAIL = [(-0.06, 0, 1.00), (-0.24, 0, 1.07), (-0.44, 0, 1.06), (-0.64, 0, 0.99), (-0.83, 0, 0.93), (-1.02, 0, 0.93)]
+TAIL = [(-0.10, 0, 0.98), (-0.24, 0, 1.01), (-0.38, 0, 0.98), (-0.51, 0, 0.92), (-0.63, 0, 0.85), (-0.74, 0, 0.80)]
 tp = curve([(0.03, 0, 0.93)] + TAIL, 48)
 tail_x = [Vector(p) for p in TAIL]
 def tail_weights(p):
@@ -212,9 +217,9 @@ def tail_weights(p):
     best = sorted(w.items(), key=lambda kv: -kv[1])[:4]; s = sum(v for _, v in best)
     return {k: v / s for k, v in best}
 # starts narrow and buried in the crown, so it swells out of the hood without a seam
-tr = [(0.185 * (1 - i / 48) ** 1.15 + 0.012) * (0.45 + 0.55 * math.sin(min(1, i / 11) * math.pi / 2)) for i in range(49)]
+tr = [(0.200 * (1 - i / 48) ** 0.95 + 0.010) * (0.45 + 0.55 * math.sin(min(1, i / 11) * math.pi / 2)) for i in range(49)]
 tube("hood_tail", tp, tr, HOOD, tail_weights, 28)
-for k in (24, 32, 39):       # gold bands
+for k in (34,):       # gold bands
     a, b = tp[k], tp[k + 1]; d = (b - a).normalized()
     tube("band%d" % k, [a - d * 0.012, a - d * 0.006, a + d * 0.006, a + d * 0.012], [tr[k] * .98, tr[k] + 0.009, tr[k] + 0.008, tr[k] * .97], GOLD, tail_weights, 28)
 star("tail_star", Vector(TAIL[-1]) + Vector((-0.045, 0, -0.035)), 0.135, 0.034, STAR, only("tail5"), "Y", 4, .34)
@@ -222,14 +227,16 @@ star("tail_star", Vector(TAIL[-1]) + Vector((-0.045, 0, -0.035)), 0.135, 0.034, 
 # ------------------------------------------------------------------ body
 def body_w(p):
     k = ramp(p.z, 0.34, 0.50); return {"hips": 1 - k, "spine": k}
-prof = [(0.255, .04), (0.27, .098), (0.31, .132), (0.36, .145), (0.42, .142), (0.48, .126), (0.53, .102), (0.57, .078), (0.60, .06)]
+prof = [(0.255, .04), (0.27, .098), (0.31, .132), (0.36, .145), (0.42, .142), (0.48, .136), (0.53, .112), (0.57, .074), (0.60, .06)]
 tube("torso", [(0, 0, z) for z, _ in prof], [r for _, r in prof], SUIT, body_w, 32)
 tube("belt", [(0, 0, z) for z in (.318, .323, .339, .344)], [.134, .148, .149, .140], GOLD, body_w, 32)
-collar = [(0.532, .112), (0.545, .134), (0.565, .136), (0.578, .10)]
+collar = [(0.552, .080), (0.560, .098), (0.578, .100), (0.588, .080)]
 tube("collar", [(0, 0, z) for z, _ in collar], [r for _, r in collar], GOLD, only("spine"), 32)
-for s in (1, -1):    # chest seams running from the core to the shoulders
-    tube("chestseam%d" % s, curve([(.137, .034 * s, .462), (.122, .062 * s, .490), (.090, .088 * s, .520)], 8), [.0055] * 9, SEAM, only("spine"), 10)
-star("core", (0.136, 0, 0.452), 0.066, 0.020, STAR, only("spine"), "X", 4, .34)
+def plate(p):
+    return Vector((p.x, math.copysign(abs(p.y) ** .72, p.y), math.copysign(abs(p.z) ** .72, p.z)))
+ball("chestplate", (.070, 0, .474), (.082, .108, .060), ARMOR, only("spine"), 40, shape=plate)
+tube("chestlight", [(.137 - 4.2 * y * y, y, .474) for y in [i * .009 - .072 for i in range(17)]], [.0075] * 17, SEAM, only("spine"), 12)
+star("core", (.153, 0, .474), .040, .014, STAR, only("spine"), "X", 4, .42)
 
 for s, side in ((1, "L"), (-1, "R")):
     sh, el, wr = Vector((0, .105 * s, .515)), Vector((0, .205 * s, .425)), Vector((.03, .275 * s, .335))
@@ -246,7 +253,7 @@ for s, side in ((1, "L"), (-1, "R")):
          [.030 + .034 * math.sin(min(1, i / 9) * math.pi / 2) if i < 10 else .064 * math.sqrt(max(.02, 1 - ((i - 9) / 7) ** 2)) for i in range(17)], GLOVE, hw, 24)
     ball("thumb" + side, wr + d * .060 + Vector((.056, -.010 * s, .012)), (.024, .023, .038), GLOVE, hw, 20, Matrix.Rotation(.75, 3, "Y"))
 
-    ball("pauldron" + side, sh + Vector((0, .026 * s, .010)), (.068, .060, .050), ARMOR, only("arm." + side), 28, Matrix.Rotation(-.55 * s, 3, "X"), lambda p: Vector((p.x, p.y, max(p.z, -.25))))
+    ball("pauldron" + side, sh + Vector((0, .026 * s, .010)), (.076, .066, .058), ARMOR, only("arm." + side), 28, Matrix.Rotation(-.55 * s, 3, "X"), lambda p: Vector((p.x, p.y, max(p.z, -.25))))
     fm = el.lerp(wr, .45)
     tube("bracer" + side, [el.lerp(wr, k) for k in (.18, .22, .5, .74, .78)], [.040, .050, .052, .049, .038], ARMOR, only("forearm." + side), 24)
     hip, kn, an = Vector((0, .068 * s, .300)), Vector((.012, .076 * s, .205)), Vector((0, .080 * s, .115))
