@@ -7,6 +7,7 @@ var path: CoursePath
 var scenery: Scenery
 var extras: Extras
 var hero: Hero
+var friend: Hero
 var _dust: Array[MeshInstance3D] = []
 var _targets: Array[Node3D] = []
 var _anchors: Array[Node3D] = []
@@ -420,6 +421,7 @@ func creatures(dt: float) -> void:
 		var v: CreatureView = CreatureView.new()
 		if w.creatures[_creatures.size()].kind == "ride":
 			var r := RideView.new()
+			r.first = hero
 			r.hero = hero
 			r.sim = hero.p if hero else null
 			v.free()
@@ -430,4 +432,5 @@ func creatures(dt: float) -> void:
 		_creatures[i].visible = i < w.creatures.size()
 		if i < w.creatures.size():
 			_creatures[i].c = w.creatures[i]
+			if _creatures[i] is RideView: _creatures[i].friend = friend
 			_creatures[i].update(path, dt)

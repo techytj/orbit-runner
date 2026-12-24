@@ -98,6 +98,8 @@ var dust := 0
 var deaths := 0
 var finished := false
 var spawn := Vector2.ZERO
+var lead: PlayerSim            # set for the second player: the one they follow
+var comet := 0.0               # second player flying back as a comet; seconds left
 var sides := PackedInt32Array()
 var events: Array[StringName] = []   # for effects and sound; the view empties this
 
@@ -125,7 +127,63 @@ func right() -> Vector2:
 func speed() -> float:
 	return absf(gs) if mode == GROUND else vel.length()
 
+## The second player never sends the level back: they turn into a comet and fly to the first.
+func become_comet() -> void:
+	if comet > 0.0:
+		return
+	comet = 1.3
+	_drop_all()
+	events.append(&"comet")
+
+func _drop_all() -> void:
+	if not ride.is_empty():
+		_dismount(Vector2.ZERO)
+	if not carry.is_empty():
+		carry.state = "shell"
+		carry.vel = Vector2.ZERO
+	carry = {}
+	warp = {}
+	ram = 0.0
+	power = 0
+	gs = 0.0
+	mode = AIR
+	chain = -1
+	rolling = false
+	charging = false
+	wall_running = false
+
+func _fly_back(dt: float) -> void:
+	comet -= dt
+	var goal := lead.pos + Vector2(-1.2 * lead.facing, 2.0)
+	pos = pos.lerp(goal, 1.0 - exp(-(3.0 + (1.3 - maxf(comet, 0.0)) * 8.0) * dt))
+	vel = lead.vel
+	if comet <= 0.0:
+		if lead.mode == WARP or pos.distance_to(goal) > 3.0:
+			comet = 0.05
+			return
+		comet = 0.0
+		hurt_t = 1.5
+		facing = lead.facing
+		events.append(&"warp_in")
+
+## What the second player picks up belongs to both.
+func share(b: PlayerSim) -> void:
+	dust += b.dust
+	b.dust = 0
+	medals += b.medals
+	b.medals = 0
+	if &"checkpoint" in b.events:
+		spawn = b.spawn
+	b.spawn = spawn
+	if &"lost" in events:      # the level was put back: nothing held survives that
+		b.ride = {}
+		b.carry = {}
+		b.become_comet()
+
 func respawn() -> void:
+	if lead:
+		become_comet()
+		return
 	deaths += 1
 	events.append(&"lost")
 	power = 0
@@ -149,6 +207,12 @@ func respawn() -> void:
 	facing = 1.0
 
 func step(inp: PlayerInput, dt: float) -> void:
+	if lead and comet <= 0.0 and not finished and mode != WARP and pos.distance_to(lead.pos) > 26.0:
+		become_comet()
+	if comet > 0.0:
+		_fly_back(dt)
+		_was = inp
+		return
 	var jump_down := inp.jump and not _was.jump
 	var strike_down := inp.strike and not _was.strike
 	var dash_down := inp.dash and not _was.dash
@@ -162,7 +226,8 @@ func step(inp: PlayerInput, dt: float) -> void:
 	wall_t = maxf(wall_t - dt, 0.0)
 	_since_land += dt
 	up = -world.down_at(pos)
-	world.watch = pos.x
+	if lead == null:
+		world.watch = pos.x
 	hurt_t = maxf(hurt_t - dt, 0.0)
 	twirl = maxf(twirl - dt, 0.0)
 	sprint = inp.dash
@@ -837,7 +902,7 @@ func _hurt(away: float) -> void:
 ## Standing on a wormhole and pressing down takes you through it.
 func _wormhole() -> bool:
 	for q in world.portals:
-		if q.open and pos.distance_to(q.pos) < 1.7:
+		if lead == null and q.open and pos.distance_to(q.pos) < 1.7:
 			portal = q.level
 			events.append(&"warp")
 			if q.get("secret", false):      # a hidden way out counts as finishing

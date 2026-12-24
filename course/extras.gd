@@ -100,11 +100,11 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		add_child(_wall)
 		for i in 4:
 			var q := QuadMesh.new()
-			q.size = Vector2(26, 60)
+			q.size = Vector2(26, 80)
 			var m := ShaderMaterial.new()
 			m.shader = load("res://render/chase.gdshader")
 			m.set_shader_parameter("noise", Materials.noise())
-			var n := _mesh(q, Vector3(-12.5 - i * 1.2, 6, 3.0 - i * 4.0), m, _wall)
+			var n := _mesh(q, Vector3(-12.5 - i * 1.2, 0, 3.0 - i * 4.0), m, _wall)
 			n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		var l := OmniLight3D.new()
 		l.light_color = Color(1.0, 0.25, 0.2)

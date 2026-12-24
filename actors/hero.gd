@@ -49,6 +49,7 @@ var _up := 0.0                 # 0 on foot, 1 in the saddle
 var _light: OmniLight3D
 var _size := 0.82
 var _heat := 0.0
+var second := false
 var _suit: Array = []       # [material, own colour, colour when solar]
 
 func setup(sim: PlayerSim, cp: CoursePath) -> void:
@@ -79,6 +80,8 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 		var hot: Variant = {"hood": Color(0.95, 0.90, 0.80), "suit": Color(0.70, 0.26, 0.03)}.get(own.resource_name)
 		if hot != null:
 			own = own.duplicate()
+			if second:      # the second runner wears gold and bronze
+				own.albedo_color = {"hood": Color(0.78, 0.44, 0.05), "suit": Color(0.20, 0.12, 0.07)}[own.resource_name]
 			mesh.set_surface_override_material(i, own)
 			_suit.append([own, own.albedo_color, hot])
 	_hip_rest = sk.get_bone_rest(_bone.hips).origin

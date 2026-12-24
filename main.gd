@@ -8,6 +8,8 @@ extends Node3D
 ##   --burst=N           with --shot: N more pictures, three frames apart
 ##   --pose=NAME         hold one pose at the start
 ##   --screen=NAME       with --shot: title, pause, settings or results
+##   --two               second player joins (bot plays both with --bot)
+##   --quality=0-3       Low, Medium, High, Ultra for this run
 ##   --bench=SECS        bot plays with vsync off, prints frame times and quits
 
 var world: WorldSim
@@ -22,6 +24,11 @@ var bot: Bot
 var fx: Bursts
 var course := -1           # -1 the hub, 0-4 World 1, 5 and 6 the practice courses
 var music: Music
+var buddy: PlayerSim       # second player, drop-in
+var friend: Hero
+var two := false
+var _pad_two := -1         # the second player's pad; -1 means they have the keyboard
+var _bot_two: Bot
 var _env: Environment
 var _leaving := 0.0        # fading out towards _to
 var _to := -1
@@ -98,6 +105,12 @@ func _ready() -> void:
 			_shot = a.trim_prefix("--shot=").get_slice(",", 0)
 			_shot_at = float(a.get_slice(",", 1))
 			bot = Bot.new()
+		elif a == "--two":
+			two = true
+			_bot_two = Bot.new()
+		elif a.begins_with("--quality="):
+			Save.live = false
+			Save.data.settings.quality = int(a.trim_prefix("--quality="))
 		elif a.begins_with("--screen="):
 			_screen = a.trim_prefix("--screen=")
 		elif a.begins_with("--bench="):
@@ -111,6 +124,8 @@ func _ready() -> void:
 	hud.restart.connect(_start)
 	hud.go_hub.connect(func() -> void: _from = maxi(course, 0); _go(-1))
 	hud.changed.connect(_settings)
+	hud.two = two
+	hud.second.connect(func() -> void: _join(not two, -1))
 	music = Music.new()
 	add_child(music)
 	fx = Bursts.new()
@@ -177,6 +192,7 @@ func _start() -> void:
 	if view:
 		view.queue_free()
 		hero.queue_free()
+		if friend: friend.queue_free()
 	world = WorldOne.hub(Save.unlocked(), Save.early()) if course < 0 else WorldOne.build(course) if course < 5 else PlatformCourse.build() if course == 5 else TestCourse.build()
 	_light(world.theme)
 	path = CoursePath.new(world.bends, world.reach() + 60.0)
@@ -198,6 +214,10 @@ func _start() -> void:
 	hero.setup(player, path)
 	view.hero = hero
 	hero.force = _pose
+	friend = null
+	buddy = null
+	cam.friend = null
+	if two: _add_buddy()
 	cam.path = path
 	cam.snap(player)
 	secs = 0.0
@@ -207,6 +227,69 @@ func _start() -> void:
 	music.play("hub" if course < 0 else ["dawn", "gold", "hollow", "aurora", "storm", "dawn", "gold"][course])
 	if course >= 0: music.restart()
 	if _bench > 0.0: print("BENCH level built in %d ms" % (Time.get_ticks_msec() - began))
+
+func _add_buddy() -> void:
+	buddy = PlayerSim.new(world)
+	buddy.lead = player
+	buddy.pos = player.pos + Vector2(-1.0, 0.4)
+	buddy.spawn = player.spawn
+	friend = Hero.new()
+	friend.second = true
+	add_child(friend)
+	friend.setup(buddy, path)
+	view.friend = friend
+	cam.friend = buddy
+
+## Player two drops in or out at any moment. pad = the controller they pressed A on.
+func _join(on: bool, pad: int) -> void:
+	var pads := Input.get_connected_joypads()
+	two = on
+	if on: _pad_two = pad if pad >= 0 else (pads[1] if pads.size() > 1 else -1)
+	hud.two = two
+	if two and buddy == null:
+		_add_buddy()
+		fx.burst(path.to3(buddy.pos), &"warp")
+	elif not two and buddy:
+		fx.burst(friend.position, &"warp")
+		buddy._drop_all()
+		friend.queue_free()
+		friend = null
+		buddy = null
+		view.friend = null
+		cam.friend = null
+
+func _input(e: InputEvent) -> void:
+	if not two and not hud.waiting and not get_tree().paused and e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_A:
+		var pads := Input.get_connected_joypads()
+		if pads.size() > 1 and e.device == pads[1]:
+			_join(true, e.device)
+	elif e is InputEventJoypadButton and e.device == _pad_two and two and e.pressed and e.button_index == JOY_BUTTON_BACK:
+		_join(false, -1)
+
+## How far an action is pressed on one person's own controls (pad -1 = none).
+static func _own(action: String, pad: int, keys: bool) -> float:
+	var most := 0.0
+	for e in InputMap.action_get_events(action):
+		if e is InputEventKey and keys and Input.is_physical_key_pressed(e.physical_keycode):
+			most = 1.0
+		elif e is InputEventJoypadButton and pad >= 0 and Input.is_joy_button_pressed(pad, e.button_index):
+			most = 1.0
+		elif e is InputEventJoypadMotion and pad >= 0:
+			var v := Input.get_joy_axis(pad, e.axis) * signf(e.axis_value)
+			if v > 0.3: most = maxf(most, v)
+	return most
+
+func _controls(pad: int, keys: bool) -> PlayerInput:
+	var i := PlayerInput.new()
+	i.x = _own("right", pad, keys) - _own("left", pad, keys)
+	if absf(i.x) > 0.85:
+		i.x = signf(i.x)
+	i.down = _own("down", pad, keys) > 0.5 or (pad >= 0 and Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y) > 0.7)
+	i.jump = _own("jump", pad, keys) > 0.5
+	i.strike = _own("strike", pad, keys) > 0.5
+	i.dash = _own("dash", pad, keys) > 0.5
+	i.orbit = _own("orbit", pad, keys) > 0.4
+	return i
 
 func _environment() -> void:
 	var sky := Sky.new()
@@ -297,6 +380,14 @@ func _read() -> PlayerInput:
 	if _quiet:
 		_quiet = Input.is_action_pressed("jump")
 		return i
+	if two:      # one pad: player one has it, player two the keyboard. Two pads: one each, keyboard with player one
+		var pads := Input.get_connected_joypads()
+		var mine := -1
+		for p in pads:
+			if p != _pad_two:
+				mine = p
+				break
+		return _controls(mine, _pad_two >= 0 or mine < 0)
 	i.x = Input.get_axis("left", "right")
 	if absf(i.x) > 0.85:
 		i.x = signf(i.x)
@@ -311,6 +402,15 @@ func _tick(dt: float) -> void:
 	hero.remember()
 	_played += dt
 	player.step(PlayerInput.new() if _pose != "" or (bot and player.finished) else (bot.think(player, dt) if bot else _read()), dt)
+	if buddy:
+		friend.remember()
+		var i := PlayerInput.new()
+		if bot:
+			if _pose == "" and not buddy.finished and _bot_two: i = _bot_two.think(buddy, dt)
+		elif not hud.waiting and (_pad_two >= 0 or not Input.get_connected_joypads().is_empty()):
+			i = _controls(_pad_two, _pad_two < 0)
+		buddy.step(i, dt)
+		player.share(buddy)
 	world.step(dt)
 	if not player.finished:
 		secs += dt
@@ -336,6 +436,15 @@ func _react() -> void:
 			&"dash", &"boost", &"sling", &"spring": cam.bump(0.3); _rumble(0.2, 0.5, 0.14)
 			&"lost": cam.snap(player)
 	player.events.clear()
+	if buddy:
+		for e in buddy.events:
+			sfx.play(e, buddy.chain_stomps)
+			friend.react(e)
+			match e:
+				&"comet", &"warp_in", &"medal", &"power": fx.burst(friend.position, &"warp" if e in [&"comet", &"warp_in"] else e)
+				&"land", &"land_hard": fx.burst(friend.position - Vector3(0, 0.4, 0), &"land")
+				&"hit", &"slam", &"stomp": cam.bump(0.3)
+		buddy.events.clear()
 	for e: Array in world.events:
 		sfx.play(e[0])
 		match e[0]:
@@ -360,7 +469,8 @@ func _advance(dt: float) -> void:
 		_stop -= dt
 		hero.remember()
 		return
-	if Input.is_action_just_pressed("respawn"):
+	# View on the second pad means "leave", not "send player one back"
+	if Input.is_action_just_pressed("respawn") and not (_pad_two >= 0 and Input.is_joy_button_pressed(_pad_two, JOY_BUTTON_BACK)):
 		player.respawn()
 	_tick(dt)
 	_react()
@@ -390,6 +500,7 @@ func _process(dt: float) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	var t0 := Time.get_ticks_usec()
 	hero.update(Engine.get_physics_interpolation_fraction(), dt)
+	if friend: friend.update(Engine.get_physics_interpolation_fraction(), dt)
 	view.creatures(dt)
 	cam.update(player, hero.draw_pos, dt)
 	view.scenery.follow(hero.global_position, dt)
@@ -415,6 +526,7 @@ func _process(dt: float) -> void:
 			_frames.append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
 			_cpu.append(RenderingServer.viewport_get_measured_render_time_cpu(rid) + RenderingServer.get_frame_setup_time_cpu() + _logic_us / 1000.0)
 			_logic_us = 0
+		_logic_us = 0
 		_last_us = now
 		if secs > _bench or player.finished:
 			_frames.sort()

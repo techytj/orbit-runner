@@ -4,6 +4,12 @@ extends CanvasLayer
 
 signal restart
 signal go_hub
+signal second       # player two in or out
+var two := false:
+	set(v):
+		two = v
+		if _two_button: _two_button.text = "Second player: leave" if v else "Second player: join"
+var _two_button: Button
 signal changed      # a setting moved
 var pad := false
 var _speed: Label
@@ -167,6 +173,8 @@ func _make_pause() -> void:
 	_main_box.add_child(_button("Resume", toggle_pause))
 	_main_box.add_child(_button("Start again", func() -> void: toggle_pause(); restart.emit()))
 	_main_box.add_child(_button("Back to the Halo", func() -> void: toggle_pause(); go_hub.emit()))
+	_two_button = _button("Second player: join", func() -> void: toggle_pause(); second.emit())
+	_main_box.add_child(_two_button)
 	_main_box.add_child(_button("Settings", func() -> void: _show(_set_box)))
 	_main_box.add_child(_button("Quit", func() -> void: get_tree().quit()))
 	_set_box = _box()

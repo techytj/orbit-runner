@@ -4,6 +4,8 @@ extends CreatureView
 
 var hero: Hero
 var sim: PlayerSim
+var first: Hero
+var friend: Hero      # the second player, when there is one
 var _sk: Skeleton3D
 var _bn := {}
 var _rs := {}
@@ -59,9 +61,13 @@ func _turn(b: String, a: Vector3) -> void:
 	_sk.set_bone_pose_rotation(_bn[b], (pb.inverse() * Basis(q) * pb * (_rs[b][1] as Basis)).orthonormalized().get_rotation_quaternion())
 
 func update(path: CoursePath, dt: float) -> void:
+	if friend and not friend.p.ride.is_empty() and is_same(friend.p.ride, c):
+		hero = friend; sim = friend.p
+	elif first:
+		hero = first; sim = first.p
 	_clock += dt
 	dt = minf(dt, 0.05)
-	var ridden: bool = c.state == "held" and hero != null and not sim.ride.is_empty()
+	var ridden: bool = c.state == "held" and hero != null and is_same(sim.ride, c)
 	var ground := true
 	var vy := 0.0
 	var fast: float

@@ -8,6 +8,8 @@ var _look := Vector2.ZERO
 var _dist := 15.0
 var _shake := 0.0
 var _duel := 0.0
+var _pair := Vector2.ZERO      # half-way offset towards the second player
+var friend: PlayerSim
 var _floor_y := 0.0
 var shake_scale := 1.0
 static var close := false
@@ -48,11 +50,16 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 	var duel: bool = not b.is_empty() and not b.state in ["sleep", "dead"]
 	if duel:      # keep both of you in the picture
 		want = maxf(want, 1.3 * maxf(absf(b.pos.y - at.y) + 7.0, absf(b.pos.x - at.x) * 0.58 + 6.0))
+	var gap := Vector2.ZERO
+	if friend and friend.comet <= 0.0 and friend.mode != PlayerSim.WARP:
+		gap = friend.pos - at
+	_pair = _pair.lerp((gap * 0.45).limit_length(9.0), 1.0 - exp(-3.0 * dt))
+	want = maxf(want, 11.5 + maxf(absf(gap.x) * 0.50, absf(gap.y) * 0.9))
 	_duel = lerpf(_duel, 1.0 if duel else 0.0, 1.0 - exp(-3.0 * dt))
 	_dist = lerpf(_dist, want, 1.0 - exp(-2.2 * dt))
 	fov = 42.0
 
-	var c := focus + _look + Vector2(0, 1.5)
+	var c := focus + _look + Vector2(0, 1.5) + _pair
 	if _duel > 0.01:
 		c = c.lerp((focus + Vector2(b.pos)) * 0.5 + Vector2(0, 0.6), _duel * 0.8)
 	if close:
