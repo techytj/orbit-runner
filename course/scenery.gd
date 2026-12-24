@@ -176,6 +176,12 @@ func _far_growth(isle: Node3D, s: float) -> void:
 				_wheels.append([n, _rng.randf_range(0.1, 0.4)])
 		isle.add_child(n)
 
+## Is this spot inside a built hall? Nothing grows there.
+static func indoors(world: WorldSim, at: Vector2) -> bool:
+	for h in world.halls:
+		if h.style in ["stone", "metal"] and (h.rect as Rect2).grow(0.8).has_point(at): return true
+	return false
+
 ## Grass, stones, plants and outcrops on one piece of land.
 func _dress(c: Terrain.Chain) -> void:
 	var line := Land.heights(c)
@@ -183,6 +189,7 @@ func _dress(c: Terrain.Chain) -> void:
 	var x0 := line[0].x
 	var x1 := line[line.size() - 1].x
 	var blade := tuft()
+	var halls := not w.halls.is_empty()
 	var x := x0
 	if biome != "moon": _grow(line, x0, x1)
 	while x < x1 and not biome in ["machine", "dust"]:      # grass in 12 m patches, so off-screen patches cost nothing
@@ -191,7 +198,7 @@ func _dress(c: Terrain.Chain) -> void:
 		for i in int((to - x) * 190.0):
 			var px := _rng.randf_range(x, to)
 			var pz := 2.65 - pow(_rng.randf(), 1.5) * 12.5
-			if Land.noise(px * 0.22, 40.0, pz * 0.22) < -0.16:      # bare patches
+			if Land.noise(px * 0.22, 40.0, pz * 0.22) < -0.16 or halls and indoors(w, Vector2(px, Land.height_at(line, px))):      # bare patches
 				continue
 			var lane := 1.0 - 0.45 * smoothstep(1.5, 0.4, absf(pz))
 			var size := _rng.randf_range(0.65, 1.25) * lane
@@ -230,11 +237,17 @@ func _dress(c: Terrain.Chain) -> void:
 	while x < x1 - 2.0 and biome != "machine":
 		var pz := _rng.randf_range(-10.0, -3.8)
 		var s := _rng.randf_range(0.7, 1.7) * (1.5 if pz < -7.0 else 1.0)
+		if halls and indoors(w, Vector2(x, Land.height_at(line, x))):
+			x += 3.0
+			continue
 		_put(stones[_rng.randi() % stones.size()], path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz) - 0.25 * s), pz), _rng.randf() * TAU, s, Vector3(_rng.randf_range(-0.15, 0.15), 0, _rng.randf_range(-0.15, 0.15)))
 		x += _rng.randf_range(2.6, 7.0)
 	# glowing crystals
 	x = x0 + _rng.randf_range(4.0, 9.0)
 	while x < x1 - 3.0:
+		if halls and indoors(w, Vector2(x, Land.height_at(line, x))):
+			x += 3.0
+			continue
 		var pz := _rng.randf_range(-6.5, -3.2)
 		var col: Color = Themes.now.crystals[_rng.randi() % Themes.now.crystals.size()]
 		var at := path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz)), pz)

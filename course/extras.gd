@@ -287,12 +287,15 @@ func _meteor(h: Dictionary) -> Node3D:
 	_marks[_hazards.size()] = _mesh(t, path.to3(h.b - Vector2(0, 0.28)), CourseView.glow(Color(1.0, 0.36, 0.12), 3.0))
 	return n
 
+var doors := {}      # level -> its door, for the show that reveals a hidden one
+
 func _portal(q: Dictionary, bronze: Material) -> void:
 	var way: bool = q.level >= Worlds.WAY
 	var t: Dictionary = Themes.get_look("dawn" if q.level == Worlds.WAY else Worlds.HUBS[q.level - Worlds.WAY] if way else Worlds.THEMES[q.level])
 	var n := Node3D.new()
 	add_child(n)
 	n.position = path.to3(q.pos + Vector2(0, 2.2), -2.0)
+	doors[q.level] = n
 	n.rotation.y = path.yaw(q.pos.x)
 	var ring := TorusMesh.new()
 	if q.get("hidden", false) and not q.open:      # not found yet: a breath of light where it will be

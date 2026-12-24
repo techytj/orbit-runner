@@ -22,6 +22,6 @@ func _initialize() -> void:
 		print("%s %s finished in %.0f s, %d lost, got to %.0f of %.0f" % ["PASS" if ok else "FAIL", w.name, ticks * DT, p.deaths, p.pos.x, w.goal_x])
 		if not ok: bad += 1
 		seen += 1
-	if seen != Worlds.ALL - 5: bad += 1; print("FAIL only %d levels checked" % seen)
+	if seen != Worlds.ALL - 5 + 8: bad += 1; print("FAIL only %d levels checked" % seen)
 	print("ALL PASS" if bad == 0 else "FAILED")
 	quit(1 if bad else 0)

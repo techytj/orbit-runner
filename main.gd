@@ -52,6 +52,8 @@ var _done := 0.0
 var _at: PackedStringArray
 var secs := 0.0
 var _all := false          # all five stars have been celebrated
+var _counted := 0          # small stars already counted towards a life
+var _over := false         # starting over after the last life
 var _before := 0           # stars caught on earlier visits
 var _played := 0.0
 var _pose := ""
@@ -146,6 +148,10 @@ func _ready() -> void:
 			Save.data.settings.quality = int(a.trim_prefix("--quality="))
 		elif a.begins_with("--screen="):
 			_screen = a.trim_prefix("--screen=")
+			if not Save.live and _screen == "secret":      # every star, and the hidden door not seen yet
+				for i in 5:
+					Save.data.levels[str((0 if course > -2 else -5 * (course + 1)) + i)] = {time = 99.0, medals = 31}
+				Save.data.beams = 0x7fff
 			if not Save.live and _screen in ["beams", "beams3", "lit"]:      # pictures only, never saved
 				for i in (3 if _screen == "lit" else 5): Save.data.levels[str((0 if course > -2 else -5 * (course + 1)) + i)] = {time = 99.0}
 				Save.data.beams = (0b11110 if _screen == "beams3" else 0 if _screen == "beams" else 7) << (0 if course > -2 else -5 * (course + 1))
@@ -202,7 +208,7 @@ func _ready() -> void:
 	if _shot == "" and _bench == 0.0:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	else:
-		for i in 0 if _screen in ["beams", "launch", "arrive"] else int(maxf(_shot_at - 1.0, 0.0) * 120.0):
+		for i in 0 if _screen in ["beams", "launch", "arrive", "secret"] else int(maxf(_shot_at - 1.0, 0.0) * 120.0):
 			_tick(1.0 / 120.0)
 			_react()
 		if _shot_at > 3.0 or not _at.is_empty(): hud._title_t = 9.0
@@ -238,7 +244,8 @@ func _go(to: int) -> void:
 			hud.busy = true
 			var best := Save.level(to)
 			var line := Worlds.place(to)
-			curtain.close(Worlds.name(to), line + ("  ·  Best %s" % Hud.clock(best.time) if to >= 0 and best.has("time") else ""))
+			if _over: line = "Out of lives. Back to the start of the level with %d new ones" % Save.LIVES
+			curtain.close(Worlds.name(to), line if _over else line + ("  ·  Best %s" % Hud.clock(best.time) if to >= 0 and best.has("time") else ""))
 
 ## The opening: the star flies its orbit while the first level is made ready.
 func _open_up() -> void:
@@ -346,6 +353,7 @@ func _settings() -> void:
 func _start(ready := {}) -> void:
 	var began := Time.get_ticks_msec()
 	_done = 0.0
+	_over = false
 	if view:
 		view.queue_free()
 		hero.queue_free()
@@ -381,6 +389,7 @@ func _start(ready := {}) -> void:
 		trip.sound = sfx
 		trip.shake = cam.bump
 		trip.say = hud.title
+		trip.doors = view.extras.doors
 		trip.go.connect(_fly)
 		if _flown >= 0 and not quick: trip.arrive(_flown)
 	_flown = -1
@@ -401,6 +410,7 @@ func _start(ready := {}) -> void:
 	tale.hide()
 	_all = false
 	_before = world.seen
+	_counted = 0
 	hud.fresh(_before)
 	hud.in_hub = course < 0
 	hud.where = Worlds.sign(course)
@@ -627,7 +637,19 @@ func _tick(dt: float) -> void:
 	if not player.finished:
 		secs += dt
 
+## Small stars add up to lives, on every level.
+func _earn() -> void:
+	var got := player.dust - _counted
+	_counted = player.dust
+	if got <= 0 or not Worlds.is_level(course): return
+	if Save.earn(got) > 0:
+		sfx.play(&"life")
+		hud.life()
+		fx.burst(hero.position, &"medal")
+		_rumble(0.3, 0.4, 0.25)
+
 func _react() -> void:
+	_earn()
 	for e in player.events:
 		sfx.play(e, player.chain_stomps)
 		hero.react(e)
@@ -661,6 +683,11 @@ func _react() -> void:
 				cam.bump(1.0)
 				_rumble(0.7, 1.0, 0.5)
 			&"lost":
+				if Worlds.is_level(course) and not Save.lose():      # that was the last one: the level starts over
+					sfx.play(&"over")
+					_over = true
+					_go(course)
+					continue
 				if world.bpm > 0.0 and course >= 0: music.follow(world.time, true)
 				cam.snap(player); bye.reborn(path.to3(player.pos)); _rumble(0.4, 0.1, 0.2)
 	player.events.clear()
@@ -784,12 +811,14 @@ func _process(dt: float) -> void:
 	for q: Array in [[player, hero], [buddy, friend]]:
 		if q[1] and q[0].mode == PlayerSim.ROPE: view.marvels.grips[q[0].rope] = q[1]
 	view.creatures(dt)
+	view.works.update(dt, hero.global_position + Vector3(0, 0.3, 0), player.power == 3)
+	view.works.follow(hero, dt)
 	view.marvels.touch(player, hero, minf(dt, 0.05))
 	if friend: view.marvels.touch(buddy, friend, minf(dt, 0.05))
 	if trip:
 		if not _shown and not hud.waiting and not trip.busy and not get_tree().paused:
 			_shown = true
-			if not quick or _screen == "beams": trip.welcome()
+			if not quick or _screen in ["beams", "secret"]: trip.welcome()
 		var pace := minf(real, 0.05) if not get_tree().paused else 0.0
 		if _shot != "" and trip.busy:      # pictures keep the show in step with their own clock
 			pace = _played - _seen_at

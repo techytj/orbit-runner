@@ -123,6 +123,13 @@ def allstars(r):
     rain = [(ring(hz(m), 2.2, r, GLASS, .6, .6), 1.2 + i * .085, .17) for i, m in enumerate((86, 90, 93, 98, 93, 90, 98, 102, 105, 102, 98, 110))]
     return verb(mix(lift, *five, *bloom, *rain), "vast", .28)
 @fx(-19)
+def life(r):
+    return verb(mix((boom(.6, 140, 55, .05, .2), 0, .6), *[(ring(hz(m), 2.6, r, BOWL if i % 2 else GLASS, .55, .8), i * .085, .30) for i, m in enumerate((69, 74, 78, 81, 86))], (_chord(r, (50, 62, 66, 69, 74), 2.2, 6500, .03), .40, .45)))
+@fx(-16)
+def over(r):
+    fall = [(ring(hz(m), 3.0, r, BOWL, .45, .9), i * .20, .32) for i, m in enumerate((74, 69, 65, 62))]
+    return verb(mix((boom(2.4, 110, 30, .1, .7, 2.6), .62, 1.), (_chord(r, (38, 45, 50, 53, 57), 3.6, 1500, .06), .55, .6), *fall), "vast", .3)
+@fx(-19)
 def checkpoint(r): return verb(mix((boom(.5, 120, 58, .05, .16), 0, .7), (_chord(r, (62, 69, 74, 78), 1.3, 3800, .03), 0, .3), *[(ring(hz(m), 1.8, r, BOWL, .5, .6), t, .28) for m, t in ((74, 0), (81, .12), (86, .24))]), "hall", .3)
 @fx(-15)
 def finish(r): return verb(mix((boom(1.4, 150, 37, .08, .45, 2.4), .0, 1.), (_chord(r, (50, 57, 62, 66, 69, 74), 3.4, 9000, .02), 0, .5), *[(ring(hz(m), 2.6, r, GLASS, .55, .7), t, .22) for m, t in ((74, 0), (78, .14), (81, .28), (86, .42), (90, .56), (93, .70), (98, .98))], (whoosh(3., r, [(0, 600), (.2, 9000), (1, 3000)], [(0, 0), (.1, 1), (1, 0)], .8), 0, .35)), "vast", .24)

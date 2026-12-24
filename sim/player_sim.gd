@@ -108,6 +108,9 @@ var orbit_dir := 1.0
 var orbit_speed := 0.0
 var dust := 0
 var deaths := 0
+var air := 99.0            # breath left, under water
+var gloom := 0.0           # how long he has been out of the light
+var seen_t := 0.0          # how long the sleeper has watched him move
 var finished := false
 var spawn := Vector2.ZERO
 var lead: PlayerSim            # set for the second player: the one they follow
@@ -131,6 +134,7 @@ func _init(w: WorldSim) -> void:
 	world = w
 	sides.resize(w.terrain.loops.size())
 	spawn = w.start
+	air = w.air
 	pos = spawn
 
 func right() -> Vector2:
@@ -244,8 +248,13 @@ func respawn() -> void:
 	ride = {}
 	ram = 0.0
 	hurt_t = 1.0
+	world.back_at = spawn
 	world.reset()
 	world.watch = spawn.x
+	air = world.air
+	gloom = 0.0
+	seen_t = 0.0
+	if not world.echo.is_empty(): world.echo.trail = PackedVector2Array()
 	pos = spawn
 	if not world.chase.is_empty():
 		world.chase.x = spawn.x - 26.0
@@ -338,6 +347,7 @@ func _step(inp: PlayerInput, dt: float) -> void:
 		ride.dir = facing
 	if mode != WARP:
 		_danger()
+		if dead_t <= 0.0 and not finished: Devices.touch(self, inp, dt)
 	if pos.y < world.kill_y or pos.y > world.kill_top:
 		die(&"fall")
 	_was.x = inp.x; _was.down = inp.down; _was.jump = inp.jump

@@ -322,13 +322,13 @@ func row(p: Vector2, tiles: String) -> void:
 		w.blocks.append({rect = Rect2(at_p, Vector2(TILE, TILE)), kind = {"b": "brick", "#": "pod"}.get(k, "pod"),
 			item = "power" if k == "P" else "magnet" if k == "M" else "dust", done = {"5": 5, "#": 0, "b": 0}.get(k, 1), bump = 0.0, chain = w.terrain.add(c)})
 
-func mover(a: Vector2, b: Vector2, secs: float, width := 4.0) -> void:
+func mover(a: Vector2, b: Vector2, secs: float, width := 4.0, lag := 0.0) -> void:
 	var c := Terrain.Chain.new()
 	c.one_way = true
 	c.kind = "mover"
 	for x in [-0.5, 0.5]:
 		c.pts.append(a + Vector2(x * width, 0)); c.z.append(0.0); c.half.append(1.4)
-	w.movers.append({chain = w.terrain.add(c, true), a = a, b = b, secs = secs, half = width * 0.5})
+	w.movers.append({chain = w.terrain.add(c, true), a = a, b = b, secs = secs, half = width * 0.5, lag = lag, ridden = false})
 
 func creature(kind: String, p: Vector2, dir := -1.0) -> void:
 	w.spawn(kind, p + Vector2(0, 0.45), dir)
@@ -336,8 +336,10 @@ func creature(kind: String, p: Vector2, dir := -1.0) -> void:
 func wormhole(p: Vector2, to: Vector2) -> void:
 	w.warps.append({pos = p + Vector2(0, 0.45), to = to})
 
-func medal(p: Vector2) -> void:
+## from: the checkpoint it is meant to be reached from, if that is not the nearest one.
+func medal(p: Vector2, from := Vector2.INF) -> void:
 	w.medals.append({pos = p, taken = false})
+	if from != Vector2.INF: w.medals[-1].from = from
 
 func anchor(p: Vector2, reach := 8.0) -> void:
 	w.anchors.append({pos = p, reach = reach})
@@ -364,3 +366,152 @@ func sign_at(p: Vector2, text: String) -> void:
 
 func bend(x0: float, x1: float, degrees: float) -> void:
 	w.bends.append({x0 = x0, x1 = x1, turn = deg_to_rad(degrees)})
+
+# ---------------------------------------------------------------- see sim/devices.gd
+
+## A platform going round in a circle, like a seat on a wheel. lag is a part of a turn.
+func seat(o: Vector2, r: float, secs: float, lag: float, width := 3.0) -> void:
+	mover(o, o, secs, width)
+	w.movers[-1].merge({kind = "round", r = r, lag = lag}, true)
+
+## A platform that sets off along a path once he is on it.
+func raft(pts: Array[Vector2], speed: float, width := 5.0) -> void:
+	mover(pts[0], pts[0], 1.0, width)
+	w.movers[-1].merge({kind = "track", pts = pts, len = Devices.length(pts), speed = speed, s = 0.0, on = false}, true)
+
+## Two pans of a scale: stand on one and it sinks while the other climbs.
+func scales(a: Vector2, b: Vector2, most: float, width := 3.4) -> void:
+	for q: Vector2 in [a, b]:
+		mover(q, q, 1.0, width)
+	var n := w.movers.size()
+	for k in 2: w.movers[n - 2 + k].merge({kind = "scale", other = n - 1 - k, most = most, off = 0.0}, true)
+
+## A lift that a dial sends from a to b, and back.
+func lift(a: Vector2, b: Vector2, id: String, need := 1, secs := 2.0, width := 4.0) -> void:
+	mover(a, b, secs, width)
+	w.movers[-1].merge({kind = "dial", id = id, need = need, k = 0.0}, true)
+
+func _switch(p: Vector2, id: String, more: Dictionary) -> void:
+	var s := {pos = p + Vector2(0, 0.6), id = id, on = false, near = false, left = 0.0}
+	s.merge(more, true)
+	w.switches.append(s)
+	if not w.dials.has(id): w.dials[id] = 0
+
+## Something to find; each adds one to the dial, for good.
+func key(p: Vector2, id: String) -> void:
+	_switch(p, id, {kind = "key"})
+
+## Sets the dial for a few seconds only.
+func timer(p: Vector2, id: String, hold: float) -> void:
+	_switch(p, id, {kind = "timer", hold = hold})
+
+## Turns the dial to `to`, or on by one through `of` places.
+func lever(p: Vector2, id: String, of := 2, to := -1) -> void:
+	_switch(p, id, {kind = "lever", of = of, to = to})
+
+## The n-th note of a tune of `of` notes.
+func bell(p: Vector2, id: String, n: int, of: int) -> void:
+	_switch(p, id, {kind = "bell", n = n, of = of, rung = -9.0})
+
+## Solid until the dial reaches `need`. p is the bottom left corner.
+func door(p: Vector2, size: Vector2, id: String, need := 1) -> void:
+	block(p, size)
+	w.terrain.chains[-1].kind = "door"
+	w.gates.append({chain = w.terrain.chains.size() - 1, id = id, need = need, span = false, on = false, pos = p + size * 0.5})
+
+## A platform of light that is only there once the dial reaches `need`.
+func span(p: Vector2, width: float, id: String, need := 1) -> void:
+	platform(p, width)
+	w.terrain.chains[-1].kind = "span"
+	w.terrain.chains[-1].solid = false
+	w.gates.append({chain = w.terrain.chains.size() - 1, id = id, need = need, span = true, on = false, pos = p + Vector2(width * 0.5, 0)})
+
+## A stamper hanging at p (the middle of its lower face).
+func stamper(p: Vector2, drop: float, secs: float, lag := 0.0, width := 2.6, tall := 3.0) -> void:
+	w.presses.append({pos = p, w = width, h = tall, drop = drop, secs = secs, lag = lag})
+
+func lance(p: Vector2, length: float, turn: float, arms := 1, ang := 0.0, secs := 0.0, on := 0.0, lag := 0.0) -> void:
+	w.lances.append({pos = p, len = length, r0 = 0.7, spin = TAU / turn if turn != 0.0 else 0.0, ang = ang, arms = arms, secs = secs, on = on, lag = lag})
+
+## A solid block that lances can't pass.
+func shelter(p: Vector2, size: Vector2) -> void:
+	block(p, size)
+	w.covers.append(Rect2(p, size))
+
+func cap(p: Vector2, power := 24.0, width := 2.4, lean := 0.0) -> void:
+	w.caps.append({pos = p, w = width, power = power, lean = lean, t = 0.0})
+
+func vent(p: Vector2, r := 1.8) -> void:
+	w.vents.append({pos = p + Vector2(0, r * 0.7), r = r})
+
+func rising(y: float, speed: float, to: float, wake: float, x0: float, x1: float, kind := "melt", behind := 13.0) -> void:
+	w.flood = {y = y, y0 = y, speed = speed, to = to, on = false, wake = wake, behind = behind, x0 = x0, x1 = x1, kind = kind}
+
+func lamp(p: Vector2, r := 5.0) -> void:
+	w.lamps.append({pos = p, r = r})
+
+func moth(pts: Array[Vector2], speed: float, r := 5.0) -> void:
+	w.lamps.append({pos = pts[0], r = r, pts = pts, s = 0.0, speed = speed, len = Devices.length(pts)})
+
+## Ground the sleeper can't see.
+func shade(p: Vector2, size: Vector2) -> void:
+	_zone("shade", p, size)
+
+## Reversed gravity that a dial turns on.
+func flip_when(p: Vector2, size: Vector2, id: String, at: int) -> void:
+	flip(p, size)
+	w.zones[-1].merge({when = [id, at], off = true})
+
+## A pool whose surface goes to the height the dial says.
+func tank(p: Vector2, width: float, id: String, levels: Array[float], rate := 3.0) -> void:
+	water(p, Vector2(width, levels[0]))
+	w.zones[-1].tank = {id = id, levels = levels, rate = rate}
+
+## A planet that goes round the point o.
+func wanderer(o: Vector2, r: float, reach: float, orbit: Vector2, secs: float, lag := 0.0) -> void:
+	var c := Terrain.Chain.new()
+	c.closed = true
+	c.kind = "planet"
+	var n := maxi(int(TAU * r / STEP), 32)
+	var base := PackedVector2Array()
+	for i in n:
+		c.pts.append(Vector2.from_angle(PI / 2.0 - TAU * i / n) * r)
+		c.z.append(0.0); c.half.append(1.6)
+	var id := w.terrain.add(c, true)
+	base = c.pts.duplicate()
+	w.planets.append({pos = Vector2.ZERO, r = r, reach = reach, chain = id})
+	w.orbiters.append({planet = w.planets.size() - 1, a = o, r = orbit, secs = secs, lag = lag, base = base})
+	Devices.place(w, 1.0 / 120.0)      # in its place from the very first moment
+	w.terrain.chains[id].vel = Vector2.ZERO
+
+## The camera shows this whole room while he is in it.
+func room(p: Vector2, size: Vector2) -> void:
+	w.frames.append({rect = Rect2(p, size)})
+
+## The next place on one way through the level; with an id, the dial it should have changed.
+func via(p: Vector2, id := "", need := 1) -> void:
+	w.way.append({pos = p, id = id, need = need})
+
+## A wall behind the play, so a room or a shaft has an inside. Styles: cave, stone, metal, bark, void.
+func hall(p: Vector2, size: Vector2, style := "cave", z := -5.5) -> void:
+	w.halls.append({rect = Rect2(p, size), style = style, z = z})
+
+## A shaft or tower: rock on both sides from y0 up to y1, with its inside x0 to x1.
+func shaft(x0: float, x1: float, y0: float, y1: float, thick := 9.0, style := "cave") -> void:
+	var y := y0
+	var k := 0
+	while y < y1:
+		var tall := minf(11.0 + (k * 7) % 5, y1 - y)
+		block(Vector2(x0 - thick, y), Vector2(thick, tall))
+		block(Vector2(x1, y), Vector2(thick, tall))
+		y += tall
+		k += 1
+	hall(Vector2(x0 - 4, y0 - 4), Vector2(x1 - x0 + 8, y1 - y0 + 4), style)
+
+## A run of stamps, seats and the like is easier to write as a line of platforms: [x, y, width, ...]
+func steps(o: Vector2, list: Array) -> void:
+	for i in range(0, list.size(), 3): platform(o + Vector2(list[i], list[i + 1]), list[i + 2])
+
+## A mass of rock behind the play. Its top is at p.
+func crag_at(p: Vector2, z: float, r: float, tall: float) -> void:
+	w.crags.append({pos = p + Vector2(0, tall), z = z, r = r, tall = tall})

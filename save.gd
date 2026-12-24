@@ -3,7 +3,9 @@ extends RefCounted
 ## Progress, kept in the user's data folder. Pictures and tests never touch it.
 
 const FILE := "user://progress.json"
-static var data := {levels = {}, stars = {}, dust = 0, tutorial = 0, beams = 0, settings = {fps = 0, quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
+const LIVES := 3
+const PER_LIFE := 100       # small stars for another life
+static var data := {levels = {}, stars = {}, dust = 0, lives = LIVES, toward = 0, tutorial = 0, beams = 0, shown = 0, settings = {fps = 0, quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
 static var live := true
 
 static func load_all() -> void:
@@ -28,6 +30,24 @@ static func store() -> void:
 
 static func level(i: int) -> Dictionary:
 	return data.levels.get(str(i), {})
+
+## Small stars caught, towards the next life. Returns how many lives that brought.
+static func earn(n: int) -> int:
+	var all := int(data.toward) + n
+	data.toward = all % PER_LIFE
+	var more := all / PER_LIFE
+	if more > 0:
+		data.lives = mini(int(data.lives) + more, 99)
+		store()
+	return more
+
+## One life gone. False when that was the last: three new ones, and the level starts over.
+static func lose() -> bool:
+	data.lives = int(data.lives) - 1
+	var left := int(data.lives) > 0
+	if not left: data.lives = LIVES
+	store()
+	return left
 
 ## Which of a level's five stars have ever been caught, one bit each.
 static func stars(i: int) -> int:

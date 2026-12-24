@@ -26,6 +26,29 @@ var locks: Array[Dictionary] = []     # {x, x0, y, chain, stones, open}: a veil 
 var zones: Array[Dictionary] = []     # {rect, kind, push}: water, wind, flip (gravity upside down), magnet (the same, but only with the Magnet power)
 var ropes: Array[Dictionary] = []     # {pos, len, ang, spin, held, hold, off}: ropes to swing on; hold is how far down he has it
 var bolts: Array[Dictionary] = []     # {pos, vel, wait, t}: things a boss drops or throws
+# the rest is worked by Devices
+var dials := {}                       # name -> number: what switches set and doors read
+var switches: Array[Dictionary] = []  # {pos, id, kind: key, timer, lever or bell}
+var gates: Array[Dictionary] = []     # {chain, id, need, span}: a door that opens, or a span that appears
+var lances: Array[Dictionary] = []    # {pos, len, r0, spin, ang, arms, secs, on, lag}: turning beams
+var covers: Array[Rect2] = []         # what stops a lance
+var presses: Array[Dictionary] = []   # {pos, w, h, drop, secs, lag}: stampers
+var caps: Array[Dictionary] = []      # {pos, w, power, lean, t}: they throw him upwards
+var air := 0.0                        # seconds of breath, or 0 where it doesn't matter
+var vents: Array[Dictionary] = []     # {pos, r}: air under water
+var flood := {}                       # {y, y0, speed, to, on, wake, behind, x0, x1, kind}: rises under him
+var dark := false                     # out of the light he can't stay long
+var lamps: Array[Dictionary] = []     # {pos, r} and, for one that travels, {pts, s, speed, len}
+var eye := {}                         # {pos, secs, shut, x0, x1}: don't be seen moving
+var echo := {}                        # {delay, x0, x1, trail}
+var wrap := {}                        # {rect, id, need}: a room whose sides are joined
+var swell := {}                       # {secs, low, high}: gravity comes and goes
+var orbiters: Array[Dictionary] = []  # {planet, a, r, secs, lag, base}: planets that travel
+var frames: Array[Dictionary] = []    # {rect, dist}: rooms the camera shows whole
+var halls: Array[Dictionary] = []     # {rect, style, z}: a wall behind a room
+var way: Array[Dictionary] = []       # {pos, id, need}: one way through, in order, for the proof
+var watch_at := Vector2.ZERO
+var back_at := Vector2.ZERO           # where he starts again
 var seen := 0                         # stars of this level caught on an earlier visit, one bit each; they show dim
 var pull := 1.0                       # how strong gravity is here
 var swaps := false                    # this level has platforms that change places at every jump
@@ -61,12 +84,12 @@ var time := 0.0
 
 func zone(p: Vector2, kind: String) -> Dictionary:
 	for z in zones:
-		if z.kind == kind and (z.rect as Rect2).has_point(p): return z
+		if z.kind == kind and not z.get("off", false) and (z.rect as Rect2).has_point(p): return z
 	return {}
 
 func flipped(p: Vector2, magnet: bool) -> bool:
 	for z in zones:
-		if (z.kind == "flip" or magnet and z.kind == "magnet") and (z.rect as Rect2).has_point(p): return true
+		if not z.get("off", false) and (z.kind == "flip" or magnet and z.kind == "magnet") and (z.rect as Rect2).has_point(p): return true
 	return false
 
 ## Gravity direction at a point (unit length).
@@ -86,13 +109,7 @@ func down_at(p: Vector2, magnet := false) -> Vector2:
 func step(dt: float) -> void:
 	time += dt
 	goal_bar = goal_y + 3.4 - 2.6 * cos(time * 1.9)
-	for m in movers:
-		var c := terrain.chains[m.chain]
-		var k: float = 0.5 - 0.5 * cos(time * TAU / m.secs)
-		var at: Vector2 = m.a.lerp(m.b, k)
-		c.vel = (at - Vector2(c.pts[0].x + m.half, c.pts[0].y)) / dt
-		c.pts[0] = at - Vector2(m.half, 0)
-		c.pts[1] = at + Vector2(m.half, 0)
+	Devices.step(self, dt)
 	for b in blocks:
 		b.bump = maxf(b.bump - dt * 5.0, 0.0)
 	_timed(dt)
@@ -162,6 +179,7 @@ func spawn(kind: String, pos: Vector2, dir := -1.0, keep := true) -> Dictionary:
 
 ## After losing a life everything is back in its place. Loose items are gone.
 func reset() -> void:
+	Devices.reset(self)
 	shots.clear()
 	waves.clear()
 	bolts.clear()
@@ -327,6 +345,9 @@ func beat() -> float:
 
 ## The player is standing on this chain.
 func step_on(chain: int) -> void:
+	if terrain.chains[chain].kind == "mover":
+		for m in movers:
+			if m.chain == chain: m.ridden = true
 	for k in crumbles:
 		if k.chain == chain and k.t == 0.0:
 			k.t = 0.001

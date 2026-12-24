@@ -10,6 +10,7 @@ const SKY := Vector3(12.5, 6.4, -44.0)      # where the next world hangs, from t
 const UP := Vector3(17.0, 16.0, -44.0)      # and while the camera is on the beams
 const COLOURS := [Color(0.55, 0.85, 1.0), Color(0.55, 1.0, 0.80), Color(1.0, 0.82, 0.45), Color(0.85, 0.62, 1.0), Color(1.0, 0.50, 0.55)]
 signal go(level: int)
+var doors := {}
 var busy := false
 var film := 0.0              # how much of the camera is ours
 var film_at := Vector3.ZERO
@@ -363,7 +364,13 @@ func welcome() -> bool:
 	var fresh: Array[Dictionary] = []
 	for l in _lens:
 		if l.done and l.reach < 1.0: fresh.append(l)
-	if fresh.is_empty(): return false
+	var door := _hidden()
+	if not door.is_empty(): _trail(door)
+	var show := not door.is_empty() and not (int(Save.data.shown) >> which) & 1
+	if fresh.is_empty() and not show: return false
+	if fresh.is_empty():
+		_reveal(door)
+		return true
 	busy = true
 	film = 0.0
 	_want_film = 1.0
@@ -374,7 +381,108 @@ func welcome() -> bool:
 	else:
 		_step(1.3, func(_x: float) -> void: _look_sky())
 		_step(0.1, Callable(), func() -> void: _want_film = 0.0)
+	if show: _reveal(door)
 	return true
+
+## The secret level's door, if it is open and he has never been through it.
+func _hidden() -> Dictionary:
+	for q in w.portals:
+		if q.get("hidden", false) and q.open and Save.level(q.level).is_empty(): return q
+	return {}
+
+## The camera leaves him, climbs to where nothing was, and the door burns itself into the air.
+func _reveal(q: Dictionary) -> void:
+	var n: Node3D = doors[q.level]
+	var b := Basis(Vector3.UP, n.rotation.y)
+	var at := n.position
+	var tint: Color = COLOURS[which % COLOURS.size()]
+	var light := OmniLight3D.new()
+	light.light_color = tint; light.omni_range = 16.0; light.light_energy = 0.0
+	n.get_parent().add_child(light)
+	light.position = at + b * Vector3(0, 0, 2.0)
+	n.scale = Vector3.ONE * 0.001
+	busy = true
+	film = 0.0
+	_want_film = 1.0
+	_high = 0.0
+	var eye := func(k: float) -> void:
+		film_at = at + b * Vector3(lerpf(-7.0, 1.5, smoothstep(0.0, 1.0, k)), lerpf(-3.5, 0.6, smoothstep(0.0, 1.0, k)), lerpf(18.0, 14.0, smoothstep(0.0, 1.0, k)))
+		film_to = at + Vector3(0, 2.0, 0)
+	_step(1.6, func(k: float) -> void:
+		eye.call(k * 0.5)
+		light.light_energy = k * k * 9.0)
+	_step(0.8, func(k: float) -> void:      # it opens a touch too wide, then settles
+		eye.call(0.5 + k * 0.2)
+		n.scale = Vector3.ONE * maxf(1.0 + 1.7 * pow(k - 1.0, 3.0) + 0.7 * pow(k - 1.0, 2.0), 0.001)
+		n.rotation.z = (1.0 - k) * (1.0 - k) * 2.4
+		light.light_energy = 9.0 + 16.0 * (1.0 - k),
+		func() -> void:
+			_play(&"unlock")
+			_bump(0.7)
+			_puff(at + b * Vector3(0, 0, 0.6), tint))
+	_step(2.6, func(k: float) -> void:
+		eye.call(0.7 + k * 0.3)
+		light.light_energy = lerpf(9.0, 3.0, k),
+		func() -> void: say.call("Secret level open", Worlds.name(q.level)))
+	_step(1.5, func(k: float) -> void:      # back down along the way up to it
+		var p := _way(q, 1.0 - k)
+		film_to = path.to3(p)
+		film_at = film_to + b * Vector3(1.0, 1.4, 11.0))
+	_step(0.1, Callable(), Callable(), func() -> void:
+		_want_film = 0.0
+		Save.data.shown = int(Save.data.shown) | 1 << which
+		Save.store())
+
+func _puff(at: Vector3, tint: Color) -> void:
+	var g := GPUParticles3D.new()
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	m.emission_ring_axis = Vector3.BACK
+	m.emission_ring_radius = 2.5; m.emission_ring_inner_radius = 2.0; m.emission_ring_height = 0.1
+	m.spread = 180.0
+	m.initial_velocity_min = 1.0; m.initial_velocity_max = 7.0
+	m.radial_velocity_min = 1.0; m.radial_velocity_max = 5.0
+	m.gravity = Vector3(0, -2.0, 0)
+	m.damping_min = 1.5; m.damping_max = 3.0
+	m.scale_min = 0.3; m.scale_max = 1.2
+	var fade := CurveTexture.new()
+	var c := Curve.new()
+	c.add_point(Vector2(0, 1)); c.add_point(Vector2(1, 0))
+	fade.curve = c
+	m.scale_curve = fade
+	g.process_material = m
+	var s := SphereMesh.new()
+	s.radius = 0.06; s.height = 0.12; s.radial_segments = 8; s.rings = 4
+	s.material = CourseView.glow(tint, 5.0)
+	g.draw_pass_1 = s
+	g.amount = 260; g.lifetime = 1.8; g.one_shot = true; g.explosiveness = 0.96
+	g.position = at
+	add_child(g)
+	g.restart()
+
+## From the ground to the hidden door, by the ledges.
+func _way(q: Dictionary, k: float) -> Vector2:
+	var o: Vector2 = q.pos
+	var pts: Array = [o + Vector2(-13.5, -8.0), o + Vector2(-9.0, -1.4), o + Vector2(-6.5, -2.6), o + Vector2(-3.5, 2.2), o + Vector2(0, 1.2)]
+	return Devices.along(pts, k * Devices.length(pts))
+
+var _motes: Array[MeshInstance3D] = []
+
+## Until he has been in, small lights run up the ledges to it, and a shaft of light stands over it.
+func _trail(q: Dictionary) -> void:
+	if not _motes.is_empty(): return
+	var tint: Color = COLOURS[which % COLOURS.size()]
+	for i in 16:
+		var n := _mesh(CourseView.gem_mesh(), path.to3(_way(q, i / 15.0), 0.2), CourseView.glow(tint, 3.0), self)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_motes.append(n)
+	var shaft := CylinderMesh.new()
+	shaft.bottom_radius = 2.3; shaft.top_radius = 3.4; shaft.height = 44.0; shaft.cap_top = false; shaft.cap_bottom = false; shaft.radial_segments = 40
+	var m := ShaderMaterial.new()
+	m.shader = load("res://render/beam.gdshader")
+	m.set_shader_parameter("tint", tint)
+	m.set_shader_parameter("power", 0.16)
+	_mesh(shaft, path.to3(q.pos + Vector2(0, 24.0), -2.6), m, self)
 
 func _fire(l: Dictionary, quickly: bool) -> void:
 	_step(0.55 if quickly else 0.9, func(x: float) -> void:
@@ -575,6 +683,10 @@ func update(dt: float, cam: Camera3D, x: float, ground: Vector3) -> void:
 	_t += dt
 	_ground = ground
 	_hit = move_toward(_hit, 0.0, dt * 1.8)
+	for i in _motes.size():
+		var lit := pow(0.5 + 0.5 * cos(_t * 3.4 - i * 0.55), 6.0)
+		_motes[i].scale = Vector3.ONE * (0.10 + 0.22 * lit)
+		_motes[i].rotation.y = _t * 2.0 + i
 	if busy:
 		if _steps.is_empty():
 			if film <= 0.02:

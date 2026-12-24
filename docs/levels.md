@@ -1,0 +1,67 @@
+# The forty levels
+
+Five worlds, seven levels and a secret one in each.
+
+Rules for every level:
+- Its own SHAPE (how the space is laid out) and its own RULE (what you have to think about). Neither is used as the main idea twice.
+- No plain run to the right: the way on opens by doing something, or moves at its own pace. Sprinting must never be enough.
+- Each idea is taught safely, then made harder, then turned on its head.
+- Five stars, all proven reachable. At least 100 small stars, so a careful player earns a life.
+- Harder from level to level, and from world to world.
+
+## 1 The Shattered Halo (moss and moonstone)
+| | Level | Shape | Rule |
+|---|---|---|---|
+| 1 | First Light | a valley with three hills, any order | light three beacons; each one builds part of a bridge |
+| 2 | Ringway | a breaking road with forks | the ring falls apart behind you at its own pace |
+| 3 | Hollow Moon | a deep shaft, top to bottom | fall from one small planet's pull to the next |
+| 4 | Skyhook | no ground at all | orbit rings and let go at the right moment |
+| 5 | Starfall Symphony | a stage that scrolls with the song | floors exist only on their beat |
+| 6 | The Old Observatory | a three-storey house of rooms | switches, timed doors, a lens to line up |
+| 7 | The Magnetar | arena | boss |
+| S | The Far Side | craters | weak gravity under falling stones |
+
+## 2 The Sunken Comet (ice and water)
+| 1 | Frostfall | a canyon climbed from the bottom | ropes: swing, climb, leap |
+| 2 | Bell Reef | an open bay under water | air runs out; ring the bells in the order they sang |
+| 3 | The Drowned Choir | a flooded tower | you set the water level yourself |
+| 4 | Ironvein | iron rings and ceilings, walked all the way round | the Magnet |
+| 5 | The Thaw | a chimney | the melt rises under you |
+| 6 | The Ray Road | the back of a great swimming ray | hold your place on something alive |
+| 7 | The Cold Heart | arena | boss |
+| S | The Comet's Tail | geyser field | ride jets that keep their own time |
+
+## 3 The Clockwork Sun (brass)
+| 1 | Brass Dawn | a town of turning wheels | the ground turns |
+| 2 | Solar Wind | open air | glide from draught to draught |
+| 3 | The Gravity Loom | rooms with a floor on both sides | turn gravity over by switch |
+| 4 | Midnight Engine | a factory line | stampers and belts |
+| 5 | The Balance | a hall of scales | your weight moves the other side |
+| 6 | The Orrery | planets that travel | step between moving worlds |
+| 7 | The Regulator | arena | boss |
+| S | Eclipse | two halves of one path | every jump swaps which half is real |
+
+## 4 The Dreaming Grove (a living forest)
+| 1 | Sporelight | a canopy climbed by bouncing | caps that throw you, higher each time |
+| 2 | The Long Vine | a stem that grows as you ride it | keep up with it, duck and leap |
+| 3 | Lanternless | caves in the dark | carry the light; the dark bites |
+| 4 | The Sleeping Giant | across a sleeper's body | move only while its eye is shut |
+| 5 | Thornmaze | a maze of flowers that lead elsewhere | find three keys and the way back |
+| 6 | Stampede | the ram at full charge | steer, jump and smash, no brakes |
+| 7 | The Rootmother | arena | boss |
+| S | The Upside Garden | one path, walked there and back | on the return everything is overhead |
+
+## 5 The Event Horizon (broken light)
+| 1 | The Broken Sky | ruins that put themselves together | the path exists only near you |
+| 2 | Echo | tight rooms | your own past follows you, and must not catch you |
+| 3 | Lances | a cross of turning beams | shelter, count, go |
+| 4 | The Folding Stair | a room that wraps round | leave by one side, come in by the other |
+| 5 | Heavy Light | gravity that swells and fades | time each jump to the pull |
+| 6 | The Long Memory | one trial from each world, joined | everything you have learnt |
+| 7 | The Devourer | arena, then a flight out | last boss |
+| S | The First Star | silence | everything at once |
+
+## Secret levels
+Catching every star in a world opens its secret level. The player is told at once, and on the next visit
+to that world's square the camera flies to the hidden door, shows it opening, and the way up stays marked
+until it has been entered.

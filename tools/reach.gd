@@ -5,7 +5,8 @@ extends SceneTree
 ## The presses it finds are kept in tests/star_routes.json and played again by tests/test_stars.gd.
 const DT := 1.0 / 120.0
 const CLOSE := 1.0       # nearer than the 1.3 m the game asks, so there is room for error
-const ALIKE: Array[String] = ["targets", "blocks", "creatures", "checkpoints", "crumbles", "hazards", "waves", "shots", "medals", "ropes", "bolts", "locks"]
+const ALIKE: Array[String] = ["targets", "blocks", "creatures", "checkpoints", "crumbles", "hazards", "waves", "shots", "medals", "ropes", "bolts", "locks", "switches", "gates", "movers", "lamps", "caps"]
+const BOOKS: Array[String] = ["dials", "flood", "echo"]
 
 var w: WorldSim
 var p: PlayerSim
@@ -26,7 +27,13 @@ static func input(a: Array) -> PlayerInput:
 
 ## Where a player who lost a life just before the star would set off from.
 static func setting_off(world: WorldSim, at: Vector2) -> Vector2:
+	for m in world.medals:
+		if m.pos == at and m.has("from"): return m.from + Vector2(0, 0.6)
 	var best := world.start
+	if not world.way.is_empty():      # a level that doubles back: whichever is nearest
+		for c in world.checkpoints:
+			if c.pos.distance_to(at) < best.distance_to(at): best = c.pos + Vector2(0, 0.6)
+		return best
 	for c in world.checkpoints:
 		if c.pos.x < at.x - 3.0 and c.pos.y < 40.0 and c.pos.x > best.x: best = c.pos + Vector2(0, 0.6)
 	return best
@@ -44,20 +51,24 @@ func save_state() -> Dictionary:
 	var q := p._was
 	s.was = [q.x, int(q.jump) | int(q.dash) << 1 | int(q.strike) << 2 | int(q.orbit) << 3 | int(q.down) << 4]
 	for k in ALIKE: s.w[k] = (w.get(k) as Array).duplicate(true)
+	for k in BOOKS: s.w[k] = (w.get(k) as Dictionary).duplicate()
+	s.back = w.back_at; s.zones = w.zones.map(func(z: Dictionary) -> Rect2: return z.rect)
 	for c in w.terrain.chains: s.solid.append(int(c.solid))
+	s.vel = w.terrain.chains.map(func(c: Terrain.Chain) -> Vector2: return c.vel)
 	return s
 
 func load_state(s: Dictionary) -> void:
 	w.phase = s.phase; w.time = s.t; w.watch = s.watch; w.chase = s.chase.duplicate(); w.boss = s.boss.duplicate()
 	for k in ALIKE: (w.get(k) as Array).assign((s.w[k] as Array).duplicate(true))
+	for k in BOOKS: w.set(k, (s.w[k] as Dictionary).duplicate())
+	w.back_at = s.back
+	for i in s.zones.size(): w.zones[i].rect = s.zones[i]
 	for i in s.solid.size(): w.terrain.chains[i].solid = s.solid[i] == 1
-	for m in w.movers:
-		var c := w.terrain.chains[m.chain]
-		var at: Vector2 = m.a.lerp(m.b, 0.5 - 0.5 * cos(w.time * TAU / m.secs))
-		c.pts[0] = at - Vector2(m.half, 0); c.pts[1] = at + Vector2(m.half, 0)
+	Devices.place(w, DT)
+	for i in s.vel.size(): w.terrain.chains[i].vel = s.vel[i]      # not the jump back in time
 	for k: String in s.v:
 		var x: Variant = s.v[k]
-		p.set(k, x.duplicate() if x is Dictionary or x is PackedInt32Array else x)
+		p.set(k, x.duplicate() if x is Dictionary or x is Array or x is PackedInt32Array else x)
 	for k: String in ["ride", "carry", "target"]:
 		if s.ref.has(k): p.set(k, w.get(s.ref[k][0])[s.ref[k][1]])
 		elif not s.v.has(k): p.set(k, {})
@@ -89,7 +100,9 @@ func add(from: int, act: Array, goal: Vector2) -> void:
 	nodes.append({snap = save_state(), from = from, act = act, visits = 0, near = off(p.pos, goal)})
 
 func settled() -> bool:
-	return p.mode == PlayerSim.GROUND and w.terrain.chains[p.chain].kind in ["ground", "block"] and p.normal.y > 0.8
+	if p.mode != PlayerSim.GROUND: return false
+	var kind: String = w.terrain.chains[p.chain].kind
+	return kind == "planet" or kind in ["ground", "block", "slab"] and p.normal.y > 0.8
 
 ## Grow a tree of things tried until the goal is met. Returns the presses, or nothing.
 func look(goal: Vector2, landing: bool, until: int, done := Callable()) -> Array:

@@ -5,7 +5,7 @@ extends Node
 
 const NAMES: Array[String] = ["step", "step_stone", "jump", "jump3", "walljump", "land", "land_hard", "slam", "wallrun", "glide", "dash", "airdash", "boost",
 	"spring", "charge", "homing", "hit", "orbit", "sling", "twirl", "stomp", "pop", "kick", "grab", "throw", "mount", "ram", "leap", "clack", "crack", "crumble",
-	"spark", "fire", "dust", "pod_dust", "pod_item", "power", "medal", "moonstone", "veil", "allstars", "checkpoint", "finish", "warp", "warp_out", "hurt", "death", "burst", "reborn", "comet",
+	"spark", "fire", "dust", "pod_dust", "pod_item", "power", "medal", "moonstone", "veil", "allstars", "life", "over", "checkpoint", "finish", "warp", "warp_out", "hurt", "death", "burst", "reborn", "comet",
 	"warp_in", "stroke", "splash", "surface", "flip", "rope", "shatter", "swap", "geyser", "meteor", "laser", "unlock", "launch", "touchdown", "boss_wake", "boss_warn", "boss_slam", "boss_hit", "boss_dead", "menu_move", "menu_pick", "menu_back"]
 const LEVEL := {&"dust": -3.0, &"step": -1.0, &"step_stone": -4.0, &"glide": -2.0, &"land": -1.0, &"menu_move": -1.0, &"death": -4.0, &"burst": -4.0, &"reborn": -4.0}
 const TUNES := {"hub": [2, true], "dawn": [2, true], "gold": [4, false], "hollow": [-3, false], "aurora": [1, false], "storm": [2, false],

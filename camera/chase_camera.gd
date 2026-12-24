@@ -11,6 +11,9 @@ var _duel := 0.0
 var _pair := Vector2.ZERO      # half-way offset towards the second player
 var friend: PlayerSim
 var _floor_y := 0.0
+var _room := 0.0               # 1 while a room holds the camera
+var _room_at := Vector2.ZERO
+var _room_dist := 15.0
 var shake_scale := 1.0
 static var close := false
 var stage := 0.0           # 1 behind the title screen: further back, drifting
@@ -71,12 +74,22 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 	_duel = lerpf(_duel, 1.0 if duel else 0.0, 1.0 - exp(-3.0 * dt))
 	if p.dead_t > 0.0:
 		want = 14.0 if p.cause == &"fall" else 5.6
+	var inside := 0.0
+	for f in p.world.frames:      # a room is shown whole, and the camera keeps still in it
+		var r: Rect2 = f.rect
+		if r.has_point(at) and p.dead_t <= 0.0:
+			inside = 1.0
+			_room_at = r.get_center() if _room < 0.02 else _room_at.lerp(r.get_center(), 1.0 - exp(-5.0 * dt))
+			_room_dist = maxf(r.size.y * 0.5 / tan(deg_to_rad(21.0)), r.size.x * 0.5 / (tan(deg_to_rad(21.0)) * 1.7778)) * 0.98
+	_room = lerpf(_room, inside, 1.0 - exp(-4.0 * dt))
+	want = lerpf(want, _room_dist, _room)
 	_dist = lerpf(_dist, want, 1.0 - exp(-(20.0 if p.dead_t > 0.0 else 2.2) * dt))
 	fov = 42.0
 
 	var c := focus + _look + Vector2(0, 1.5) + _pair
 	if _duel > 0.01:
 		c = c.lerp((focus + Vector2(b.pos)) * 0.5 + Vector2(0, 0.6), _duel * 0.8)
+	c = c.lerp(_room_at, _room)
 	if close:
 		c = at + Vector2(0, 0.15)
 		_dist = 4.2

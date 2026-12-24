@@ -30,6 +30,7 @@ var _foot: Label
 var pad := false
 var _speed: Label
 var _dust: Label
+var _lives: LifeRow
 var _extra: Label
 var _time: Label
 var _where: Label             # which world and level this is
@@ -111,11 +112,14 @@ func _ready() -> void:
 	const C := HORIZONTAL_ALIGNMENT_CENTER
 	_dust = _label(40, Control.PRESET_TOP_LEFT, Vector2(48, 32))
 	_dust.add_theme_color_override("font_color", Color(1.0, 0.85, 0.5))
-	_extra = _label(30, Control.PRESET_TOP_LEFT, Vector2(48, 178))
+	_extra = _label(30, Control.PRESET_TOP_LEFT, Vector2(48, 232))
+	_lives = LifeRow.new()
+	add_child(_lives)
+	_lives.position = Vector2(48, 88)
 	_stars = StarRow.new()
 	add_child(_stars)
-	_stars.position = Vector2(48, 96)
-	_chip = _label(26, Control.PRESET_TOP_LEFT, Vector2(48, 142))
+	_stars.position = Vector2(48, 150)
+	_chip = _label(26, Control.PRESET_TOP_LEFT, Vector2(48, 196))
 	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 42), C)
 	_where = _label(24, Control.PRESET_CENTER_TOP, Vector2(0, 10), C)
 	_where.modulate = Color(0.86, 0.92, 1.0, 0.85)
@@ -217,7 +221,7 @@ func _make_joy() -> void:
 	_joy.hide()
 
 func triumph(level: String, uncovered := -1) -> void:
-	_joy_text[2].text = "A golden crown now marks its door" if uncovered < 0 else "Every star in %s! A secret level has appeared there" % Worlds.NAMES[uncovered]
+	_joy_text[2].text = "A golden crown now marks its door" if uncovered < 0 else "Every star in %s! Its secret level is open. Go back to the square to see where" % Worlds.NAMES[uncovered]
 	_joy_t = 0.0
 	_joy_text[0].text = level.to_upper()
 	_joy_row.put(31, 0, false)
@@ -572,6 +576,10 @@ func intro() -> void:
 	_show(_play_box)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
+## A hundred small stars: one more life.
+func life() -> void:
+	_tell(2, "One more life", "Every %d small stars bring another" % Save.PER_LIFE)
+
 func fade(to: float) -> void:
 	_fade_to = to
 
@@ -631,9 +639,10 @@ func _process(dt: float) -> void:
 	_card.modulate.a = card
 	if _done_t > 0.0 and _done_row.reveal < 0.0 and _done_t > 1.5: _done_row.reveal = 0.0
 	_done_row.visible = _done_row.reveal >= 0.0
-	for l in [_stars, _chip, _card, _dust, _extra, _time, _where, _speed, _help, _hint]:
+	for l in [_lives, _stars, _chip, _card, _dust, _extra, _time, _where, _speed, _help, _hint]:
 		l.visible = not waiting and _done_t == 0.0 and not hush and not _pause.visible
 	_stars.visible = _stars.visible and not in_hub and not teaching
+	_lives.visible = _lives.visible and not teaching
 	if teaching: _help.visible = false
 	if not _hint.visible: _lesson.hide()
 	_card.visible = _card.visible and card > 0.0
@@ -652,6 +661,7 @@ func _process(dt: float) -> void:
 
 func update(p: PlayerSim, secs: float) -> void:
 	_dust.text = "✦ %d" % (p.dust + (int(Save.data.dust) if in_hub else 0))
+	_lives.put(int(Save.data.lives), int(Save.data.toward))
 	_speed.text = "" if in_hub else "%d m/s" % roundi(p.speed())
 	var got := 0
 	for i in p.world.medals.size(): got |= int(p.world.medals[i].taken) << i

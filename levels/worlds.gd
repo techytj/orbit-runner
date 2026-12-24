@@ -45,6 +45,8 @@ static func build(i: int) -> WorldSim:
 	if i < 10: return WorldTwo.build(i - 5)
 	if i < 15: return WorldThree.build(i - 10)
 	if i == TUTORIAL: return School.build()
+	if i == 110: return Gallery.build()
+	if i >= 120 and i < 160: return [Halo][(i - 120) / 8].build((i - 120) % 8)      # the new levels, until they take their places
 	return PlatformCourse.build() if i == 100 else TestCourse.build()
 
 static func track(i: int) -> String:

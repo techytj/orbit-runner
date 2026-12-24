@@ -91,7 +91,9 @@ func contacts(p: Vector2, r: float, sides: PackedInt32Array, skip_chain := -1) -
 		if _grid.has(col):
 			cells.append(_grid[col])
 	for id in movers:
-		cells.append(PackedInt32Array([id, 0]))
+		if chains[id].seg_count() == 1: cells.append(PackedInt32Array([id, 0]))
+		elif chains[id].pts[0].distance_to(p) < chains[id].length * 0.32 + r + 1.0:      # a planet on its travels
+			for i in chains[id].seg_count(): cells.append(PackedInt32Array([id, i]))
 	for cell in cells:
 		for k in range(0, cell.size(), 2):
 			var ci := cell[k]

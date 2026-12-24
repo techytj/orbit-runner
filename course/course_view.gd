@@ -7,6 +7,7 @@ var path: CoursePath
 var scenery: Scenery
 var extras: Extras
 var marvels: Marvels
+var works: Works
 var hero: Hero
 var friend: Hero
 var _dust: Array[MeshInstance3D] = []
@@ -40,7 +41,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for c in w.terrain.chains:
 		some += 1
 		built = 0.05 + 0.25 * some / w.terrain.chains.size()
-		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear"]:
+		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span"]:
 			if c.base < INF:
 				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
 			elif c.kind == "planet":
@@ -56,6 +57,9 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	marvels = Marvels.new()
 	add_child(marvels)
 	marvels.setup(w, path)
+	works = Works.new()
+	add_child(works)
+	works.setup(w, path)
 	built = 0.5
 	scenery = Scenery.new()
 	add_child(scenery)
@@ -168,6 +172,8 @@ static func bevel(size: Vector3, b: float) -> ArrayMesh:
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
 	return m
 
+var _roving: Array[Dictionary] = []      # planets that travel: {chain, node, mat, home, r}
+
 func _planet(c: Terrain.Chain) -> void:
 	var mid := Vector2.ZERO
 	for i in c.seg_count(): mid += c.pts[i]
@@ -192,7 +198,10 @@ func _planet(c: Terrain.Chain) -> void:
 		g.append(ring)
 	Land._grid(st, g, true)
 	st.generate_normals()
-	_mesh(st.commit(), Vector3.ZERO).material_override = Materials.globe(centre, r)
+	var body := _mesh(st.commit(), Vector3.ZERO)
+	body.material_override = Materials.globe(centre, r)
+	for o in w.orbiters:
+		if w.terrain.chains[w.planets[o.planet].chain] == c: _roving.append({planet = w.planets[o.planet], node = body, home = centre, r = r})
 	for i in int(r * r * 110.0):
 		var d := Vector3(rng.randfn(), rng.randfn(), rng.randfn()).normalized()
 		if Land.noise(d.x * 2.2 + mid.x, d.y * 2.2, d.z * 2.2) < -0.12:
@@ -213,11 +222,13 @@ func _planet(c: Terrain.Chain) -> void:
 	n.multimesh = mm
 	n.material_override = Materials.grass()
 	n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(n)
+	body.add_child(n)
 
 static func _globe_r(d: Vector3, r: float) -> float:
 	var off := smoothstep(1.3, 3.0, absf(d.z) * r)
-	return r + off * (Land.noise(d.x * 1.6 + r, d.y * 1.6, d.z * 1.6) * r * 0.35)
+	var most := minf(r * 0.35, 1.7)      # a big moon must not swell up in front of him
+	var bump := Land.noise(d.x * 1.6 + r, d.y * 1.6, d.z * 1.6) * most
+	return r + off * (minf(bump, 0.0) - most * 0.25 if d.z > 0.0 and r > 8.0 else bump)
 
 static func gem_mesh() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -381,7 +392,14 @@ func _chain(c: Terrain.Chain) -> void:
 					st.add_vertex(path.to3(v, sgn * c.half[0]))
 	var m := MeshInstance3D.new()
 	m.mesh = st.commit()
-	if c.kind in ["block", "slab"]:      # weathered rock
+	if c.kind in ["block", "slab"] and Scenery.indoors(w, (c.pts[0] + c.pts[2]) * 0.5):      # cut stone, inside a house
+		var size := Vector2(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y)
+		m.mesh = bevel(Vector3(size.x, size.y, 9.0), 0.10)
+		var mid := (c.pts[0] + c.pts[2]) * 0.5
+		m.position = path.to3(mid, -2.4)
+		m.rotation.y = path.yaw(mid.x)
+		m.material_override = Materials.stone("rock_tile_floor", 0.42, Color(0.82, 0.82, 0.94), false, true)
+	elif c.kind in ["block", "slab"]:      # weathered rock
 		var size := Vector2(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y)
 		m.mesh = Land.block(size, 3.6, c.pts[0].x)
 		var mid := Vector2((c.pts[0].x + c.pts[1].x) * 0.5, c.pts[0].y)
@@ -416,6 +434,10 @@ func _process(dt: float) -> void:
 			n.set_meta("look", look)
 			var m: ShaderMaterial = n.material_override
 			m.set_shader_parameter("kind", look)
+	for q in _roving:
+		var now := path.to3(q.planet.pos)
+		q.node.position = now - q.home
+		(q.node.material_override as ShaderMaterial).set_shader_parameter("globe", Vector4(now.x, now.y, now.z, q.r))
 	for i in _movers.size():
 		var c := w.terrain.chains[w.movers[i].chain]
 		var mid := (c.pts[0] + c.pts[1]) * 0.5
