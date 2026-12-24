@@ -7,6 +7,7 @@ var focus := Vector2.ZERO
 var _look := Vector2.ZERO
 var _dist := 15.0
 var _shake := 0.0
+var _duel := 0.0
 var _floor_y := 0.0
 var shake_scale := 1.0
 static var close := false
@@ -43,10 +44,17 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 	var want := 11.5 + clampf(p.speed() - 10.0, 0.0, 28.0) * 0.38 + near_planet * 0.7
 	if p.mode == PlayerSim.ORBIT:
 		want += 2.5
+	var b := p.world.boss
+	var duel: bool = not b.is_empty() and not b.state in ["sleep", "dead"]
+	if duel:      # keep both of you in the picture
+		want = maxf(want, 1.3 * maxf(absf(b.pos.y - at.y) + 7.0, absf(b.pos.x - at.x) * 0.58 + 6.0))
+	_duel = lerpf(_duel, 1.0 if duel else 0.0, 1.0 - exp(-3.0 * dt))
 	_dist = lerpf(_dist, want, 1.0 - exp(-2.2 * dt))
 	fov = 42.0
 
 	var c := focus + _look + Vector2(0, 1.5)
+	if _duel > 0.01:
+		c = c.lerp((focus + Vector2(b.pos)) * 0.5 + Vector2(0, 0.6), _duel * 0.8)
 	if close:
 		c = at + Vector2(0, 0.15)
 		_dist = 4.2

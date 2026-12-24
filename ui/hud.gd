@@ -25,6 +25,10 @@ var _pause: Control
 var _main_box: VBoxContainer
 var _set_box: VBoxContainer
 var _fade: ColorRect
+var _intro: Control
+var _intro_go: Label
+var waiting := false      # on the title screen
+var _wait_t := 0.0
 var _fade_to := 0.0
 var in_hub := false
 static var _fonts := {}
@@ -69,8 +73,8 @@ func _ready() -> void:
 	_help = _label(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -62), C)
 	_hint = _label(34, Control.PRESET_CENTER_BOTTOM, Vector2(0, -190), C)
 	_title = _layer()
-	_title_name = _label(108, Control.PRESET_CENTER, Vector2(0, -190), C, _title, 800)
-	_title_sub = _label(30, Control.PRESET_CENTER, Vector2(0, -50), C, _title, 500)
+	_title_name = _label(92, Control.PRESET_CENTER_TOP, Vector2(0, 130), C, _title, 800)
+	_title_sub = _label(30, Control.PRESET_CENTER_TOP, Vector2(0, 246), C, _title, 500)
 	_title_sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
 	_boss = _layer()
 	var bl := _label(28, Control.PRESET_CENTER_TOP, Vector2(0, 92), C, _boss, 700)
@@ -99,6 +103,29 @@ func _ready() -> void:
 	_done.hide()
 	pad = not Input.get_connected_joypads().is_empty()
 	_make_pause()
+	_intro = _layer()
+	var veil := TextureRect.new()      # darker towards the bottom and top so the name reads on any sky
+	var g := Gradient.new()
+	g.set_color(0, Color(0.01, 0.02, 0.07, 0.62)); g.set_color(1, Color(0.01, 0.02, 0.07, 0.70))
+	g.add_point(0.55, Color(0.01, 0.02, 0.07, 0.10))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_to = Vector2(0, 1)
+	veil.texture = gt
+	veil.stretch_mode = TextureRect.STRETCH_SCALE
+	_intro.add_child(veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var big := _label(176, Control.PRESET_CENTER_TOP, Vector2(0, 130), C, _intro, 800)
+	big.text = "ORBIT RUNNER"
+	big.add_theme_color_override("font_color", Color(1.0, 0.96, 0.88))
+	big.add_theme_color_override("font_shadow_color", Color(0.25, 0.5, 1.0, 0.45))
+	big.add_theme_constant_override("shadow_offset_y", 0)
+	big.add_theme_constant_override("shadow_outline_size", 34)
+	var sub := _label(34, Control.PRESET_CENTER_TOP, Vector2(0, 340), C, _intro, 500)
+	sub.text = "World 1: The Shattered Halo"
+	sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
+	_intro_go = _label(38, Control.PRESET_CENTER_BOTTOM, Vector2(0, -170), C, _intro, 600)
+	_intro.hide()
 	_fade = ColorRect.new()
 	_fade.color = Color(0.01, 0.01, 0.03, 0.0)
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -190,6 +217,12 @@ func _input(e: InputEvent) -> void:
 		pad = true
 	elif e is InputEventKey:
 		pad = false
+	if waiting:
+		if _wait_t > 0.4 and (e.is_action_pressed("jump") or e.is_action_pressed("ui_accept")):
+			waiting = false
+			_title_t = 0.0
+		if not e.is_action_pressed("pause"):
+			return
 	if e.is_action_pressed("pause"):
 		toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -201,13 +234,20 @@ func title(text: String, sub: String) -> void:
 	_done.hide()
 	_done_t = 0.0
 
+## The title screen, over the hub, until a button is pressed.
+func intro() -> void:
+	waiting = true
+	_wait_t = 0.0
+	_intro.modulate.a = 1.0
+	_intro.show()
+
 func fade(to: float) -> void:
 	_fade_to = to
 
 func results(p: PlayerSim, secs: float, best: Dictionary, note: String) -> void:
 	var slots := ""
 	for m in p.world.medals: slots += "★ " if m.taken else "☆ "
-	_done_text[0].text = "Star caught!" if p.bonus == 50 else "Level complete"
+	_done_text[0].text = "Hidden exit found!" if p.secret else "Star caught!" if p.bonus == 50 else "Level complete"
 	_done_text[1].text = "%s%s" % [clock(secs), "     New best time!" if best.get("record", false) else ""]
 	_done_text[2].text = "✦ %d" % p.dust
 	_done_text[3].text = slots
@@ -220,6 +260,17 @@ static func clock(secs: float) -> String:
 func _process(dt: float) -> void:
 	_fade.color.a = move_toward(_fade.color.a, _fade_to, dt * 3.2)
 	_title_t += dt
+	_wait_t += dt
+	if _intro.visible:
+		_intro_go.text = "Press A" if pad else "Press Space"
+		_intro_go.modulate.a = 0.65 + 0.35 * sin(_wait_t * 2.6)
+		if not waiting:
+			_intro.modulate.a -= dt * 2.5
+			_intro.visible = _intro.modulate.a > 0.0
+		else:
+			_title_t = 9.0
+	for l in [_dust, _extra, _time, _speed, _help, _hint]:
+		l.visible = not waiting and _done_t == 0.0
 	var show := smoothstep(0.2, 0.9, _title_t) * (1.0 - smoothstep(2.8, 3.6, _title_t))
 	_title.modulate.a = show
 	_title.position.y = (1.0 - smoothstep(0.2, 1.0, _title_t)) * 24.0
@@ -251,7 +302,7 @@ func update(p: PlayerSim, secs: float) -> void:
 		if p.pos.distance_to(q.pos) < 2.2:
 			var best := Save.level(q.level)
 			_hint.text = WorldOne.LEVELS[q.level] + ("\nPress %s to enter" % ("Down" if pad else "↓") if q.open else "\nFinish the level before to open") \
-				+ ("     Best %s" % clock(best.time) if not best.is_empty() else "")
+				+ ("     Best %s" % clock(best.time) if best.has("time") else "")
 	var b := p.world.boss
 	_boss.visible = not b.is_empty() and not b.state in ["sleep", "dead"]
 	if _boss.visible:

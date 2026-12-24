@@ -18,7 +18,7 @@ static func _finish(c: Course, back := 14.0) -> WorldSim:
 	return c.w
 
 ## The hub: a quiet garden with a door to each level. unlocked = how many are open.
-static func hub(unlocked: int) -> WorldSim:
+static func hub(unlocked: int, also := -1) -> WorldSim:
 	var c := Course.new()
 	c.land(Vector2(-16, 0))
 	c.block(Vector2(-18, 0), Vector2(2.5, 9))
@@ -26,7 +26,7 @@ static func hub(unlocked: int) -> WorldSim:
 	var xs: Array[float] = [14.0, 42.0, 72.0, 104.0, 124.0]
 	var ys: Array[float] = [0.0, 2.0, 4.0, 0.0, 0.0]
 	for i in 5:
-		c.w.portals.append({pos = Vector2(xs[i], ys[i] + 0.45), level = i, open = i < unlocked})
+		c.w.portals.append({pos = Vector2(xs[i], ys[i] + 0.45), level = i, open = i < unlocked or i == also})
 	c.anchor(Vector2(57, 9))
 	c.dust_line(Vector2(50, 7), Vector2(64, 7), 6, 0.6)
 	c.creature("ride", Vector2(85, 4), 1.0)
@@ -297,6 +297,16 @@ static func hollow_moon() -> WorldSim:
 	c.mover(Vector2(x + 4, 11.2), Vector2(x + 13, 11.2), 5.0, 3.8)
 	c.hazard_move(Vector2(x + 8.5, 14.6), Vector2(x + 8.5, 19.0), 3.1)
 	c.crumble(Vector2(x + 13.0, 11.6), 2.6)
+	# the hidden exit: a ledge under the cliff edge, and a star door in the room beyond it
+	c.block(Vector2(x + 0.6, 0.4), Vector2(4.6, 1.2))
+	c.dust_line(Vector2(x + 2.6, 9.0), Vector2(x + 2.6, 4.0), 4)
+	c.wormhole(Vector2(x + 3.0, 1.6), Vector2(x - 6, 47))
+	r = Vector2(x - 10, 46)
+	c.block(r + Vector2(0, -1.2), Vector2(26, 1.2))
+	c.block(r + Vector2(-1.2, 0), Vector2(1.2, 9)); c.block(r + Vector2(26, 0), Vector2(1.2, 9))
+	c.dust_line(r + Vector2(9, 1.0), r + Vector2(13, 1.0), 4)
+	c.w.portals.append({pos = r + Vector2(18, 0.45), level = 4, open = true, secret = true})
+	c.wormhole(r + Vector2(1.6, 0), Vector2(x - 3, 11.5))
 	c.gap(17)
 	c.flat(18)
 	x = c.at.x

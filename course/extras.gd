@@ -8,7 +8,7 @@ var _crumbles: Array[Node3D] = []
 var _pulses: Array[MeshInstance3D] = []
 var _hazards: Array[Node3D] = []
 var _waves: Array[MeshInstance3D] = []
-var _gates: Array[MeshInstance3D] = []
+var _gates: Array[Node3D] = []
 var _wall: Node3D
 var _boss: Node3D
 var _core: MeshInstance3D
@@ -51,7 +51,15 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		elif c.kind == "gate":
 			var size := Vector3(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y, 5.0)
 			var mid := (c.pts[0] + c.pts[2]) * 0.5
-			var g := _mesh(CourseView.bevel(size, 0.12), path.to3(mid), bronze)
+			var g := Node3D.new()      # stone pillar banded with bronze, a red seam burning down the middle
+			add_child(g)
+			g.position = path.to3(mid)
+			_mesh(CourseView.bevel(size, 0.18), Vector3.ZERO, Materials.stone("rock_tile_floor", 0.45, Color(0.62, 0.52, 0.56), false, true), g)
+			for k in 5:
+				_mesh(CourseView.bevel(Vector3(size.x + 0.22, 0.45, size.z + 0.22), 0.08), Vector3(0, size.y * (k / 4.0 - 0.5), 0), bronze, g)
+			for side: float in [-1.0, 1.0]:
+				_mesh(CourseView.bevel(Vector3(0.06, size.y - 0.8, 0.22), 0.02), Vector3(side * (size.x * 0.5 + 0.02), 0, 0), CourseView.glow(Color(1.0, 0.25, 0.25), 3.0), g)
+			_mesh(CourseView.bevel(Vector3(0.22, size.y - 0.8, 0.06), 0.02), Vector3(0, 0, size.z * 0.5 + 0.02), CourseView.glow(Color(1.0, 0.25, 0.25), 3.0), g)
 			g.rotation.y = path.yaw(mid.x)
 			_gates.append(g)
 			g.set_meta("chain", c)

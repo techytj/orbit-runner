@@ -7,6 +7,7 @@ extends Node3D
 ##   --close             near camera, for looking at the hero
 ##   --burst=N           with --shot: N more pictures, three frames apart
 ##   --pose=NAME         hold one pose at the start
+##   --screen=NAME       with --shot: title, pause, settings or results
 ##   --bench=SECS        bot plays with vsync off, prints frame times and quits
 
 var world: WorldSim
@@ -38,6 +39,8 @@ var _stop := 0.0       # hit-stop
 var _shot := ""
 var _shot_at := 0.0
 var _bench := 0.0
+var _screen := ""
+var _quiet := false        # the press that left the title screen is not also a jump
 var _frames: Array[float] = []
 var _cpu: Array[float] = []
 var _last_us := 0
@@ -95,6 +98,8 @@ func _ready() -> void:
 			_shot = a.trim_prefix("--shot=").get_slice(",", 0)
 			_shot_at = float(a.get_slice(",", 1))
 			bot = Bot.new()
+		elif a.begins_with("--screen="):
+			_screen = a.trim_prefix("--screen=")
 		elif a.begins_with("--bench="):
 			_bench = float(a.trim_prefix("--bench="))
 			bot = Bot.new()
@@ -122,7 +127,15 @@ func _ready() -> void:
 		for i in int(maxf(_shot_at - 1.0, 0.0) * 120.0):
 			_tick(1.0 / 120.0)
 			_react()
-		if _shot_at > 3.0: hud._title_t = 9.0
+		if _shot_at > 3.0 or not _at.is_empty(): hud._title_t = 9.0
+	if _screen == "title" or (_shot == "" and _bench == 0.0 and not bot and course < 0):
+		hud.intro()
+	if _screen in ["pause", "settings"]:
+		hud._pause.show()
+		hud._show(hud._main_box if _screen == "pause" else hud._set_box)
+	if _screen == "results":
+		hud.results(player, 36.53, {record = true}, "Space to continue")
+		hud._done_t = 5.0
 		cam.snap(player)
 
 ## Fade out, change level, fade in.
@@ -133,7 +146,7 @@ func _go(to: int) -> void:
 		hud.fade(1.0)
 
 func _next() -> void:
-	_from = mini(course + 1, 4) if course < 4 else 4
+	_from = player.portal if player.secret else mini(course + 1, 4)
 	_go(-1)
 
 func _settings() -> void:
@@ -159,11 +172,12 @@ func _settings() -> void:
 	_lens.dof_blur_far_enabled = q >= 1
 
 func _start() -> void:
+	var began := Time.get_ticks_msec()
 	_done = 0.0
 	if view:
 		view.queue_free()
 		hero.queue_free()
-	world = WorldOne.hub(Save.unlocked()) if course < 0 else WorldOne.build(course) if course < 5 else PlatformCourse.build() if course == 5 else TestCourse.build()
+	world = WorldOne.hub(Save.unlocked(), Save.early()) if course < 0 else WorldOne.build(course) if course < 5 else PlatformCourse.build() if course == 5 else TestCourse.build()
 	_light(world.theme)
 	path = CoursePath.new(world.bends, world.reach() + 60.0)
 	if course < 0:
@@ -189,9 +203,10 @@ func _start() -> void:
 	secs = 0.0
 	hud.in_hub = course < 0
 	var best := Save.level(course)
-	hud.title(world.name if world.name != "" else "Practice", "World 1" if course < 0 else ("Best  %s" % Hud.clock(best.time) if not best.is_empty() else "World 1  ·  Level %d" % (course + 1)) if course < 5 else "")
+	hud.title(world.name if world.name != "" else "Practice", "World 1" if course < 0 else ("Best  %s" % Hud.clock(best.time) if best.has("time") else "World 1  ·  Level %d" % (course + 1)) if course < 5 else "")
 	music.play("hub" if course < 0 else ["dawn", "gold", "hollow", "aurora", "storm", "dawn", "gold"][course])
 	if course >= 0: music.restart()
+	if _bench > 0.0: print("BENCH level built in %d ms" % (Time.get_ticks_msec() - began))
 
 func _environment() -> void:
 	var sky := Sky.new()
@@ -276,6 +291,12 @@ func _light(theme: String) -> void:
 
 func _read() -> PlayerInput:
 	var i := PlayerInput.new()
+	if hud.waiting:
+		_quiet = true
+		return i
+	if _quiet:
+		_quiet = Input.is_action_pressed("jump")
+		return i
 	i.x = Input.get_axis("left", "right")
 	if absf(i.x) > 0.85:
 		i.x = signf(i.x)
@@ -343,7 +364,7 @@ func _advance(dt: float) -> void:
 		player.respawn()
 	_tick(dt)
 	_react()
-	if player.portal >= 0 and _leaving <= 0.0:
+	if player.portal >= 0 and course < 0 and _leaving <= 0.0:
 		_from = player.portal
 		_go(player.portal)
 	if _leaving > 0.0:
@@ -357,7 +378,7 @@ func _advance(dt: float) -> void:
 			var got := 0
 			for m in world.medals.size():
 				if world.medals[m].taken: got |= 1 << m
-			var best := Save.finish(course, secs, got, player.dust) if course < 5 else {}
+			var best := Save.finish(course, secs, got, player.dust, player.secret) if course < 5 else {}
 			hud.results(player, secs, best, "%s to continue" % ("A" if hud.pad else "Space"))
 		_done += dt
 		if _done > 1.6 and Input.is_action_just_pressed("jump"):

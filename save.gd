@@ -35,11 +35,20 @@ static func unlocked() -> int:
 		n += 1
 	return n
 
+## A door opened early by a hidden exit, or -1.
+static func early() -> int:
+	return 4 if level(2).get("secret", false) else -1
+
 ## Keep the best of each. Returns what was beaten.
-static func finish(i: int, secs: float, medals: int, dust: int) -> Dictionary:
+static func finish(i: int, secs: float, medals: int, dust: int, secret := false) -> Dictionary:
 	var old := level(i)
 	var best := {time = minf(secs, old.get("time", INF)), medals = int(old.get("medals", 0)) | medals, dust = maxi(dust, int(old.get("dust", 0)))}
+	if old.get("secret", false) or secret:
+		best.secret = true
+	if secret:      # leaving by the hidden exit doesn't count as a time for the whole level
+		best.erase("time")
+		if old.has("time"): best.time = old.time
 	data.levels[str(i)] = best
 	data.dust = int(data.dust) + dust
 	store()
-	return {record = not old.is_empty() and secs < old.time, first = old.is_empty()}
+	return {record = not secret and old.has("time") and secs < old.time, first = old.is_empty()}

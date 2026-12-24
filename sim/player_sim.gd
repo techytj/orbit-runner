@@ -84,6 +84,7 @@ var sprint := false
 var warp := {}
 # riding
 var ride := {}
+var secret := false            # left by the hidden exit
 var portal := -1               # level chosen in the hub
 var leaps := 0                 # mid-air leaps left
 var ram := 0.0                 # time left in a charge
@@ -839,6 +840,10 @@ func _wormhole() -> bool:
 		if q.open and pos.distance_to(q.pos) < 1.7:
 			portal = q.level
 			events.append(&"warp")
+			if q.get("secret", false):      # a hidden way out counts as finishing
+				secret = true
+				finished = true
+				events.append(&"finish")
 			return true
 	for w in world.warps:
 		if pos.distance_squared_to(w.pos) < 1.3 and not _was.down:

@@ -180,7 +180,17 @@ func _dress(c: Terrain.Chain) -> void:
 		var pz := _rng.randf_range(-19.0, -14.0)
 		var m := fort[_rng.randi() % fort.size()]
 		var s := _rng.randf_range(0.75, 1.1)
-		_put(m, path.to3(Vector2(x, Land.height_at(line, x) + Land.swell(x, pz) - 0.8), pz), path.yaw(x) + PI / 2.0 + _rng.randf_range(-0.4, 0.4), s, Vector3(_rng.randf_range(-0.05, 0.05), 0, _rng.randf_range(-0.06, 0.06)))
+		# stand it on the lowest ground under its whole footprint, so nothing hovers
+		var box := m.get_aabb()
+		var half := maxf(box.size.x, box.size.z) * 0.5 * s
+		if x - half < x0 + 0.5 or x + half > x1 - 0.5:
+			x += 5.0
+			continue
+		var low := INF
+		for gx: float in [-half, -half * 0.5, 0.0, half * 0.5, half]:
+			for gz: float in [-half, 0.0, half]:
+				low = minf(low, Land.height_at(line, x + gx) + Land.swell(x + gx, pz + gz))
+		_put(m, path.to3(Vector2(x, low - box.position.y * s - 0.5), pz), path.yaw(x) + PI / 2.0 + _rng.randf_range(-0.4, 0.4), s, Vector3(_rng.randf_range(-0.05, 0.05), 0, _rng.randf_range(-0.06, 0.06)))
 		x += _rng.randf_range(18.0, 32.0)
 
 func _far() -> void:

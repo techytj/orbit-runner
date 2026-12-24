@@ -11,7 +11,7 @@ void fragment() {
 	float swirl = texture(noise, vec2(t * 2.0 + r * 0.6 - TIME * 0.05, r * 0.7 - TIME * 0.16)).r;
 	float fine = texture(noise, vec2(t * 5.0 - r * 1.1 + TIME * 0.08, r * 1.6 - TIME * 0.30)).r;
 	float v = smoothstep(0.30, 0.80, swirl * 0.65 + fine * 0.45);
-	vec3 col = mix(a * 0.25, mix(a, b, fine), v) + b * pow(r, 6.0) * 0.8;
-	ALBEDO = mix(vec3(0.02, 0.025, 0.05) + v * 0.03, col * (1.0 + v * 1.2), open);
+	vec3 col = mix(a * a * 0.10, mix(a, b, fine * fine * 0.55) * 0.55, v) + b * pow(r, 7.0) * 0.5 + b * exp(-r * r * 26.0) * 0.7;
+	ALBEDO = mix(vec3(0.02, 0.025, 0.05) + v * 0.03, col * (0.8 + v * 0.7), open);
 	ALPHA = smoothstep(1.0, 0.97, r) * mix(0.75, 0.94, open);
 }
