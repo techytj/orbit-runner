@@ -22,6 +22,7 @@ var crumbles: Array[Dictionary] = []  # {chain, t}: falls soon after you step on
 var pulses: Array[Dictionary] = []    # {chain, beats, on, len}: solid only on some beats
 var hazards: Array[Dictionary] = []   # {pos, r, a, b, secs, turn}: hurts to touch
 var waves: Array[Dictionary] = []     # {pos, dir, t}: shock waves along the floor
+var locks: Array[Dictionary] = []     # {x, x0, y, chain, stones, open}: a veil that parts once its three moonstones are lit
 var portals: Array[Dictionary] = []   # {pos, level, open}: doors in the hub
 var chase := {}                       # {x, from, speed, to}: a wall of light that hunts you
 var boss := {}                        # see _boss
@@ -109,6 +110,21 @@ func find_anchor(p: Vector2) -> int:
 			near = d
 			best = i
 	return best
+
+## Light any moonstone within reach. True if one was. What is lit stays lit, even after a lost life.
+func light_stone(p: Vector2) -> bool:
+	for l in locks:
+		if l.open or p.x < l.x0 - 4.0 or p.x > l.x + 1.0:
+			continue
+		for s in l.stones:
+			if not s.lit and p.distance_squared_to(s.pos) < 1.7:
+				s.lit = true
+				if l.stones.all(func(o: Dictionary) -> bool: return o.lit):
+					l.open = true
+					terrain.chains[l.chain].solid = false
+					events.append([&"veil", Vector2(l.x, l.y + 2.5)])
+				return true
+	return false
 
 # ---------------------------------------------------------------- creatures and items
 

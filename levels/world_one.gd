@@ -9,6 +9,11 @@ static func build(i: int) -> WorldSim:
 	w.name = LEVELS[i]
 	return w
 
+## Two thorns rising and falling in turn: each opens as the other shuts, so a sprint meets one of them.
+static func _thorns(c: Course, x: float, secs: float) -> void:
+	c.hazard_move(c.at + Vector2(x, 0.5), c.at + Vector2(x, 4.6), secs)
+	c.hazard_move(c.at + Vector2(x + 7.0, 4.6), c.at + Vector2(x + 7.0, 0.5), secs)
+
 static func _finish(c: Course, back := 14.0) -> WorldSim:
 	c.w.goal_x = c.at.x - back
 	c.w.goal_y = c.at.y
@@ -47,7 +52,8 @@ static func first_light() -> WorldSim:
 	c.row(Vector2(42, 6.2), "bPb")
 	c.creature("trundler", Vector2(44, 3))
 	c.creature("trundler", Vector2(66, 0))
-	c.medal(Vector2(43.8, 10.6))
+	c.block(Vector2(48.6, 3), Vector2(1.6, 1.4))      # a step up to the row
+	c.medal(Vector2(43.8, 10.2))
 	c.checkpoint(Vector2(74, 0))
 	c.gap(6)
 	c.dust_line(c.at + Vector2(-6, 1.6), c.at + Vector2(0, 1.6), 5, 0.6)
@@ -64,12 +70,13 @@ static func first_light() -> WorldSim:
 	for i in 3:
 		c.row(Vector2(x - 18, i * 1.2), "b") if i < 2 else c.row(Vector2(x - 22, 3.0), "?")
 	c.gap(10)
+	c.moonlock(0)
 	c.flat(34)
 	x = c.at.x
 	for i in 4:
 		c.creature("trundler", Vector2(x - 26 + i * 3.4, 0))
 	c.creature("flutter", Vector2(x - 6, 3.6))
-	c.medal(Vector2(x - 6, 7.4))
+	c.medal(Vector2(x - 6, 6.8))
 	c.checkpoint(Vector2(x - 4, 0))
 	# over the edge: orbit rings, then two tiny planets
 	c.anchor(Vector2(x + 8, 4))
@@ -92,10 +99,11 @@ static func first_light() -> WorldSim:
 	c.checkpoint(Vector2(x - 16, -2))
 	for i in 5:
 		c.block(Vector2(x - 8 + i * 1.6, -2), Vector2(1.6, 1.2 * (i + 1)))
-	c.medal(Vector2(x - 0.8, 9.2))
+	c.medal(Vector2(x - 0.8, 8.0))
 	c.flat(14)
 	c.creature("trundler", Vector2(x + 8, -2))
 	c.gap(7, 2)
+	c.moonlock(1)
 	c.flat(16)
 	x = c.at.x
 	c.creature("shellback", Vector2(x - 6, 0))
@@ -106,6 +114,7 @@ static func first_light() -> WorldSim:
 	c.flat(20)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 17, 0))
+	c.hazard_move(Vector2(x - 9, 0.5), Vector2(x - 9, 4.4), 2.2)
 	c.hill(14, 4); c.flat(8); c.hill(12, 3); c.flat(10); c.hill(20, -7)
 	c.creature("trundler", Vector2(x + 19, 4)); c.creature("trundler", Vector2(x + 38, 7))
 	c.dust_line(Vector2(x + 45, 7.6), Vector2(x + 60, 1.6), 7)
@@ -125,9 +134,9 @@ static func first_light() -> WorldSim:
 	c.flat(44)
 	for i in 4:
 		c.creature("flutter", Vector2(x + 14 + i * 3.4, 2.6 + i * 1.5))
-	c.medal(Vector2(x + 28.5, 12.0))
+	c.medal(Vector2(x + 27.5, 11.0))
 	c.w.kill_y = -14.0
-	c.bend(60, 130, 24); c.bend(190, 270, -34)
+	c.bend(60, 130, 24); c.bend(218, 298, -34)
 	c.w.theme = "dawn"
 	return _finish(c)
 
@@ -145,7 +154,7 @@ static func ringway() -> WorldSim:
 	c.flat(16)
 	var e := c.at
 	c.platform(e + Vector2(-10, 3.4), 6)
-	c.medal(e + Vector2(-7, 8.4))
+	c.medal(e + Vector2(-7, 7.4))
 	c.checkpoint(e + Vector2(-3, 0))
 	# a rail across the first gulf, a lower one beneath it
 	c.rail([e + Vector2(1, 1.4), e + Vector2(12, 3.2), e + Vector2(26, -1.5), e + Vector2(40, 2.8), e + Vector2(50, 1.0)])
@@ -153,6 +162,7 @@ static func ringway() -> WorldSim:
 	c.dust_line(e + Vector2(8, 4.2), e + Vector2(17, 3.6), 6)
 	c.medal(e + Vector2(38, -4.6))
 	c.gap(52)
+	c.moonlock(0)
 	c.flat(18)
 	c.creature("trundler", c.at + Vector2(-6, 0))
 	c.hill(30, -8); c.booster(c.at + Vector2(2, 0), 32); c.flat(8)
@@ -164,7 +174,7 @@ static func ringway() -> WorldSim:
 	e = c.at
 	for i in 4:
 		c.target(e + Vector2(9 + i * 8.0, 3.0 + (i % 2)))
-	c.medal(e + Vector2(21, 8.4))
+	c.medal(e + Vector2(21, 6.3))
 	c.gap(42, -3)
 	c.flat(22)
 	c.checkpoint(c.at + Vector2(-16, 0))
@@ -172,6 +182,7 @@ static func ringway() -> WorldSim:
 	for i in 3:
 		c.creature("shellback", c.at + Vector2(2 + i * 5.0, 0))
 	c.flat(26)
+	_thorns(c, -11.0, 2.4)
 	c.hill(24, 6); c.flat(10); c.hill(30, -14)
 	c.booster(c.at + Vector2(1, 0), 34); c.flat(6)
 	c.loop(9)
@@ -186,6 +197,7 @@ static func ringway() -> WorldSim:
 	c.medal(e + Vector2(-12, 4.6))
 	c.rail([e + Vector2(1, 1.0), e + Vector2(14, -3), e + Vector2(28, 1.5), e + Vector2(42, -4)])
 	c.gap(44, -5)
+	c.moonlock(2)
 	c.flat(18)
 	c.checkpoint(c.at + Vector2(-14, 0))
 	c.hill(50, -18); c.booster(c.at + Vector2(1, 0), 36); c.flat(6)
@@ -211,9 +223,11 @@ static func ringway() -> WorldSim:
 	for i in 3:
 		c.target(e + Vector2(36 + i * 7.0, 5.0))
 	c.gap(62, -2)
+	c.moonlock(1)
 	c.flat(60)
+	_thorns(c, -40.0, 2.8)
 	c.w.kill_y = c.at.y - 24.0
-	c.bend(30, 90, -30); c.bend(170, 250, 60); c.bend(330, 420, -45)
+	c.bend(30, 90, -30); c.bend(198, 278, 60); c.bend(358, 448, -45)
 	c.w.theme = "gold"
 	return _finish(c)
 
@@ -240,11 +254,12 @@ static func hollow_moon() -> WorldSim:
 	c.isle(r, 24)
 	for j in 3:
 		c.dust_line(r + Vector2(8, 0.9 + j * 1.3), r + Vector2(16, 0.9 + j * 1.3), 7)
-	c.medal(r + Vector2(12, 6.2))
+	c.medal(r + Vector2(12, 4.5))
 	c.wormhole(r + Vector2(21, 0), Vector2(x + 4, 9.4))
 	c.gap(20)
 	for i in 4:
 		c.crumble(Vector2(x + 1.6 + i * 4.6, 6.4 + (i % 2) * 0.9), 2.8)
+	c.moonlock(2)
 	c.flat(30)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 27, 6))
@@ -252,7 +267,8 @@ static func hollow_moon() -> WorldSim:
 	for i in 3:
 		c.creature("trundler", Vector2(x - 11 + i * 2.0, 6))
 	c.row(Vector2(x - 20, 9.0), "b?b")
-	c.medal(Vector2(x - 18.2, 14.6))
+	c.block(Vector2(x - 24.4, 6), Vector2(1.6, 1.4))
+	c.medal(Vector2(x - 18.2, 14.2))
 	# small worlds, each with its own pull
 	c.planet(Vector2(x + 10, 6), 4.5, 5.0)
 	c.planet(Vector2(x + 26, 10), 5.5, 5.0)
@@ -271,11 +287,12 @@ static func hollow_moon() -> WorldSim:
 	c.medal(Vector2(x - 8.5, 9.4))
 	c.gap(14)
 	c.mover(Vector2(x + 3.5, 4.2), Vector2(x + 10.5, 4.2), 4.5, 3.4)
+	c.moonlock(1)
 	c.flat(20)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 17, 4))
 	c.anchor(Vector2(x + 8, 9)); c.anchor(Vector2(x + 27, 11))
-	c.medal(Vector2(x + 27, 16.4))
+	c.medal(Vector2(x + 27, 15.4))
 	c.gap(42)
 	c.flat(16)
 	c.creature("flutter", c.at + Vector2(-6, 3.4))
@@ -283,7 +300,8 @@ static func hollow_moon() -> WorldSim:
 	x = c.at.x
 	c.checkpoint(Vector2(x - 12, 4))
 	c.mover(Vector2(x + 3.2, 4.2), Vector2(x + 3.2, 11.0), 5.0, 3.6)
-	c.platform(Vector2(x + 1.4, 7.4), 2.6)
+	c.platform(Vector2(x + 1.0, 6.8), 2.6)
+	c.platform(Vector2(x + 3.4, 9.2), 3.1)      # right up to the cliff, so there is nothing to slip through
 	c.gap(6.5, 7)
 	c.flat(16)
 	x = c.at.x
@@ -291,7 +309,7 @@ static func hollow_moon() -> WorldSim:
 	c.creature("shellback", Vector2(x - 5, 11))
 	c.mover(Vector2(x + 4, 11.2), Vector2(x + 13, 11.2), 5.0, 3.8)
 	c.hazard_move(Vector2(x + 8.5, 14.6), Vector2(x + 8.5, 19.0), 3.1)
-	c.crumble(Vector2(x + 13.0, 11.6), 2.6)
+	c.crumble(Vector2(x + 12.0, 11.4), 4.4)
 	# the hidden exit: a ledge under the cliff edge, and a star door in the room beyond it
 	c.block(Vector2(x + 0.6, 0.4), Vector2(4.6, 1.2))
 	c.dust_line(Vector2(x + 2.6, 9.0), Vector2(x + 2.6, 4.0), 4)
@@ -308,13 +326,15 @@ static func hollow_moon() -> WorldSim:
 	c.planet(Vector2(x + 11, 9), 5.5, 5.0)
 	c.planet(Vector2(x + 27.5, 7), 6.5, 4.0)
 	c.gap(41, -9)
+	c.moonlock(0)
 	c.flat(24)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 20, 2))
 	c.creature("trundler", Vector2(x - 10, 2)); c.creature("trundler", Vector2(x - 6, 2))
 	c.flat(34)
+	_thorns(c, -30.0, 2.6)
 	c.w.kill_y = -14.0
-	c.bend(40, 110, -26); c.bend(140, 200, 30); c.bend(220, 290, -20)
+	c.bend(40, 110, -26); c.bend(168, 228, 30); c.bend(276, 346, -20)
 	c.w.theme = "hollow"
 	return _finish(c)
 
@@ -336,12 +356,14 @@ static func starfall() -> WorldSim:
 	c.checkpoint(Vector2(x - 17, 0))
 	c.creature("trundler", Vector2(x - 8, 0)); c.creature("trundler", Vector2(x - 5, 0))
 	c.row(Vector2(x - 13, 3.0), "?P?")
-	c.medal(Vector2(x - 11.2, 8.2))
+	c.block(Vector2(x - 15.6, 0), Vector2(1.4, 1.4))
+	c.medal(Vector2(x - 11.2, 8.0))
 	for i in 3:
 		c.hazard_move(Vector2(x + 5 + i * 7.0, 0.4), Vector2(x + 5 + i * 7.0, 5.0), 4.0, 0.55)
 		c.platform(Vector2(x + 6.5 + i * 7.0, 0.6), 4.0)
 	c.platform(Vector2(x + 0.8, 0.3), 3.0)
 	c.gap(28)
+	c.moonlock(0)
 	c.flat(16)
 	c.checkpoint(c.at + Vector2(-13, 0))
 	# a rail with a melody of dust on it
@@ -356,14 +378,14 @@ static func starfall() -> WorldSim:
 	e = c.at
 	for i in 5:
 		c.target(e + Vector2(7 + i * 7.5, 3.4 + (i % 2) * 1.4))
-	c.medal(e + Vector2(22, 9.0))
+	c.medal(e + Vector2(18.4, 7.4))
 	c.gap(46)
 	c.flat(18)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 14, 0))
 	for i in 5:      # a rising stair of light
 		c.pulse(Vector2(x + 1.0 + i * 4.6, 0.8 + i * 1.3), 4.0, 0.5 * i, 3.0)
-	c.medal(Vector2(x + 21.4, 11.0))
+	c.medal(Vector2(x + 21.4, 9.8))
 	c.gap(25, 5)
 	c.flat(20)
 	c.creature("shellback", c.at + Vector2(-8, 0))
@@ -378,6 +400,7 @@ static func starfall() -> WorldSim:
 	for i in 6:      # call and answer: two beats on, two off
 		c.pulse(Vector2(x + 1.2 + i * 5.2, y + 0.4 + (i % 2) * 1.0), 4.4, float(i % 2) * 2.0, 3.2)
 	c.gap(33)
+	c.moonlock(2)
 	c.flat(20)
 	x = c.at.x
 	c.creature("ride", Vector2(x - 12, y), 1.0)
@@ -395,8 +418,9 @@ static func starfall() -> WorldSim:
 	c.dust_line(e + Vector2(42, 6.6), e + Vector2(54, 6.4), 8)
 	c.gap(66)
 	c.flat(44)
+	_thorns(c, -31.0, 2.0)      # a bar long, so they keep the beat
 	c.w.kill_y = -14.0
-	c.bend(40, 120, 30); c.bend(170, 260, -50); c.bend(280, 350, 28)
+	c.bend(40, 120, 30); c.bend(198, 288, -50); c.bend(308, 378, 28)
 	c.w.theme = "aurora"
 	return _finish(c)
 
@@ -413,7 +437,7 @@ static func magnetar() -> WorldSim:
 	c.creature("shellback", Vector2(x - 20, 0))
 	c.creature("trundler", Vector2(x - 12, 0))
 	c.block(Vector2(x - 7, 0), Vector2(3, 1.8))
-	c.medal(Vector2(x - 20, 5.2))
+	c.medal(Vector2(x - 20, 4.5))
 	c.gap(8)
 	c.crumble(Vector2(x + 2.4, 0.6), 3.2)
 	c.dust_line(Vector2(x - 28, 0.9), Vector2(x - 14, 0.9), 8)
@@ -435,12 +459,15 @@ static func magnetar() -> WorldSim:
 	c.anchor(Vector2(x + 8, c.at.y + 4)); c.anchor(Vector2(x + 27, c.at.y + 6))
 	c.medal(Vector2(x + 27, c.at.y + 11.4))
 	c.gap(42)
+	var safe := c.at.x - 8.0      # the wave stops short of the last veil
+	c.moonlock(1)
 	c.flat(26)
 	c.checkpoint(c.at + Vector2(-20, 0))
 	c.row(c.at + Vector2(-14, 3.0), "PP")
-	c.medal(c.at + Vector2(-12.8, 8.4))
-	c.medal(Vector2(50, 0) + Vector2(-4, 5.0))
-	c.w.chase = {x = -26.0, from = 8.0, speed = 8.6, to = c.at.x - 24.0}
+	c.block(c.at + Vector2(-17.6, 0), Vector2(1.6, 1.4))
+	c.medal(c.at + Vector2(-12.8, 8.0))
+	c.medal(Vector2(46, 4.5))
+	c.w.chase = {x = -26.0, from = 8.0, speed = 8.6, to = safe}
 	c.boss(c.at, 36.0)
 	c.flat(36)
 	c.flat(44)

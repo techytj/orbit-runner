@@ -7,7 +7,7 @@ extends Node3D
 ##   --close             near camera, for looking at the hero
 ##   --burst=N           with --shot: N more pictures, three frames apart
 ##   --pose=NAME         hold one pose at the start
-##   --screen=NAME       with --shot: title, pause, settings or results
+##   --screen=NAME       with --shot: title, pause, settings, results, stars or crown
 ##   --two               second player joins (bot plays both with --bot)
 ##   --quality=0-3       Low, Medium, High, Ultra for this run
 ##   --bench=SECS        bot plays with vsync off, prints frame times and quits
@@ -24,6 +24,7 @@ var air: Soundscape
 var bot: Bot
 var fx: Bursts
 var bye: Farewell
+var joy: Triumph
 var _every := 3      # frames between burst pictures
 var _still := false  # nobody at the controls, for pictures
 var course := -1           # -1 the hub, 0-4 World 1, 5 and 6 the practice courses
@@ -43,6 +44,8 @@ var _sun: DirectionalLight3D
 var _done := 0.0
 var _at: PackedStringArray
 var secs := 0.0
+var _all := false          # all five stars have been celebrated
+var _before := 0           # stars caught on earlier visits
 var _played := 0.0
 var _pose := ""
 var _burst := 0
@@ -136,6 +139,7 @@ func _ready() -> void:
 			Save.data.settings.quality = int(a.trim_prefix("--quality="))
 		elif a.begins_with("--screen="):
 			_screen = a.trim_prefix("--screen=")
+			if not Save.live and _screen in ["crown", "results"]: Save.data.stars = {"0": 31, "1": 5}      # pictures only, never saved
 		elif a.begins_with("--bench="):
 			_bench = float(a.trim_prefix("--bench="))
 			bot = Bot.new()
@@ -164,6 +168,9 @@ func _ready() -> void:
 	add_child(music)
 	bye = Farewell.new()
 	add_child(bye)
+	joy = Triumph.new()
+	add_child(joy)
+	joy.ready_with(bye)
 	fx = Bursts.new()
 	add_child(fx)
 	sfx = Sfx.new()
@@ -185,6 +192,11 @@ func _ready() -> void:
 		if _shot_at > 3.0 or not _at.is_empty(): hud._title_t = 9.0
 	if _screen == "title" or (_shot == "" and _bench == 0.0 and not bot and course < 0):
 		hud.intro()
+	if _screen == "stars":      # the five-star moment, _shot_at seconds in
+		_before = 15
+		hud.fresh(15)
+		world.medals[4].taken = true
+		_starred()
 	if _screen in ["pause", "settings"]:
 		hud._pause.show()
 		hud._show(hud._main_box if _screen == "pause" else hud._set_box)
@@ -343,6 +355,10 @@ func _start(ready := {}) -> void:
 	cam.path = path
 	cam.snap(player)
 	secs = 0.0
+	joy.clear()
+	_all = false
+	_before = Save.stars(course) if course >= 0 and course < 5 else 0
+	hud.fresh(_before)
 	hud.in_hub = course < 0
 	var best := Save.level(course)
 	hud.title(world.name if world.name != "" else "Practice", "World 1" if course < 0 else ("Best  %s" % Hud.clock(best.time) if best.has("time") else "World 1  ·  Level %d" % (course + 1)) if course < 5 else "")
@@ -564,7 +580,8 @@ func _react() -> void:
 		match e:
 			&"stomp": _stop = 0.03; cam.bump(0.25); _rumble(0.3, 0.3, 0.08)
 			&"power": _stop = 0.10; fx.burst(hero.position, &"power")
-			&"medal": fx.burst(hero.position, &"medal")
+			&"medal": fx.burst(hero.position, &"medal"); _starred()
+			&"moonstone": fx.burst(hero.position, &"moonstone"); cam.bump(0.2); _rumble(0.2, 0.4, 0.12)
 			&"kick": cam.bump(0.2)
 			&"mount": _stop = 0.04; cam.bump(0.35); _rumble(0.3, 0.5, 0.12); fx.burst(hero.position, &"land")
 			&"ram": cam.bump(0.45); _rumble(0.4, 0.9, 0.25); fx.burst(hero.position - Vector3(0, 0.3, 0), &"power")
@@ -597,7 +614,9 @@ func _react() -> void:
 			match e:
 				&"comet", &"warp_in", &"medal", &"power": fx.burst(friend.position, &"warp" if e in [&"comet", &"warp_in"] else e)
 				&"land", &"land_hard": fx.burst(friend.position - Vector3(0, 0.4, 0), &"land")
+				&"moonstone": fx.burst(friend.position, &"moonstone")
 				&"hit", &"slam", &"stomp": cam.bump(0.3)
+			if e == &"medal": _starred()
 		buddy.events.clear()
 	for e: Array in world.events:
 		sfx.play(e[0], 0, path.to3(e[1]))
@@ -606,8 +625,29 @@ func _react() -> void:
 			&"boss_hit": _stop = 0.10; cam.bump(0.9); _rumble(0.8, 1.0, 0.3)
 			&"boss_dead": _stop = 0.22; cam.bump(1.4); _rumble(1.0, 1.0, 0.8)
 			&"boss_wake", &"boss_warn": cam.bump(0.4)
+			&"veil": cam.bump(0.5); _rumble(0.4, 0.7, 0.35)
 		fx.burst(path.to3(e[1]), e[0])
 	world.events.clear()
+
+## Which stars have been caught this time, one bit each.
+func _caught() -> int:
+	var got := 0
+	for m in world.medals.size():
+		if world.medals[m].taken: got |= 1 << m
+	return got
+
+## A star was caught. It is kept at once, and the fifth is an occasion.
+func _starred() -> void:
+	if course < 0 or course > 4: return
+	var got := _caught()
+	Save.keep(course, got)
+	if not _all and (got == 31 or (got | _before == 31 and _before != 31)):
+		_all = true
+		joy.begin()
+		sfx.play(&"allstars")
+		hud.triumph(WorldOne.LEVELS[course])
+		cam.bump(0.4)
+		_rumble(0.3, 0.5, 0.4)
 
 func _rumble(weak: float, strong: float, t: float) -> void:
 	for id in Input.get_connected_joypads():
@@ -647,9 +687,7 @@ func _advance(dt: float) -> void:
 			return
 	if player.finished:
 		if _done == 0.0:
-			var got := 0
-			for m in world.medals.size():
-				if world.medals[m].taken: got |= 1 << m
+			var got := _caught()
 			var best := Save.finish(course, secs, got, player.dust, player.secret) if course < 5 else {}
 			hud.results(player, secs, best, "%s to continue" % ("A" if hud.pad else "Space"))
 		_done += dt
@@ -664,12 +702,15 @@ func _process(dt: float) -> void:
 		return
 	var t0 := Time.get_ticks_usec()
 	var real := dt / maxf(Engine.time_scale, 0.01)
-	Engine.time_scale = Farewell.pace(player)
+	Engine.time_scale = minf(Farewell.pace(player), joy.pace())
 	hero.update(Engine.get_physics_interpolation_fraction(), dt)
 	if friend: friend.update(Engine.get_physics_interpolation_fraction(), dt)
 	view.creatures(dt)
 	cam.update(player, hero.draw_pos, dt)
 	bye.update(player, cam, hero.global_position, minf(real, 0.05))
+	if joy.update(hero.global_position, minf(real, 0.05)):
+		cam.bump(0.8)
+		_rumble(0.8, 1.0, 0.45)
 	view.scenery.follow(hero.global_position, dt)
 	hud.hush = player.dead_t > 0.0
 	hud.update(player, secs)

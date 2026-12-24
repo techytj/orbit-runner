@@ -791,6 +791,8 @@ func _objects() -> void:
 			c.lit = true
 			spawn = c.pos + Vector2(0, 0.6)
 			events.append(&"checkpoint")
+	if world.light_stone(pos):
+		events.append(&"moonstone")
 	for m in world.medals:
 		if not m.taken and pos.distance_squared_to(m.pos) < 1.7:
 			m.taken = true

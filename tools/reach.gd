@@ -1,0 +1,166 @@
+extends SceneTree
+## Proves a star can be caught, by playing for it: from the checkpoint before it, with no
+## power-up, using presses no shorter than a tenth of a second, then landing safely.
+## godot --headless --path . -s tools/reach.gd -- LEVEL STAR [SECONDS] [SEED] [OUTFILE]
+## The presses it finds are kept in tests/star_routes.json and played again by tests/test_stars.gd.
+const DT := 1.0 / 120.0
+const CLOSE := 1.0       # nearer than the 1.3 m the game asks, so there is room for error
+const ALIKE: Array[String] = ["targets", "blocks", "creatures", "checkpoints", "crumbles", "hazards", "waves", "shots", "medals"]
+
+var w: WorldSim
+var p: PlayerSim
+var star := Vector2.ZERO
+var vars: Array[String] = []
+var rng := RandomNumberGenerator.new()
+var nodes: Array[Dictionary] = []      # {snap, from, act, visits, near}
+var cells := {}
+var sims := 0
+
+static func input(a: Array) -> PlayerInput:
+	var i := PlayerInput.new()
+	i.x = a[0]
+	var b := int(a[1])
+	i.jump = b & 1; i.dash = b & 2; i.strike = b & 4; i.orbit = b & 8; i.down = b & 16
+	return i
+
+## Where a player who lost a life just before the star would set off from.
+static func setting_off(world: WorldSim, at: Vector2) -> Vector2:
+	var best := world.start
+	for c in world.checkpoints:
+		if c.pos.x < at.x - 3.0 and c.pos.y < 40.0 and c.pos.x > best.x: best = c.pos + Vector2(0, 0.6)
+	return best
+
+func save_state() -> Dictionary:
+	var s := {v = {}, w = {}, t = w.time, watch = w.watch, chase = w.chase.duplicate(), boss = w.boss.duplicate(), solid = PackedByteArray(), ref = {}}
+	for k in vars:
+		var x: Variant = p.get(k)
+		if x is Dictionary and not x.is_empty() and k in ["ride", "carry", "target"]:
+			for from: String in ["creatures", "targets"]:
+				for i in (w.get(from) as Array).size():
+					if is_same(w.get(from)[i], x): s.ref[k] = [from, i]
+			continue
+		s.v[k] = x.duplicate() if x is Dictionary or x is Array or x is PackedInt32Array else x
+	var q := p._was
+	s.was = [q.x, int(q.jump) | int(q.dash) << 1 | int(q.strike) << 2 | int(q.orbit) << 3 | int(q.down) << 4]
+	for k in ALIKE: s.w[k] = (w.get(k) as Array).duplicate(true)
+	for c in w.terrain.chains: s.solid.append(int(c.solid))
+	return s
+
+func load_state(s: Dictionary) -> void:
+	w.time = s.t; w.watch = s.watch; w.chase = s.chase.duplicate(); w.boss = s.boss.duplicate()
+	for k in ALIKE: (w.get(k) as Array).assign((s.w[k] as Array).duplicate(true))
+	for i in s.solid.size(): w.terrain.chains[i].solid = s.solid[i] == 1
+	for m in w.movers:
+		var c := w.terrain.chains[m.chain]
+		var at: Vector2 = m.a.lerp(m.b, 0.5 - 0.5 * cos(w.time * TAU / m.secs))
+		c.pts[0] = at - Vector2(m.half, 0); c.pts[1] = at + Vector2(m.half, 0)
+	for k: String in s.v:
+		var x: Variant = s.v[k]
+		p.set(k, x.duplicate() if x is Dictionary or x is PackedInt32Array else x)
+	for k: String in ["ride", "carry", "target"]:
+		if s.ref.has(k): p.set(k, w.get(s.ref[k][0])[s.ref[k][1]])
+		elif not s.v.has(k): p.set(k, {})
+	p.events.clear()
+	p._was = input(s.was)
+
+func pick(old: Array) -> Array:
+	var x: float = old[0]
+	if rng.randf() < 0.3: x = [1.0, 1.0, 0.0, -1.0][rng.randi() % 4]
+	var b := 0
+	if rng.randf() < 0.55: b |= 1
+	if rng.randf() < 0.45: b |= 2
+	if rng.randf() < 0.15: b |= 4
+	if rng.randf() < 0.30 and w.find_anchor(p.pos) >= 0: b |= 8
+	if rng.randf() < 0.10: b |= 16
+	return [x, b, rng.randi_range(12, 54)]
+
+func off(at: Vector2, goal: Vector2) -> float:
+	var d := at.distance_to(goal)
+	for v in w.warps: d = minf(d, at.distance_to(v.pos) + (v.to as Vector2).distance_to(goal))
+	return d
+
+func add(from: int, act: Array, goal: Vector2) -> void:
+	var key := [floori(p.pos.x), floori(p.pos.y), p.mode, roundi(p.vel.x / 6.0), roundi(p.vel.y / 8.0), p.jump_count, not p.ride.is_empty()]
+	if cells.has(key): return
+	cells[key] = true
+	nodes.append({snap = save_state(), from = from, act = act, visits = 0, near = off(p.pos, goal)})
+
+func settled() -> bool:
+	return p.mode == PlayerSim.GROUND and w.terrain.chains[p.chain].kind in ["ground", "block"] and p.normal.y > 0.8
+
+## Grow a tree of things tried until the goal is met. Returns the presses, or nothing.
+func look(goal: Vector2, landing: bool, until: int) -> Array:
+	nodes = []; cells = {}
+	add(-1, [1.0, 0, 0], goal)
+	var x0 := minf(p.pos.x, goal.x) - 22.0
+	var x1 := maxf(p.pos.x, goal.x) + (60.0 if landing else 22.0)
+	while Time.get_ticks_msec() < until:
+		var best := -1
+		var score := INF
+		for k in 7:
+			var i := rng.randi() % nodes.size()
+			var s: float = nodes[i].visits * 2.0 + (0.0 if landing else nodes[i].near * 0.5) + rng.randf() * 4.0
+			if s < score: score = s; best = i
+		nodes[best].visits += 1
+		load_state(nodes[best].snap)
+		var act := pick(nodes[best].act)
+		var lives := p.deaths
+		sims += 1
+		for t in int(act[2]):
+			p.step(input(act), DT)
+			w.step(DT)
+			p.events.clear(); w.events.clear()
+			if p.dead_t > 0.0 or p.deaths > lives: break
+			if (landing and settled()) or (not landing and p.pos.distance_to(goal) < CLOSE and p.mode != PlayerSim.WARP):
+				var out := [[act[0], act[1], t + 1]]
+				var n := best
+				while nodes[n].from >= 0:
+					out.push_front(nodes[n].act); n = nodes[n].from
+				return out
+		if p.dead_t > 0.0 or p.deaths > lives or p.pos.x < x0 or p.pos.x > x1 or p.finished: continue
+		add(best, act, goal)
+	return []
+
+func begin(level: int, n: int) -> void:
+	w = WorldOne.build(level)
+	star = w.medals[n].pos
+	w.dust.clear()
+	for l in w.locks:      # the bot proves the veils can be opened
+		l.open = true
+		w.terrain.chains[l.chain].solid = false
+	p = PlayerSim.new(w)
+	p.pos = setting_off(w, star)
+	p.spawn = p.pos
+	w.watch = p.pos.x
+	if not w.chase.is_empty(): w.chase.x = p.pos.x - 26.0
+
+func _initialize() -> void:
+	var a := OS.get_cmdline_user_args()
+	var level := int(a[0]); var n := int(a[1])
+	var secs := float(a[2]) if a.size() > 2 else 50.0
+	rng.seed = int(a[3]) if a.size() > 3 else 1
+	begin(level, n)
+	for q in p.get_property_list():
+		if q.usage & PROPERTY_USAGE_SCRIPT_VARIABLE and not q.name in ["world", "lead", "events", "_was"]: vars.append(q.name)
+	for i in range(w.creatures.size() - 1, -1, -1):
+		if absf(w.creatures[i].pos.x - star.x) > 90.0: w.creatures.remove_at(i)
+	var name := "%s star %d at %.0f,%.1f from %.0f" % [WorldOne.LEVELS[level], n + 1, star.x, star.y, p.pos.x]
+	var t0 := Time.get_ticks_msec()
+	var till := t0 + int(secs * 1000.0)
+	var there := look(star, false, till)
+	if there.is_empty():
+		var near := INF
+		for q in nodes: near = minf(near, (q.snap.v.pos as Vector2).distance_to(star))
+		print("NONE %s: %d tries, %d places, nearest %.1f m" % [name, sims, nodes.size(), near])
+		quit(1); return
+	var tries := sims
+	var back := [] if settled() else look(star, true, till + 15000)
+	if back.is_empty() and not settled():
+		print("STUCK %s: caught after %d tries but no safe way down" % [name, tries])
+		quit(1); return
+	var route := there + back
+	print("FOUND %s: %d tries, %d presses, %.1f s" % [name, tries, there.size(), there.reduce(func(s: int, x: Array) -> int: return s + int(x[2]), 0) * DT])
+	if a.size() > 4:
+		var f := FileAccess.open(a[4], FileAccess.WRITE)
+		f.store_string(JSON.stringify({level = level, star = n, tries = tries, presses = route}))
+	quit()

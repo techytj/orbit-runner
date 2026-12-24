@@ -8,6 +8,7 @@ var _way := 0.0
 
 var _lost := 0
 var _rest := 0.0
+var _step := Vector2.INF
 
 func think(p: PlayerSim, dt: float) -> PlayerInput:
 	var w := p.world
@@ -31,6 +32,9 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 		return i
 	if not w.boss.is_empty() and w.boss.state != "dead" and p.pos.x > w.boss.x0 + 4.0:
 		return _fight(p, i)
+	for l in w.locks:
+		if not l.open and p.pos.x > l.x0 - 0.5 and p.pos.x < l.x and absf(p.pos.y - l.y) < 16.0 and p.ride.is_empty():
+			return _unlock(p, i, l)
 	match p.mode:
 		PlayerSim.GROUND:
 			var c := w.terrain.chains[p.chain]
@@ -45,6 +49,10 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 				var ahead := p.pos + Vector2(0.6 + p.gs * 0.06, 0.0)
 				if w.terrain.floor_below(ahead + Vector2(0, 0.4), 5.0, 9.0 if p.gs > 11.0 else 0.3) == -INF:
 					_hold = 0.4
+				elif c.kind == "platform" and w.terrain.floor_below(p.pos + Vector2(0.8, 0), 1.5) == -INF:
+					for s in w.terrain.chains:      # another step just above
+						if s.kind == "platform" and s.pts[0].x > p.pos.x - 1.0 and s.pts[0].x < p.pos.x + 4.0 and s.pts[0].y - p.pos.y > 0.4 and s.pts[0].y - p.pos.y < 2.8:
+							_hold = 0.42
 			if w.terrain.chains[p.chain].kind != "rail":
 				for h in w.hazards:
 					var gap: Vector2 = h.pos - p.pos
@@ -104,6 +112,40 @@ func think(p: PlayerSim, dt: float) -> PlayerInput:
 				and not (p.orbit_dir < 0.0 and p.pos.x < at.x and p.vel.x > 0.0 and p.vel.y > 0.0 and p.vel.y < p.vel.x * 1.1)
 	return i
 
+## Light the stones in order, going by way of whatever stands beneath each one.
+func _unlock(p: PlayerSim, i: PlayerInput, l: Dictionary) -> PlayerInput:
+	var w := p.world
+	var to: Vector2 = l.stones.filter(func(s: Dictionary) -> bool: return not s.lit)[0].pos
+	i.dash = false
+	if p.mode != PlayerSim.GROUND and _step.x < INF:
+		to = _step      # in the air he keeps to what he jumped for
+	elif to.y - p.pos.y > 3.4:      # too high from here: find the next step up
+		var best := INF
+		for c in w.terrain.chains:
+			if not c.kind in ["platform", "mover"] or c.pts[0].x < l.x0 or c.pts[1].x > l.x: continue
+			var mid := (c.pts[0] + c.pts[1]) * 0.5
+			var up := mid.y + 0.45 - p.pos.y
+			if up < 0.6 and not (c.kind == "mover" and p.mode == PlayerSim.GROUND and w.terrain.chains[p.chain] == c): continue
+			if up > 3.2 and c.kind != "mover": continue
+			var far := absf(mid.x - to.x) + absf(mid.x - p.pos.x) * 0.2 + (0.0 if c.kind == "platform" else 1.0)
+			if far < best:
+				best = far
+				to = Vector2(clampf(p.pos.x, c.pts[0].x + 0.7, c.pts[1].x - 0.7), mid.y + 0.45)
+				if c.kind == "mover": to = mid + Vector2(0, 0.45)
+	_step = to
+	var gap := to - p.pos
+	for h in w.hazards:      # let a rising thorn go by
+		var d: float = h.pos.x - p.pos.x
+		if h.secs > 0.0 and d * gap.x > 0.0 and absf(d) < 2.4 and absf(gap.x) > absf(d) - 0.5 and absf(h.pos.y - p.pos.y) < 2.6 and p.mode == PlayerSim.GROUND:
+			i.x = -signf(d) if absf(d) < 1.6 else 0.0
+			return i
+	i.x = clampf(gap.x * 0.8 - p.vel.x * 0.08, -1.0, 1.0)
+	var brink := gap.y > -1.0 and absf(gap.x) > 1.0 and w.terrain.floor_below(p.pos + Vector2(signf(gap.x) * 0.8, 0), 1.2) == -INF
+	if p.mode == PlayerSim.GROUND and (brink or gap.y > 0.8 and absf(gap.x) < 4.5) and _hold <= 0.0 and not p._was.jump:
+		_hold = 0.42
+	i.jump = _hold > 0.0
+	return i
+
 ## Dodge the drop, jump the waves, then land on it while it lies open.
 func _fight(p: PlayerSim, i: PlayerInput) -> PlayerInput:
 	var b := p.world.boss
@@ -141,6 +183,9 @@ func _lift_away(p: PlayerSim) -> bool:
 	if p.deaths % 2 == 0 or w.terrain.floor_below(p.pos + Vector2(2.4, 0.4), 5.0) > -INF:      # only once caught out
 		return false
 	for m in w.movers:
+		if absf(m.a.x - m.b.x) < 1.0 and w.terrain.chains[p.chain].kind == "ground" and m.a.x > p.pos.x and m.a.x - p.pos.x < 7.0:      # a lift going up: wait until it is down
+			var c := w.terrain.chains[m.chain]
+			return c.pts[0].y > p.pos.y + 0.6 or c.vel.y > 0.5
 		if absf(m.a.x - m.b.x) < 1.0 or p.pos.x > minf(m.a.x, m.b.x) or minf(m.a.x, m.b.x) - p.pos.x > 9.0:
 			continue
 		var k: float = 0.5 - 0.5 * cos((w.time + 0.55) * TAU / m.secs)

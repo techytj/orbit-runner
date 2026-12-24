@@ -110,6 +110,18 @@ def _chord(r, notes, secs, cut, a=.02):
 def power(r): return verb(mix((boom(.8, 130, 40, .06, .24, 2.2), 0, .9), (_chord(r, (50, 57, 62, 66, 69), 1.5, 7000), .0, .42), *[(ring(hz(m), 1.4, r, GLASS, .55, .4), i * .055, .20) for i, m in enumerate((74, 78, 81, 86, 90, 93))], (whoosh(1.2, r, [(0, 400), (.35, 9000), (1, 3000)], [(0, 0), (.3, 1), (1, 0)], .8), 0, .5)), "hall", .28)
 @fx(-17)
 def medal(r): return verb(mix((boom(.5, 150, 55, .05, .15), 0, .5), *[(ring(hz(m), 2.4, r, BOWL if i % 2 else GLASS, .55, .75), t, .26) for i, (m, t) in enumerate(((74, 0), (78, .09), (81, .18), (85, .27), (90, .40)))], (_chord(r, (62, 66, 69, 73), 1.8, 4500, .08), .1, .22), (whoosh(1.4, r, [(0, 2000), (1, 11000)], [(0, 0), (.35, 1), (1, 0)], .9), 0, .25)), "hall", .35)
+@fx(-18, 3)
+def moonstone(r): return verb(mix((boom(.7, 90, 48, .08, .22), 0, .5), *[(ring(hz(m), 2.6, r, BOWL, .4, .9), t, .3) for m, t in ((62, 0), (69, .03), (76, .10), (81, .20))], (whoosh(1.5, r, [(0, 900), (1, 5000)], [(0, 0), (.4, 1), (1, 0)], .8), 0, .22)), "vast", .32)
+@fx(-15)
+def veil(r): return verb(mix((boom(1.6, 110, 34, .1, .5, 2.), 0, .8), (_chord(r, (50, 57, 64, 69, 73, 76), 2.8, 5200, .10), 0, .42), *[(ring(hz(m), 2.4, r, GLASS, .5, .7), .1 + i * .07, .16) for i, m in enumerate((69, 73, 76, 81, 85, 88, 93))], (whoosh(2.4, r, [(0, 500), (.4, 6500), (1, 1200)], [(0, 0), (.3, 1), (1, 0)], .7), 0, .6)), "vast", .3)
+@fx(-14)
+def allstars(r):
+    """Five stars answer one another up the scale, a breath, then the whole sky opens."""
+    five = [(ring(hz(m), 2.6, r, GLASS if i % 2 else BOWL, .6, .7), i * .19, .30) for i, m in enumerate((74, 78, 81, 86, 90))]
+    lift = (whoosh(1.2, r, [(0, 500), (1, 10000)], [(0, 0), (.9, 1), (1, 0)], .9), 0, .45)
+    bloom = [(boom(2., 140, 33, .1, .6, 2.4), 1.15, 1.), (_chord(r, (38, 50, 57, 62, 66, 69, 74, 78), 4.2, 9500, .015), 1.15, .62), (_chord(r, (55, 62, 67, 71, 74, 79), 1.0, 7000, .02), .62, .22)]
+    rain = [(ring(hz(m), 2.2, r, GLASS, .6, .6), 1.2 + i * .085, .17) for i, m in enumerate((86, 90, 93, 98, 93, 90, 98, 102, 105, 102, 98, 110))]
+    return verb(mix(lift, *five, *bloom, *rain), "vast", .28)
 @fx(-19)
 def checkpoint(r): return verb(mix((boom(.5, 120, 58, .05, .16), 0, .7), (_chord(r, (62, 69, 74, 78), 1.3, 3800, .03), 0, .3), *[(ring(hz(m), 1.8, r, BOWL, .5, .6), t, .28) for m, t in ((74, 0), (81, .12), (86, .24))]), "hall", .3)
 @fx(-15)

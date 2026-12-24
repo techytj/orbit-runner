@@ -167,6 +167,36 @@ func hazard(p: Vector2, r := 0.55) -> void:
 func hazard_move(a: Vector2, b: Vector2, secs: float, r := 0.6) -> void:
 	w.hazards.append({pos = a, r = r, a = a, b = b, secs = secs})
 
+## Twenty-eight metres that can't be rushed: a veil of light across the way, and three moonstones
+## to light before it parts. One is always high and one behind you, so you have to stop and climb.
+const LOCK := 28.0
+func moonlock(style: int) -> void:
+	var o := at
+	flat(LOCK)
+	checkpoint(o + Vector2(3, 0))
+	var stones: Array
+	match style:
+		0:      # two steps up and back over your own head
+			platform(o + Vector2(9, 2.8), 5.0)
+			platform(o + Vector2(15.5, 5.4), 4.5)
+			platform(o + Vector2(7.5, 7.8), 5.5)
+			stones = [Vector2(21, 1.2), Vector2(18, 7.6), Vector2(9.0, 9.8)]
+		1:      # thorns rise and fall between the steps
+			platform(o + Vector2(5, 2.8), 4.0)
+			platform(o + Vector2(16.5, 2.8), 4.5)
+			platform(o + Vector2(10.5, 5.6), 4.5)
+			hazard_move(o + Vector2(12.8, 0.5), o + Vector2(12.8, 2.6), 2.6)
+			stones = [Vector2(19.5, 5.0), Vector2(12.8, 7.8), Vector2(6.0, 5.0)]
+		_:      # a lift to the top, a leap to each side
+			mover(o + Vector2(13.5, 0.3), o + Vector2(13.5, 6.0), 4.4, 3.6)
+			platform(o + Vector2(5, 6.0), 4.5)
+			platform(o + Vector2(18, 6.0), 4.5)
+			stones = [Vector2(13.5, 9.4), Vector2(20.5, 8.0), Vector2(6.5, 8.0)]
+	block(o + Vector2(LOCK - 3.0, 0), Vector2(0.8, 34))
+	w.terrain.chains[-1].kind = "veil"
+	w.locks.append({x = o.x + LOCK - 2.6, x0 = o.x, y = o.y, chain = w.terrain.chains.size() - 1, open = false,
+		stones = stones.map(func(s: Vector2) -> Dictionary: return {pos = o + s, lit = false})})
+
 ## An arena between two gates: the first shuts behind you, the second opens when the boss falls.
 func boss(p: Vector2, width: float) -> void:
 	block(p + Vector2(-1.5, 0), Vector2(1.5, 14))

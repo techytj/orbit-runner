@@ -1,29 +1,36 @@
 extends SceneTree
-## Every medal must be somewhere a player can get to: near ground to jump from, a ring, a rail,
-## a drone, a flutter to stomp, a spring's arc, or a planet.
+## Every star can be caught: each is played for, from the checkpoint before it, with no power-up,
+## using the presses tools/reach.gd found, and he has to land safely afterwards.
+const DT := 1.0 / 120.0
+const Reach := preload("res://tools/reach.gd")
+
 func _initialize() -> void:
+	var routes: Array = JSON.parse_string(FileAccess.get_file_as_string("res://tests/star_routes.json"))
 	var bad := 0
 	for n in 5:
-		var w := WorldOne.build(n)
-		for m in w.medals:
-			var ok := false
-			var p: Vector2 = m.pos
-			for dx in range(-6, 7):      # triple jump 5.8, plus his height
-				var f := w.terrain.floor_below(p + Vector2(dx, 0), 6.6 if absi(dx) < 5 else 4.0)
-				if f > -INF: ok = true
-			for a in w.anchors:
-				if p.distance_to(a.pos) < 9.0: ok = true
-			for a in w.targets + w.creatures:
-				if p.y - a.pos.y < 6.0 and absf(p.x - a.pos.x) < 5.0: ok = true
-			for a in w.planets:
-				if p.distance_to(a.pos) < a.r + 5.0: ok = true
-			for s in w.springs:
-				for k in 40:
-					var t := k * 0.05
-					if p.distance_to(s.pos + s.vel * t - Vector2(0, 19.0 * t * t)) < 2.5: ok = true
-			if not ok:
-				bad += 1
-				print("FAIL %s medal at %.0f,%.1f is out of reach" % [w.name, p.x, p.y])
-		print("PASS %s has %d medals, %d dust, %d checkpoints, %.0f m" % [w.name, w.medals.size(), w.dust.size(), w.checkpoints.size(), w.goal_x])
+		var got := 0
+		for r: Dictionary in routes:
+			if int(r.level) != n: continue
+			var w := WorldOne.build(n)
+			for l in w.locks:      # the bot proves the veils can be opened
+				l.open = true
+				w.terrain.chains[l.chain].solid = false
+			var p := PlayerSim.new(w)
+			var star: Dictionary = w.medals[int(r.star)]
+			p.pos = Reach.setting_off(w, star.pos)
+			p.spawn = p.pos
+			w.watch = p.pos.x
+			if not w.chase.is_empty(): w.chase.x = p.pos.x - 26.0
+			for a: Array in r.presses:
+				for t in int(a[2]):
+					p.step(Reach.input(a), DT)
+					w.step(DT)
+			if star.taken and p.deaths == 0 and p.dead_t == 0.0 and p.mode == PlayerSim.GROUND:
+				got += 1
+			else:
+				print("FAIL %s star %d: caught %s, safe %s. If the level changed, find a new way with tools/reach.gd" % [w.name, int(r.star) + 1, star.taken, p.dead_t == 0.0 and p.deaths == 0 and p.mode == PlayerSim.GROUND])
+		var all := WorldOne.build(n).medals.size()
+		print("%s %s: %d of %d stars caught, landing safely" % ["PASS" if got == all and all == 5 else "FAIL", WorldOne.LEVELS[n], got, all])
+		if got != all or all != 5: bad += 1
 	print("ALL PASS" if bad == 0 else "FAILED")
 	quit(1 if bad else 0)

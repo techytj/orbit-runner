@@ -39,7 +39,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for c in w.terrain.chains:
 		some += 1
 		built = 0.05 + 0.25 * some / w.terrain.chains.size()
-		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate"]:
+		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil"]:
 			if c.base < INF:
 				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
 			elif c.kind == "planet":

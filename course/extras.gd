@@ -10,6 +10,8 @@ var _hazards: Array[Node3D] = []
 var _waves: Array[MeshInstance3D] = []
 var _gates: Array[Node3D] = []
 var _wall: Node3D
+var _veils: Array[Dictionary] = []      # {l, mat, cards, stones, gems, open}
+var _crowns: Array[Node3D] = []
 var _boss: Node3D
 var _core: MeshInstance3D
 var _core_mat: ShaderMaterial
@@ -72,6 +74,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 			_gates.append(g)
 			g.set_meta("chain", c)
 			g.set_meta("home", g.position)
+	for l in w.locks: _veil(l, bronze)
 	for k in w.crumbles:
 		var c := w.terrain.chains[k.chain]
 		var n := Node3D.new()
@@ -179,6 +182,77 @@ func _rail(c: Terrain.Chain, mat: Material) -> void:
 		u += 1.5
 		i += 1
 
+const MOON := Color(0.72, 0.84, 1.0)
+## The veil across the way, a standing stone with a gem for each moonstone, and the stones themselves.
+func _veil(l: Dictionary, bronze: Material) -> void:
+	var v := {l = l, cards = [], stones = [], gems = [], open = 0.0, lit = 0.0}
+	var foot := Vector2(l.x, l.y)
+	var root := Node3D.new()
+	add_child(root)
+	root.position = path.to3(foot)
+	root.rotation.y = path.yaw(l.x)
+	var m := ShaderMaterial.new()
+	m.shader = load("res://render/veil.gdshader")
+	m.set_shader_parameter("noise", Materials.noise())
+	v.mat = m
+	for turn: float in [0.0, PI / 2.0, PI / 4.0]:
+		var q := QuadMesh.new()
+		q.size = Vector2(3.2 if turn == 0.0 else 5.0, 24.0)
+		var n := _mesh(q, Vector3(0, 12.0, -0.3), m, root)
+		n.rotation.y = turn
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for side: float in [-2.6, 1.9]:      # a carved stone on each side of the way
+		var post := _mesh(CourseView.bevel(Vector3(0.9, 4.6 if side < 0.0 else 1.1, 0.7), 0.12), Vector3(0, 2.2 if side < 0.0 else 0.45, side), Materials.stone("rock_tile_floor", 0.5), root)
+		if side < 0.0:
+			for k in 3:
+				_mesh(CourseView.bevel(Vector3(0.62, 0.62, 0.1), 0.05), Vector3(0, -0.6 + k * 1.05, 0.36), bronze, post)
+				var g := _mesh(CourseView.gem_mesh(), Vector3(0, -0.6 + k * 1.05, 0.44), Materials.crystal(Color(0.25, 0.28, 0.35), 0.3), post)
+				g.scale = Vector3.ONE * 0.5
+				v.gems.append(g)
+	var lamp := OmniLight3D.new()
+	lamp.light_color = MOON
+	lamp.light_energy = 2.2
+	lamp.omni_range = 9.0
+	lamp.position = Vector3(0, 2.5, 1.5)
+	root.add_child(lamp)
+	v.lamp = lamp
+	for s in l.stones:
+		var n := Node3D.new()
+		add_child(n)
+		n.position = path.to3(s.pos)
+		n.rotation.y = path.yaw(s.pos.x)
+		var orb := SphereMesh.new()
+		orb.radius = 0.40; orb.height = 0.80
+		var body := _mesh(orb, Vector3.ZERO, Materials.crystal(Color(0.30, 0.36, 0.52), 0.5), n)
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.56; ring.outer_radius = 0.66
+		var r := _mesh(ring, Vector3.ZERO, bronze, n)
+		var halo := TorusMesh.new()
+		halo.inner_radius = 0.86; halo.outer_radius = 0.90
+		var h := _mesh(halo, Vector3.ZERO, CourseView.glow(MOON, 1.6), n)
+		h.rotation.x = PI / 2.0
+		v.stones.append({s = s, body = body, ring = r, halo = h, on = false})
+	_veils.append(v)
+
+func _update_veils(dt: float) -> void:
+	for v in _veils:
+		var l: Dictionary = v.l
+		var n := 0
+		for q in v.stones:
+			if q.s.lit:
+				v.gems[n].material_override = Materials.crystal(MOON, 3.0)
+				n += 1
+				if not q.on:
+					q.on = true
+					q.body.material_override = Materials.crystal(MOON, 3.4)
+			q.ring.rotation += Vector3(1.1, 0.7, 0) * dt * (3.0 if q.on else 1.0)
+			q.halo.scale = Vector3.ONE * (1.25 if q.on else 1.0 + 0.10 * sin(_clock * 3.0))
+		v.lit = lerpf(v.lit, n / 3.0, 1.0 - exp(-4.0 * dt))
+		v.open = move_toward(v.open, 1.0 if l.open else 0.0, dt * 0.9)
+		v.mat.set_shader_parameter("lit", v.lit)
+		v.mat.set_shader_parameter("open", v.open)
+		v.lamp.light_energy = 2.2 * (1.0 + v.lit) * (1.0 - v.open * 0.7)
+
 func _portal(q: Dictionary, bronze: Material) -> void:
 	var t: Dictionary = Themes.ALL[["dawn", "gold", "hollow", "aurora", "storm"][q.level]]
 	var n := Node3D.new()
@@ -202,7 +276,7 @@ func _portal(q: Dictionary, bronze: Material) -> void:
 	_mesh(disc, Vector3.ZERO, m, n)
 	for i in 5:      # a gem for each level finished well: lit when open
 		var a := PI * (0.18 + 0.16 * i)
-		var got: bool = (int(Save.level(q.level).get("medals", 0)) >> i) & 1 == 1
+		var got: bool = (Save.stars(q.level) >> i) & 1 == 1
 		var g := _mesh(CourseView.gem_mesh(), Vector3(cos(a), sin(a), 0) * 2.62 + Vector3(0, 0, 0.38), Materials.crystal(Color(0.45, 1.0, 0.92) if got else Color(0.25, 0.28, 0.35), 2.6 if got else 0.3), n)
 		g.scale = Vector3.ONE * 0.42
 	if q.open:
@@ -212,6 +286,18 @@ func _portal(q: Dictionary, bronze: Material) -> void:
 		l.omni_range = 8.0
 		l.position = Vector3(0, -0.5, 1.5)
 		n.add_child(l)
+	if Save.stars(q.level) == 31:      # all five: the door wears a crown of golden stars
+		var halo := TorusMesh.new()
+		halo.inner_radius = 3.06; halo.outer_radius = 3.13; halo.rings = 72
+		_mesh(halo, Vector3(0, 0, 0.1), CourseView.glow(Color(1.0, 0.74, 0.28), 2.4), n).rotation.x = PI / 2.0
+		var crown := Node3D.new()
+		crown.position.z = 0.35
+		n.add_child(crown)
+		for i in 10:
+			var a := TAU * i / 10.0
+			var s := _mesh(CourseView._star_mesh(0.30 if i % 2 == 0 else 0.15, Color(1.0, 0.76, 0.30)), Vector3(cos(a), sin(a), 0) * 3.1, null, crown)
+			s.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_crowns.append(crown)
 	var name3 := Label3D.new()
 	name3.text = WorldOne.LEVELS[q.level]
 	name3.font = Hud.font(700)
@@ -299,6 +385,8 @@ func update(dt: float, _hero: Node3D) -> void:
 		var home: Vector3 = g.get_meta("home")
 		g.position.y = lerpf(g.position.y, home.y if shut else home.y - 14.6, 1.0 - exp(-9.0 * dt))
 		g.visible = shut or g.position.y > home.y - 14.0
+	_update_veils(dt)
+	for c in _crowns: c.rotation.z += dt * 0.5
 	if _wall:
 		_wall.position = path.to3(Vector2(w.chase.x, 0))
 		_wall.rotation.y = path.yaw(w.chase.x)

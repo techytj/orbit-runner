@@ -48,6 +48,20 @@ var waiting := false      # on the title screen
 var _wait_t := 0.0
 var _fade_to := 0.0
 var in_hub := false
+var _stars: StarRow
+var _before := 0           # stars of this level caught on earlier visits
+var _joy: Control          # the five-star banner
+var _joy_row: StarRow
+var _joy_text: Array[Label] = []
+var _joy_t := -1.0
+var _done_row: StarRow
+var _card: PanelContainer  # says what a power-up does
+var _card_orb: ColorRect
+var _card_text: Array[Label] = []
+var _card_t := 9.0
+var _chip: Label           # the power you have now
+var _power := 0
+var _spare := 0
 static var _fonts := {}
 
 static func font(weight: int) -> Font:
@@ -82,7 +96,11 @@ func _ready() -> void:
 	const C := HORIZONTAL_ALIGNMENT_CENTER
 	_dust = _label(40, Control.PRESET_TOP_LEFT, Vector2(48, 32))
 	_dust.add_theme_color_override("font_color", Color(1.0, 0.85, 0.5))
-	_extra = _label(30, Control.PRESET_TOP_LEFT, Vector2(48, 88))
+	_extra = _label(30, Control.PRESET_TOP_LEFT, Vector2(48, 178))
+	_stars = StarRow.new()
+	add_child(_stars)
+	_stars.position = Vector2(48, 96)
+	_chip = _label(26, Control.PRESET_TOP_LEFT, Vector2(48, 142))
 	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 36), C)
 	_speed = _label(40, Control.PRESET_TOP_RIGHT, Vector2(-48, 32), HORIZONTAL_ALIGNMENT_RIGHT)
 	_help = _label(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -62), C)
@@ -115,7 +133,15 @@ func _ready() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for row: Array in [[92, -260, 800], [48, -110, 600], [48, -40, 600], [48, 30, 600], [28, 170, 500]]:
 		_done_text.append(_label(row[0], Control.PRESET_CENTER, Vector2(0, row[1]), C, _done, row[2]))
+	_done_row = StarRow.new()
+	_done_row.size_px = 27.0
+	_done_row.centred = true
+	_done.add_child(_done_row)
+	_done_row.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_done_row.position += Vector2(0, 38)
 	_done.hide()
+	_make_joy()
+	_make_card()
 	pad = not Input.get_connected_joypads().is_empty()
 	_make_pause()
 	_intro = _layer()
@@ -142,6 +168,109 @@ func _ready() -> void:
 	_fade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_fade)
 	_fade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+
+const GOLD := Color(1.0, 0.82, 0.42)
+## The banner for all five stars.
+func _make_joy() -> void:
+	_joy = _layer()
+	var band := TextureRect.new()      # a soft band of night, so gold reads on any sky
+	var g := Gradient.new()
+	g.set_color(0, Color(0.02, 0.02, 0.08, 0.0)); g.set_color(1, Color(0.02, 0.02, 0.08, 0.0))
+	g.add_point(0.5, Color(0.02, 0.02, 0.08, 0.66))
+	var gt := GradientTexture2D.new()
+	gt.gradient = g
+	gt.fill_to = Vector2(0, 1)
+	band.texture = gt
+	band.stretch_mode = TextureRect.STRETCH_SCALE
+	_joy.add_child(band)
+	band.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	band.offset_top = 70; band.offset_bottom = 390
+	for row: Array in [[24, 124, 600], [76, 216, 800], [26, 312, 500]]:
+		_joy_text.append(_label(row[0], Control.PRESET_CENTER_TOP, Vector2(0, row[1]), HORIZONTAL_ALIGNMENT_CENTER, _joy, row[2]))
+	_joy_text[1].text = "All five stars!"
+	_joy_text[1].add_theme_color_override("font_color", GOLD)
+	_joy_text[2].text = "A golden crown now marks this door in the Halo"
+	_joy_row = StarRow.new()
+	_joy_row.size_px = 22.0
+	_joy_row.centred = true
+	_joy.add_child(_joy_row)
+	_joy_row.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_joy_row.position = Vector2(_joy_row.position.x, 172)
+	_joy.hide()
+
+func triumph(level: String) -> void:
+	_joy_t = 0.0
+	_joy_text[0].text = level.to_upper()
+	_joy_row.put(31, 0, false)
+	_joy_row.reveal = 0.0
+
+## A new level: what was caught here before is shown from the start.
+func fresh(before: int) -> void:
+	_before = before
+	_joy_t = -1.0
+	_card_t = 9.0
+	_power = 0
+	_spare = 0
+	_stars.put(0, before, false)
+
+const POWERS := [["", "", Color.WHITE],
+	["Star core", "You are bigger, can take one hit, and smash bricks with your head", Color(0.42, 0.76, 1.0)],
+	["Solar", "Press %s to throw fire. You can still take one hit and smash bricks", Color(1.0, 0.52, 0.20)]]
+
+func _make_card() -> void:
+	_card = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.05, 0.12, 0.82)
+	sb.border_color = Color(1, 1, 1, 0.18)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(18)
+	sb.content_margin_left = 24; sb.content_margin_right = 30
+	sb.content_margin_top = 16; sb.content_margin_bottom = 18
+	_card.add_theme_stylebox_override("panel", sb)
+	add_child(_card)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 20)
+	_card.add_child(row)
+	_card_orb = ColorRect.new()
+	_card_orb.custom_minimum_size = Vector2(64, 64)
+	_card_orb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var m := ShaderMaterial.new()
+	m.shader = Shader.new()
+	m.shader.code = "shader_type canvas_item; uniform vec4 tint : source_color; void fragment() { vec2 p = UV * 2.0 - 1.0; float r = length(p); float ball = smoothstep(0.60, 0.56, r); float hot = exp(-dot(p + vec2(0.18, 0.22), p + vec2(0.18, 0.22)) * 9.0); float ring = smoothstep(0.05, 0.02, abs(r - 0.80)); COLOR = vec4(mix(tint.rgb * (0.55 + 0.6 * (1.0 - r)), vec3(1.0), hot * 0.85) * ball + vec3(1.0, 0.78, 0.36) * ring, max(ball, ring) + exp(-r * r * 3.0) * 0.25 * (1.0 - ball)); }"
+	_card_orb.material = m
+	row.add_child(_card_orb)
+	var words := VBoxContainer.new()
+	words.add_theme_constant_override("separation", 2)
+	row.add_child(words)
+	for f: Array in [[30, 700], [22, 500]]:
+		var l := Label.new()
+		l.add_theme_font_override("font", font(f[1]))
+		l.add_theme_font_size_override("font_size", f[0])
+		words.add_child(l)
+		_card_text.append(l)
+	_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_card.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_card.offset_top = -126.0; _card.offset_bottom = -126.0
+	_card.hide()
+
+func _tell(kind: int, title: String, words: String) -> void:
+	_card_text[0].text = title
+	_card_text[0].add_theme_color_override("font_color", POWERS[kind][2])
+	_card_text[1].text = words
+	(_card_orb.material as ShaderMaterial).set_shader_parameter("tint", POWERS[kind][2])
+	_card_t = 0.0
+
+func _powers(p: PlayerSim) -> void:
+	if p.power > _power:
+		var words: String = POWERS[p.power][1]
+		_tell(p.power, POWERS[p.power][0], words % ("X" if pad else "J") if "%s" in words else words)
+	elif p.reserve > _spare:
+		_tell(p.reserve, "Spare %s" % (POWERS[p.reserve][0] as String).to_lower(), "Kept safe. It floats down to you the next time you are hit")
+	_power = p.power
+	_spare = p.reserve
+	_chip.text = "" if p.power == 0 else "● %s   %s" % [POWERS[p.power][0], "takes one hit" if p.power == 1 else "%s to throw fire" % ("X" if pad else "J")]
+	_chip.add_theme_color_override("font_color", POWERS[p.power][2])
 
 func _button(text: String, act: Callable) -> Button:
 	var b := Button.new()
@@ -362,12 +491,16 @@ func fade(to: float) -> void:
 	_fade_to = to
 
 func results(p: PlayerSim, secs: float, best: Dictionary, note: String) -> void:
-	var slots := ""
-	for m in p.world.medals: slots += "★ " if m.taken else "☆ "
-	_done_text[0].text = "Hidden exit found!" if p.secret else "Star caught!" if p.bonus == 50 else "Level complete"
+	var got := 0
+	for i in p.world.medals.size(): got |= int(p.world.medals[i].taken) << i
+	var all := (got | _before) == 31 and got > 0 and not p.secret
+	_done_row.put(got, _before, false)
+	_done_row.reveal = -1.0
+	_done_text[0].add_theme_color_override("font_color", GOLD if all else Color.WHITE)
+	_done_text[0].text = "All five stars!" if all else "Hidden exit found!" if p.secret else "Star caught!" if p.bonus == 50 else "Level complete"
 	_done_text[1].text = "%s%s" % [clock(secs), "     New best time!" if best.get("record", false) else ""]
 	_done_text[2].text = "✦ %d" % p.dust
-	_done_text[3].text = slots
+	_done_text[3].text = ""
 	_done_text[4].text = note
 	_done_t = 0.001
 
@@ -392,8 +525,25 @@ func _process(dt: float) -> void:
 			_intro.visible = _intro.modulate.a > 0.0
 		else:
 			_title_t = 9.0
-	for l in [_dust, _extra, _time, _speed, _help, _hint]:
+	if _joy_t >= 0.0:
+		_joy_t += dt / maxf(Engine.time_scale, 0.1)
+		_joy_row.reveal = _joy_t
+	var joy := smoothstep(0.0, 0.25, _joy_t) * (1.0 - smoothstep(4.6, 5.4, _joy_t)) if _joy_t >= 0.0 else 0.0
+	_joy.visible = joy > 0.0 and not _pause.visible and _done_t == 0.0
+	_joy.modulate.a = joy
+	for i in 3: _joy_text[i].modulate.a = smoothstep([0.1, 1.05, 1.7][i], [0.4, 1.3, 2.1][i], _joy_t)
+	_joy_text[1].pivot_offset = _joy_text[1].size * 0.5
+	_joy_text[1].scale = Vector2.ONE * lerpf(1.5, 1.0, smoothstep(1.05, 1.35, _joy_t))
+	_card_t += dt
+	var card := smoothstep(0.0, 0.25, _card_t) * (1.0 - smoothstep(5.5, 6.0, _card_t))
+	_card.modulate.a = card
+	if _done_t > 0.0 and _done_row.reveal < 0.0 and _done_t > 1.5: _done_row.reveal = 0.0
+	_done_row.visible = _done_row.reveal >= 0.0
+	for l in [_stars, _chip, _card, _dust, _extra, _time, _speed, _help, _hint]:
 		l.visible = not waiting and _done_t == 0.0 and not hush and not _pause.visible
+	_stars.visible = _stars.visible and not in_hub
+	_card.visible = _card.visible and card > 0.0
+	_help.visible = _help.visible and card == 0.0
 	var show := smoothstep(0.2, 0.9, _title_t) * (1.0 - smoothstep(2.8, 3.6, _title_t))
 	_title.modulate.a = show if not _pause.visible else 0.0
 	_title.position.y = (1.0 - smoothstep(0.2, 1.0, _title_t)) * 24.0
@@ -409,10 +559,11 @@ func _process(dt: float) -> void:
 func update(p: PlayerSim, secs: float) -> void:
 	_dust.text = "✦ %d" % (p.dust + (int(Save.data.dust) if in_hub else 0))
 	_speed.text = "" if in_hub else "%d m/s" % roundi(p.speed())
-	var slots := ""
-	for m in p.world.medals:
-		slots += "★" if m.taken else "☆"
-	_extra.text = slots + ("\nSpare: %s" % ["", "Star core", "Solar"][p.reserve] if p.reserve > 0 else "")
+	var got := 0
+	for i in p.world.medals.size(): got |= int(p.world.medals[i].taken) << i
+	_stars.put(got, _before)
+	_powers(p)
+	_extra.text = "Spare: %s" % POWERS[p.reserve][0] if p.reserve > 0 else ""
 	_time.text = "" if in_hub else clock(secs)
 	var riding := not p.ride.is_empty()
 	_help.text = ("A Jump, again in the air     X Charge     B or RB Gallop     Down + A Hop off" if pad else "Space Jump, again in the air     J Charge     K or Shift Gallop     ↓ + Space Hop off") if riding \
@@ -421,6 +572,9 @@ func update(p: PlayerSim, secs: float) -> void:
 	# the controls strip bows out once you're under way
 	_help.modulate.a = 0.75 * (1.0 if in_hub or riding else 1.0 - smoothstep(20.0, 24.0, secs))
 	_hint.text = ""
+	for l in p.world.locks:
+		if not l.open and p.pos.x > l.x0 - 1.0 and p.pos.x < l.x + 1.0 and absf(p.pos.y - l.y) < 16.0 and _card_t > 6.0:
+			_hint.text = "Light the moonstones to part the veil     %d of 3" % l.stones.filter(func(s: Dictionary) -> bool: return s.lit).size()
 	for q in p.world.portals:
 		if p.pos.distance_to(q.pos) < 2.2:
 			var best := Save.level(q.level)
