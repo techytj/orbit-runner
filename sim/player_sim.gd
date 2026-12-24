@@ -1,0 +1,560 @@
+class_name PlayerSim
+extends RefCounted
+## The hero's movement. Units are metres and seconds; the hero is about 1.1 m tall.
+## On the ground the hero rides a chain with a single speed, so loops, hills and planets
+## all work the same way. In the air it is a circle with a velocity.
+
+enum { GROUND, AIR, ORBIT, HOMING, POUND }
+
+const R := 0.45
+# ground
+const RUN_TOP := 14.0
+const RUN_ACCEL := 24.0
+const BRAKE := 62.0
+const FRICTION := 20.0
+const OVERSPEED_DRAG := 1.6
+const ROLL_DRAG := 3.2
+const MAX_SPEED := 46.0
+const SLOPE_UP := 0.30
+const SLOPE_DOWN := 0.72
+const ROLL_UP := 0.26
+const ROLL_DOWN := 1.15
+const STICK_SPEED := 6.0       # slower than this upside down and you fall
+const CORNER := deg_to_rad(35.0)
+const WALLRUN_SPEED := 10.5
+# air
+const GRAV_RISE := 38.0
+const GRAV_FALL := 48.0
+const FALL_MAX := 32.0
+const AIR_ACCEL := 34.0
+const JUMP_HEIGHTS: Array[float] = [3.3, 4.1, 5.8]
+const JUMP_CUT := 6.0
+const COYOTE := 0.10
+const BUFFER := 0.13
+const TRIPLE_WINDOW := 0.16
+const GLIDE_FALL := 3.6
+const GLIDE_TIME := 1.6
+const WALL_SLIDE := 5.0
+const POUND_SPEED := 42.0
+# moves
+const DASH_MIN := 21.0
+const DASH_MAX := 36.0
+const CHARGE_TIME := 0.7
+const AIR_DASH := 24.0
+const HOMING_SPEED := 46.0
+const HOMING_REACH := 12.0
+const ORBIT_MIN := 17.0
+const ORBIT_MAX := 32.0
+
+var world: WorldSim
+var mode := AIR
+var pos := Vector2.ZERO        # centre of the body circle
+var vel := Vector2.ZERO
+var up := Vector2(0, 1)        # away from gravity
+var normal := Vector2(0, 1)    # surface normal, or up in the air
+var facing := 1.0
+var chain := -1
+var u := 0.0
+var gs := 0.0                  # speed along the chain
+var z := 0.0
+var rolling := false
+var charging := false
+var charge := 0.0
+var wall_running := false
+var gliding := false
+var glide_left := GLIDE_TIME
+var wall_t := 0.0
+var wall_n := Vector2.ZERO
+var jump_count := 0
+var target := -1
+var anchor := -1
+var orbit_r := 0.0
+var orbit_dir := 1.0
+var orbit_speed := 0.0
+var dust := 0
+var deaths := 0
+var finished := false
+var spawn := Vector2.ZERO
+var sides := PackedInt32Array()
+var events: Array[StringName] = []   # for effects and sound; the view empties this
+
+var _coyote := 0.0
+var _buffer := 0.0
+var _since_land := 9.0
+var _cut_ok := false
+var _air_dashed := false
+var _lock := 0.0          # sideways control lock after wall jumps and slips
+var _no_attach := 0.0
+var _float := 0.0         # brief weightlessness in an air dash or pound wind-up
+var _homing_t := 0.0
+var _orbit_wait := 0.0
+var _was := PlayerInput.new()
+
+func _init(w: WorldSim) -> void:
+	world = w
+	sides.resize(w.terrain.loops.size())
+	spawn = w.start
+	pos = spawn
+
+func right() -> Vector2:
+	return Vector2(up.y, -up.x)
+
+func speed() -> float:
+	return absf(gs) if mode == GROUND else vel.length()
+
+func respawn() -> void:
+	deaths += 1
+	events.append(&"lost")
+	pos = spawn
+	vel = Vector2.ZERO
+	gs = 0.0
+	mode = AIR
+	chain = -1
+	rolling = false
+	charging = false
+	wall_running = false
+	facing = 1.0
+
+func step(inp: PlayerInput, dt: float) -> void:
+	var jump_down := inp.jump and not _was.jump
+	var strike_down := inp.strike and not _was.strike
+	var dash_down := inp.dash and not _was.dash
+	var pound_down := inp.down and not _was.down
+	_buffer = BUFFER if jump_down else maxf(_buffer - dt, 0.0)
+	_coyote = maxf(_coyote - dt, 0.0)
+	_lock = maxf(_lock - dt, 0.0)
+	_no_attach = maxf(_no_attach - dt, 0.0)
+	_float = maxf(_float - dt, 0.0)
+	_orbit_wait = maxf(_orbit_wait - dt, 0.0)
+	wall_t = maxf(wall_t - dt, 0.0)
+	_since_land += dt
+	up = -world.down_at(pos)
+
+	match mode:
+		GROUND: _ground(inp, dash_down, dt)
+		AIR: _air(inp, jump_down, strike_down, dash_down, pound_down, dt)
+		ORBIT: _orbit(inp, dt)
+		HOMING: _homing(dt)
+		POUND: _pound(dt)
+	_loop_sides()
+	_objects()
+	if pos.y < world.kill_y:
+		respawn()
+	_was.x = inp.x; _was.down = inp.down; _was.jump = inp.jump
+	_was.strike = inp.strike; _was.dash = inp.dash; _was.orbit = inp.orbit
+
+# ---------------------------------------------------------------- ground
+
+func _ground(inp: PlayerInput, dash_down: bool, dt: float) -> void:
+	var c := world.terrain.chains[chain]
+	var t := c.tangent(c.seg_at(u))
+	normal = Vector2(-t.y, t.x)
+	var steep := normal.dot(up)
+	var ix := 0.0 if _lock > 0.0 else inp.x
+
+	# charge dash: hold while slow, let go to launch. At speed the same button rolls.
+	if dash_down and not charging:
+		if absf(gs) < 4.0:
+			charging = true
+			charge = 0.0
+			events.append(&"charge")
+		else:
+			rolling = true
+			gs = signf(gs) * maxf(absf(gs), DASH_MIN)
+			events.append(&"dash")
+	if charging:
+		if ix != 0.0:
+			facing = signf(ix)
+		charge = minf(charge + dt / CHARGE_TIME, 1.0)
+		gs = move_toward(gs, 0.0, FRICTION * dt)
+		if not inp.dash:
+			charging = false
+			rolling = true
+			gs = facing * lerpf(DASH_MIN, DASH_MAX, charge)
+			events.append(&"dash")
+	elif inp.down and absf(gs) > 4.0:
+		rolling = true
+	if rolling and absf(gs) < 3.0 and not charging:
+		rolling = false
+	if rolling and not inp.down and absf(gs) <= RUN_TOP:
+		rolling = false
+
+	# hills
+	var pull := (-up).dot(t) * GRAV_RISE
+	if absf(steep) < 0.999:
+		var climbing := pull * gs < 0.0
+		var k := (ROLL_UP if climbing else ROLL_DOWN) if rolling else (SLOPE_UP if climbing else SLOPE_DOWN)
+		if absf(gs) > 0.5 or steep < 0.8:
+			gs += pull * k * dt
+
+	if not charging:
+		if ix != 0.0 and not rolling:
+			if gs * ix < -0.5:
+				gs = move_toward(gs, 0.0, BRAKE * dt)
+			elif absf(gs) < RUN_TOP * absf(ix):
+				# legs only help while there is ground under them
+				gs = move_toward(gs, RUN_TOP * ix, RUN_ACCEL * clampf(steep, 0.0, 1.0) * dt)
+			elif absf(gs) > RUN_TOP:
+				gs = move_toward(gs, 0.0, OVERSPEED_DRAG * dt)
+			facing = signf(ix) if absf(gs) < 1.0 or gs * ix > 0.0 else facing
+		elif rolling:
+			gs = move_toward(gs, 0.0, (ROLL_DRAG + (BRAKE * 0.4 if gs * ix < 0.0 else 0.0)) * dt)
+		else:
+			gs = move_toward(gs, 0.0, FRICTION * dt)
+	gs = clampf(gs, -MAX_SPEED, MAX_SPEED)
+	if absf(gs) > 1.0:
+		facing = signf(gs)
+
+	# too slow to hold on
+	var need := 0.0
+	if steep < -0.15:
+		need = STICK_SPEED
+	elif steep < 0.35:
+		need = 2.5
+	if absf(gs) < need:
+		_leave(t * gs + normal * 2.0)
+		_no_attach = 0.22
+		_lock = 0.12
+		return
+
+	if _buffer > 0.0:
+		_jump(t)
+		return
+	_ride(gs * dt, inp)
+
+## Move along the chain, dealing with corners, ends and other solids.
+func _ride(dist: float, inp: PlayerInput) -> void:
+	var c := world.terrain.chains[chain]
+	var dir := signf(dist)
+	var left := absf(dist)
+	var i := c.seg_at(u)
+	while left > 0.0:
+		var edge := c.cum[i + 1] if dir > 0.0 else c.cum[i]
+		var room := absf(edge - u)
+		if left < room:
+			u += dir * left
+			break
+		left -= room
+		var j := i + int(dir)
+		if j < 0 or j >= c.seg_count():
+			if c.closed:
+				j = posmod(j, c.seg_count())
+			else:
+				u = edge
+				_leave(c.tangent(i) * gs)
+				_coyote = COYOTE
+				return
+		var a := c.tangent(i)
+		var b := c.tangent(j)
+		var turn := a.angle_to(b) * dir
+		if turn > CORNER:
+			if absf(gs) >= WALLRUN_SPEED and turn < deg_to_rad(100.0) and inp.x * dir > 0.0:
+				gs *= 0.94
+				wall_running = true
+				events.append(&"wallrun")
+			else:
+				u = edge - dir * 0.01
+				gs = 0.0
+				break
+		elif turn < -CORNER:
+			u = edge
+			var v := a * gs
+			if (a * dir).dot(up) > 0.7 and Vector2(-b.y, b.x).dot(up) > 0.7:
+				v += b * dir * 5.0   # over the top of a wall and onto the ledge
+				v += up * 4.0
+			_leave(v)
+			_coyote = COYOTE
+			return
+		i = j
+		u = c.cum[i] + (0.0001 if dir > 0.0 else c.cum[i + 1] - c.cum[i] - 0.0001)
+	var before := pos
+	i = c.seg_at(u)
+	var t := c.tangent(i)
+	normal = Vector2(-t.y, t.x)
+	pos = c.point(u) + normal * R
+	z = c.z_at(u)
+	vel = t * gs
+	if wall_running and normal.dot(up) > 0.6:
+		wall_running = false
+	for l in c.loops:
+		if u > l.u0 and u < l.u1:
+			sides[l.id] = 1 if u > l.um else 0
+	for hit in world.terrain.contacts(pos, R - 0.03, sides, chain):
+		if vel.dot(hit.n) >= -0.01 or world.terrain.chains[hit.chain].one_way:
+			continue
+		if hit.n.dot(normal) > 0.5:
+			_attach(hit)
+		else:
+			gs = 0.0
+			pos = before
+			u = clampf(u - dist, 0.0, c.length)
+		return
+
+func _jump(t: Vector2) -> void:
+	var climb := _since_land < TRIPLE_WINDOW and absf(gs) > 6.0
+	jump_count = (jump_count + 1) % 3 if climb else 0
+	var v0 := sqrt(2.0 * GRAV_RISE * JUMP_HEIGHTS[jump_count])
+	var was_rolling := rolling
+	var base := t * gs
+	# jump away from the surface, but never lose height on gentle downhills
+	if normal.dot(up) > 0.7:
+		base -= up * minf(base.dot(up), 0.0)
+	_leave(base + normal * v0)
+	rolling = was_rolling
+	_buffer = 0.0
+	_cut_ok = true
+	_no_attach = 0.05
+	events.append(&"jump3" if jump_count == 2 else &"jump")
+
+func _leave(v: Vector2) -> void:
+	mode = AIR
+	vel = v
+	chain = -1
+	charging = false
+	wall_running = false
+	gliding = false
+	glide_left = GLIDE_TIME
+	_air_dashed = false
+	_cut_ok = false
+
+func _attach(hit: Dictionary) -> void:
+	var c := world.terrain.chains[hit.chain]
+	var t := c.tangent(hit.seg)
+	var fall := -vel.dot(hit.n)
+	var fresh := mode != GROUND
+	chain = hit.chain
+	u = hit.u
+	normal = hit.n
+	gs = vel.dot(t)
+	# planets are forgiving: a head-on landing keeps most of your speed
+	if fresh and c.kind == "planet" and mode != POUND:
+		gs = (signf(gs) if absf(gs) > 2.0 else facing) * maxf(absf(gs), minf(vel.length() * 0.6, RUN_TOP))
+	pos = c.point(u) + normal * R
+	mode = GROUND
+	gliding = false
+	if fresh:
+		_since_land = 0.0
+		events.append(&"land_hard" if fall > 24.0 else &"land")
+
+# ---------------------------------------------------------------- air
+
+func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool, pound_down: bool, dt: float) -> void:
+	normal = up
+	var r := right()
+	if _buffer > 0.0:
+		if _coyote > 0.0:
+			var along := vel.dot(r)
+			gs = along
+			_jump(r)
+			_coyote = 0.0
+			return
+		if wall_t > 0.0:
+			vel = wall_n * 12.5 + up * 15.5
+			facing = signf(wall_n.dot(r))
+			_lock = 0.16
+			wall_t = 0.0
+			_buffer = 0.0
+			_cut_ok = true
+			_air_dashed = false
+			glide_left = GLIDE_TIME
+			events.append(&"walljump")
+			return
+	if inp.orbit and _orbit_wait <= 0.0:
+		var a := world.find_anchor(pos)
+		if a >= 0:
+			_start_orbit(a)
+			return
+	if strike_down:
+		var look := vel.normalized() if vel.length() > 4.0 else r * facing
+		var tg := world.find_target(pos, (look + r * facing).normalized(), HOMING_REACH)
+		if tg >= 0:
+			target = tg
+			mode = HOMING
+			_homing_t = 0.45
+			events.append(&"homing")
+			return
+	if (dash_down or strike_down) and not _air_dashed:
+		_air_dashed = true
+		if inp.x != 0.0:
+			facing = signf(inp.x)
+		vel = r * facing * maxf(AIR_DASH, vel.dot(r) * facing) + up * 1.5
+		_float = 0.14
+		rolling = true
+		events.append(&"airdash")
+	if pound_down:
+		mode = POUND
+		_float = 0.13
+		rolling = true
+		events.append(&"pound")
+		return
+
+	var vy := vel.dot(up)
+	var vx := vel.dot(r)
+	if _lock <= 0.0 and inp.x != 0.0:
+		var top := maxf(RUN_TOP * absf(inp.x), absf(vx) if vx * inp.x > 0.0 else 0.0)
+		vx = move_toward(vx, top * signf(inp.x), AIR_ACCEL * dt)
+		facing = signf(inp.x)
+	elif _lock <= 0.0:
+		vx = move_toward(vx, 0.0, 7.0 * dt)
+	if _cut_ok and not inp.jump and vy > JUMP_CUT:
+		vy = JUMP_CUT
+		_cut_ok = false
+	if jump_down and glide_left > 0.0 and _buffer > 0.0:
+		gliding = true
+		events.append(&"glide")
+	if not inp.jump or glide_left <= 0.0:
+		gliding = false
+	if _float <= 0.0:
+		vy -= (GRAV_RISE if vy > 0.0 else GRAV_FALL) * dt
+	vy = maxf(vy, -FALL_MAX)
+	if gliding and vy < 0.0:
+		glide_left -= dt
+		vy = maxf(vy, -GLIDE_FALL)
+	if wall_t > 0.0 and inp.x * wall_n.dot(r) < 0.0 and vy < -WALL_SLIDE:
+		vy = -WALL_SLIDE
+	vel = r * vx + up * vy
+	z = move_toward(z, 0.0, 3.0 * dt)
+	_sweep(dt)
+
+func _sweep(dt: float) -> void:
+	var steps := ceili(vel.length() * dt / 0.18)
+	for k in maxi(steps, 1):
+		pos += vel * dt / maxi(steps, 1)
+		for hit in world.terrain.contacts(pos, R, sides):
+			var into: float = vel.dot(hit.n)
+			if into > -0.01:
+				continue
+			var facing_up: float = hit.n.dot(up)
+			var c := world.terrain.chains[hit.chain]
+			var tang := absf(vel.dot(c.tangent(hit.seg)))
+			var curved: bool = world.terrain.loop_half(c, hit.seg)[0] != 0 and tang > STICK_SPEED + 3.0
+			if (facing_up > 0.5 or curved) and _no_attach <= 0.0:
+				_attach(hit)
+				return
+			if c.one_way:
+				continue
+			pos += hit.n * (R - hit.d)
+			vel -= hit.n * into
+			if absf(facing_up) <= 0.5:
+				wall_t = 0.12
+				wall_n = hit.n
+
+func _homing(dt: float) -> void:
+	_homing_t -= dt
+	var tg: Dictionary = world.targets[target]
+	var to: Vector2 = tg.pos - pos
+	var hop := HOMING_SPEED * dt
+	if to.length() <= hop + 0.6:
+		tg.alive = false
+		tg.back = 3.0
+		pos = tg.pos
+		_bounce(facing)
+		events.append(&"hit")
+		return
+	if _homing_t <= 0.0 or not tg.alive:
+		_leave(vel * 0.5)
+		return
+	vel = to.normalized() * HOMING_SPEED
+	if absf(vel.dot(right())) > 1.0:
+		facing = signf(vel.dot(right()))
+	pos += vel * dt
+
+func _bounce(dir: float) -> void:
+	_leave(right() * dir * 11.0 + up * 13.5)
+	_no_attach = 0.05
+
+func _pound(dt: float) -> void:
+	if _float > 0.0:
+		vel = up * 1.0
+		pos += vel * dt
+		return
+	vel = -up * POUND_SPEED
+	_sweep(dt)
+	if mode == GROUND:
+		events.append(&"slam")
+		rolling = false
+		# slamming a slope turns the fall into speed
+		if absf(gs) > 8.0:
+			rolling = true
+
+# ---------------------------------------------------------------- orbit
+
+func _start_orbit(a: int) -> void:
+	anchor = a
+	mode = ORBIT
+	var from: Vector2 = pos - world.anchors[a].pos
+	orbit_r = clampf(from.length(), 2.2, world.anchors[a].reach)
+	var ccw := Vector2(-from.y, from.x).normalized()
+	var spin := vel.dot(ccw)
+	# a clear sideways pass keeps its direction; flying straight in swings under and forward
+	orbit_dir = signf(spin) if absf(spin) > 0.75 * vel.length() and vel.length() > 3.0 else facing
+	orbit_speed = clampf(vel.length(), ORBIT_MIN, ORBIT_MAX)
+	rolling = false
+	gliding = false
+	events.append(&"orbit")
+
+func _orbit(inp: PlayerInput, dt: float) -> void:
+	var at: Vector2 = world.anchors[anchor].pos
+	var ang := (pos - at).angle() + orbit_dir * orbit_speed / orbit_r * dt
+	orbit_speed = move_toward(orbit_speed, ORBIT_MAX, 7.0 * dt)
+	orbit_r = move_toward(orbit_r, 3.6, 5.0 * dt)
+	var next := at + Vector2.from_angle(ang) * orbit_r
+	vel = Vector2(-sin(ang), cos(ang)) * orbit_dir * orbit_speed
+	normal = (at - next).normalized()
+	facing = signf(vel.dot(right())) if absf(vel.dot(right())) > 1.0 else facing
+	var blocked := false
+	for hit in world.terrain.contacts(next, R, sides):
+		if vel.dot(hit.n) < -0.01 and not world.terrain.chains[hit.chain].one_way:
+			blocked = true
+	if not blocked:
+		pos = next
+	z = move_toward(z, 0.0, 3.0 * dt)
+	if not inp.orbit or blocked:
+		_leave(vel * (0.0 if blocked else 1.12))
+		_orbit_wait = 0.35
+		if not blocked:
+			events.append(&"sling")
+
+# ---------------------------------------------------------------- the rest
+
+func _loop_sides() -> void:
+	for l in world.terrain.loops:
+		if pos.x < l.x - l.r - 1.0:
+			sides[l.id] = 0
+		elif pos.x > l.x + l.r + 1.0:
+			sides[l.id] = 1
+
+func _objects() -> void:
+	for i in world.targets.size():
+		var t: Dictionary = world.targets[i]
+		if t.alive and mode != HOMING and pos.distance_squared_to(t.pos) < 1.1:
+			if mode == POUND or rolling or (mode == AIR and vel.dot(up) < 0.0):
+				t.alive = false
+				t.back = 3.0
+				events.append(&"hit")
+				if mode != GROUND:
+					_bounce(signf(vel.dot(right())) if absf(vel.dot(right())) > 2.0 else 0.0)
+	for s in world.springs:
+		if pos.distance_squared_to(s.pos) < 1.2 and vel.dot(s.vel) < 0.9 * s.vel.length_squared():
+			_leave(s.vel)
+			_no_attach = 0.08
+			events.append(&"spring")
+	if mode == GROUND:
+		for b in world.boosters:
+			if pos.distance_squared_to(b.pos) < 1.6 and gs * signf(b.speed) < absf(b.speed):
+				if absf(gs) < absf(b.speed) * 0.9:
+					events.append(&"boost")
+				gs = b.speed
+	for d in world.dust:
+		if not d.taken and pos.distance_squared_to(d.pos) < 1.0:
+			d.taken = true
+			dust += 1
+			events.append(&"dust")
+	for c in world.checkpoints:
+		if not c.lit and absf(pos.x - c.pos.x) < 1.0 and absf(pos.y - c.pos.y) < 6.0:
+			c.lit = true
+			spawn = c.pos + Vector2(0, 0.6)
+			events.append(&"checkpoint")
+	if pos.x > world.goal_x and mode == GROUND and not finished:
+		finished = true
+		events.append(&"finish")

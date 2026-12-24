@@ -1,0 +1,58 @@
+class_name ChaseCamera
+extends Camera3D
+## Side-on camera that looks ahead with speed, pulls back when fast, and turns with the course.
+
+var path: CoursePath
+var focus := Vector2.ZERO
+var _look := Vector2.ZERO
+var _dist := 15.0
+var _shake := 0.0
+var _floor_y := 0.0
+var shake_scale := 1.0
+
+func snap(p: PlayerSim) -> void:
+	focus = p.pos
+	_floor_y = p.pos.y
+
+func bump(amount: float) -> void:
+	_shake = maxf(_shake, amount)
+
+func update(p: PlayerSim, at: Vector2, dt: float) -> void:
+	var v := p.vel
+	_look.x = lerpf(_look.x, clampf(v.x * 0.24, -7.5, 7.5), 1.0 - exp(-2.6 * dt))
+	_look.y = lerpf(_look.y, clampf(v.y * 0.10, -4.0, 2.5), 1.0 - exp(-3.0 * dt))
+	focus.x = lerpf(focus.x, at.x, 1.0 - exp(-14.0 * dt))
+	# small hops don't move the camera; landings, climbs and long falls do
+	var grounded := p.mode == PlayerSim.GROUND or p.mode == PlayerSim.ORBIT
+	if grounded:
+		_floor_y = lerpf(_floor_y, at.y, 1.0 - exp(-9.0 * dt))
+	else:
+		_floor_y = clampf(_floor_y, at.y - 3.2, at.y + 0.8)
+	focus.y = lerpf(focus.y, _floor_y, 1.0 - exp(-11.0 * dt))
+	var near_planet := 0.0
+	for pl in p.world.planets:
+		if at.distance_to(pl.pos) < pl.r + pl.reach:
+			near_planet = pl.r
+			focus = focus.lerp(pl.pos * 0.45 + at * 0.55, 1.0 - exp(-4.0 * dt))
+	for l in p.world.terrain.loops:
+		if absf(at.x - l.x) < l.r + 14.0 and absf(at.y - l.y) < l.r + 6.0:
+			near_planet = l.r * 1.5
+			var mid := Vector2(l.x, l.y)
+			focus = focus.lerp(mid * 0.5 + at * 0.5, 1.0 - exp(-4.0 * dt))
+	var want := 14.5 + clampf(p.speed() - 10.0, 0.0, 28.0) * 0.30 + near_planet * 0.7
+	if p.mode == PlayerSim.ORBIT:
+		want += 2.5
+	_dist = lerpf(_dist, want, 1.0 - exp(-2.2 * dt))
+	fov = 42.0
+
+	var c := focus + _look + Vector2(0, 1.5)
+	var target := path.to3(c)
+	var back := path.side(c.x)
+	position = target + back * _dist + Vector3(0, _dist * 0.13, 0)
+	# lead the view slightly into bends
+	position -= path.dir3(Vector2(1, 0), c.x) * _look.x * 0.12
+	look_at(target, Vector3.UP)
+	_shake = move_toward(_shake, 0.0, dt * 1.6)
+	var s := _shake * _shake * shake_scale
+	h_offset = s * sin(Time.get_ticks_msec() * 0.071)
+	v_offset = s * sin(Time.get_ticks_msec() * 0.093 + 1.0)

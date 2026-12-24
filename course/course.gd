@@ -1,0 +1,132 @@
+class_name Course
+extends RefCounted
+## Draws a level piece by piece from left to right, like a pen on paper.
+
+const STEP := 0.4
+var w := WorldSim.new()
+var at := Vector2.ZERO
+var _c: Terrain.Chain
+var _z := 0.0
+var _half := 2.2
+
+func _init() -> void:
+	begin(Vector2.ZERO)
+
+func begin(p: Vector2) -> void:
+	end()
+	at = p
+	_c = Terrain.Chain.new()
+	_push(p)
+
+func end() -> void:
+	if _c != null and _c.pts.size() > 1:
+		w.terrain.add(_c)
+	_c = null
+
+func _push(p: Vector2) -> void:
+	_c.pts.append(p); _c.z.append(_z); _c.half.append(_half)
+	at = p
+
+func flat(length: float) -> void:
+	hill(length, 0.0)
+
+## Smooth rise or drop.
+func hill(length: float, rise: float) -> void:
+	var a := at
+	var n := maxi(ceili(length / STEP), 1) if rise != 0.0 else maxi(ceili(length / 2.0), 1)
+	for i in range(1, n + 1):
+		var k := float(i) / n
+		_push(a + Vector2(length * k, rise * (0.5 - 0.5 * cos(PI * k))))
+
+## Curve upwards (ramp lip) by an angle.
+func ramp(radius: float, degrees: float) -> void:
+	var o := at + Vector2(0, radius)
+	var n := maxi(ceili(deg_to_rad(degrees) * radius / STEP), 2)
+	for i in range(1, n + 1):
+		var a := deg_to_rad(degrees) * i / n
+		_push(o + Vector2(sin(a), -cos(a)) * radius)
+
+func wall(height: float) -> void:
+	_push(at + Vector2(0, height))
+
+func gap(length: float, rise := 0.0) -> void:
+	begin(at + Vector2(length, rise))
+
+func _shift(length: float, z: float, half: float) -> void:
+	var a := at
+	var z0 := _z
+	var h0 := _half
+	var n := ceili(length / STEP)
+	for i in range(1, n + 1):
+		var k := smoothstep(0.0, 1.0, float(i) / n)
+		_z = lerpf(z0, z, k)
+		_half = lerpf(h0, half, k)
+		_push(a + Vector2(length * i / n, 0))
+
+func loop(radius: float) -> void:
+	_shift(9.0, -1.7, 1.5)
+	var o := at + Vector2(0, radius)
+	var i0 := _c.pts.size() - 1
+	var n := 72
+	for i in range(1, n + 1):
+		var a := TAU * i / n
+		_z = lerpf(-1.7, 1.7, smoothstep(0.0, 1.0, float(i) / n))
+		_push(o + Vector2(sin(a), -cos(a)) * radius)
+	var u0 := 0.0
+	for i in range(1, i0 + 1):
+		u0 += _c.pts[i].distance_to(_c.pts[i - 1])
+	var arc := 2.0 * radius * sin(PI / n) * n
+	_c.loops.append({u0 = u0, um = u0 + arc * 0.5, u1 = u0 + arc, x = o.x, y = o.y, r = radius, id = -1})
+	_shift(9.0, 0.0, 2.2)
+
+func platform(p: Vector2, width: float) -> void:
+	var c := Terrain.Chain.new()
+	c.one_way = true
+	c.kind = "platform"
+	for i in 2:
+		c.pts.append(p + Vector2(width * i, 0)); c.z.append(0.0); c.half.append(1.6)
+	w.terrain.add(c)
+
+func block(p: Vector2, size: Vector2) -> void:
+	var c := Terrain.Chain.new()
+	c.closed = true
+	c.kind = "block"
+	for q: Vector2 in [Vector2(0, size.y), size, Vector2(size.x, 0), Vector2.ZERO]:
+		c.pts.append(p + q); c.z.append(0.0); c.half.append(1.6)
+	w.terrain.add(c)
+
+func planet(p: Vector2, r: float, reach := 7.0) -> void:
+	var c := Terrain.Chain.new()
+	c.closed = true
+	c.kind = "planet"
+	var n := maxi(int(TAU * r / STEP), 32)
+	for i in n:
+		c.pts.append(p + Vector2.from_angle(PI / 2.0 - TAU * i / n) * r)
+		c.z.append(0.0); c.half.append(1.6)
+	w.planets.append({pos = p, r = r, reach = reach, chain = w.terrain.add(c)})
+
+func anchor(p: Vector2, reach := 8.0) -> void:
+	w.anchors.append({pos = p, reach = reach})
+
+func target(p: Vector2) -> void:
+	w.targets.append({pos = p, alive = true, back = 0.0})
+
+func spring(p: Vector2, vel: Vector2) -> void:
+	w.springs.append({pos = p + Vector2(0, 0.4), vel = vel})
+
+func booster(p: Vector2, speed: float) -> void:
+	w.boosters.append({pos = p + Vector2(0, 0.45), speed = speed})
+
+func dust_line(a: Vector2, b: Vector2, n: int, lift := 0.0) -> void:
+	for i in n:
+		var k := float(i) / maxi(n - 1, 1)
+		w.dust.append({pos = a.lerp(b, k) + Vector2(0, lift * 4.0 * k * (1.0 - k)), taken = false})
+
+func checkpoint(p: Vector2) -> void:
+	w.checkpoints.append({pos = p, lit = false})
+
+func sign_at(p: Vector2, text: String) -> void:
+	w.signs.append({pos = p, text = text})
+
+func bend(x0: float, x1: float, degrees: float) -> void:
+	w.bends.append({x0 = x0, x1 = x1, turn = deg_to_rad(degrees)})
