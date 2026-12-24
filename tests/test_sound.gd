@@ -29,7 +29,7 @@ func _run() -> void:
 		if not game.sfx.has(StringName(n)): empty.append(n)
 	check("every sound file is there", empty.is_empty(), str(empty))
 	var wrong := []
-	for t: String in ["hub", "dawn", "gold", "hollow", "aurora", "storm"]:
+	for t: String in ["hub", "dawn", "gold", "hollow", "aurora", "storm", "comet", "frost", "reef", "abyss", "vein", "ember", "sun", "brass", "wind", "loom", "engine", "corona"]:
 		var a: AudioStreamOggVorbis = load("res://art/music/%s_bed.ogg" % t)
 		var b: AudioStreamOggVorbis = load("res://art/music/%s_drive.ogg" % t)
 		var c: AudioStreamOggVorbis = load("res://art/ambience/%s.ogg" % t)

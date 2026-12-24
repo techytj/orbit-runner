@@ -32,6 +32,10 @@ var _speed: Label
 var _dust: Label
 var _extra: Label
 var _time: Label
+var _where: Label             # which world and level this is
+var where := ""
+var news: Updates
+var _news: Button
 var _help: Label
 var _hint: Label
 var _title: Control
@@ -112,7 +116,9 @@ func _ready() -> void:
 	add_child(_stars)
 	_stars.position = Vector2(48, 96)
 	_chip = _label(26, Control.PRESET_TOP_LEFT, Vector2(48, 142))
-	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 36), C)
+	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 42), C)
+	_where = _label(24, Control.PRESET_CENTER_TOP, Vector2(0, 10), C)
+	_where.modulate = Color(0.86, 0.92, 1.0, 0.85)
 	_speed = _label(40, Control.PRESET_TOP_RIGHT, Vector2(-48, 32), HORIZONTAL_ALIGNMENT_RIGHT)
 	_fps = _label(24, Control.PRESET_BOTTOM_RIGHT, Vector2(-32, -58), HORIZONTAL_ALIGNMENT_RIGHT)
 	_fps.modulate.a = 0.8
@@ -387,6 +393,10 @@ func _make_pause() -> void:
 		b.pressed.connect(func() -> void: _turn(b, 1, true))
 		_set_box.add_child(b)
 		_name(b)
+	news = Updates.new()
+	add_child(news)
+	_news = _button(news.text, news.press)
+	_set_box.add_child(_news)
 	_set_box.add_child(_button("Back", func() -> void: _show(_home())))
 	_set_box.hide()
 	_foot = Label.new()
@@ -590,6 +600,7 @@ func _process(dt: float) -> void:
 	_wait_t += dt
 	if _pause.visible:
 		if not waiting: Mixer.muffle(0.75, dt)      # the world goes on behind a door
+		if _news.text != news.text: _news.text = news.text
 		_foot.text = ("A  Choose" if pad else "Enter  Choose") + ("" if _play_box.visible else "      B  Back" if pad else "      Esc  Back") + ("      ‹ ›  Change" if _set_box.visible else "")
 		_steer(dt)
 	if _intro.visible:
@@ -616,7 +627,7 @@ func _process(dt: float) -> void:
 	_card.modulate.a = card
 	if _done_t > 0.0 and _done_row.reveal < 0.0 and _done_t > 1.5: _done_row.reveal = 0.0
 	_done_row.visible = _done_row.reveal >= 0.0
-	for l in [_stars, _chip, _card, _dust, _extra, _time, _speed, _help, _hint]:
+	for l in [_stars, _chip, _card, _dust, _extra, _time, _where, _speed, _help, _hint]:
 		l.visible = not waiting and _done_t == 0.0 and not hush and not _pause.visible
 	_stars.visible = _stars.visible and not in_hub and not teaching
 	if teaching: _help.visible = false
@@ -644,6 +655,7 @@ func update(p: PlayerSim, secs: float) -> void:
 	_powers(p)
 	_extra.text = "Spare: %s" % POWERS[p.reserve][0] if p.reserve > 0 else ""
 	_time.text = "" if in_hub else clock(secs)
+	_where.text = where
 	var riding := not p.ride.is_empty()
 	_help.text = ("A Jump, again in the air     X Charge     B or RB Gallop     Down + A Hop off" if pad else "Space Jump, again in the air     J Charge     K or Shift Gallop     ↓ + Space Hop off") if riding \
 		else "A Jump / Glide     X Strike / Carry     B or RB Run / Dash     RT Orbit     Down Roll / Slam / Enter     Menu Pause" if pad \
@@ -659,10 +671,13 @@ func update(p: PlayerSim, secs: float) -> void:
 		if p.pos.distance_to(q.pos) < 2.2:
 			var best := Save.level(q.level)
 			var name := Worlds.door(q.level)
+			if q.level < Worlds.SECRET: name = "World %d-%d   %s" % [q.level / 5 + 1, q.level % 5 + 1, name]
+			elif q.level >= Worlds.WAY: name = "World %d   %s" % [q.level - Worlds.WAY + 1, name]
 			var home := Worlds.world(q.level) if q.level < Worlds.WAY else 0
-			if q.open: _hint.text = name + "\nPress %s to enter" % ("Down" if pad else "↓") + ("     Best %s" % clock(best.time) if best.has("time") else "")
+			if q.open and q.level >= Worlds.WAY: _hint.text = name + "\nPress %s to climb in" % ("Down" if pad else "↓")
+			elif q.open: _hint.text = name + "\nPress %s to enter" % ("Down" if pad else "↓") + ("     Best %s" % clock(best.time) if best.has("time") else "")
 			elif q.get("hidden", false): _hint.text = "Something is hidden here\n%d of 25 stars caught in %s" % [Worlds.stars(home), Worlds.NAMES[home]]
-			elif q.level >= Worlds.WAY: _hint.text = name + "\nBeat %s to open the way" % Worlds.name((q.level - Worlds.WAY) * 5 - 1)
+			elif q.level >= Worlds.WAY: _hint.text = name + "\nFinish every level here to unlock it     %d of 5" % Worlds.finished(q.level - Worlds.WAY - 1)
 			else: _hint.text = name + "\nFinish the level before to open"
 	var b := p.world.boss
 	_boss.visible = not b.is_empty() and not b.state in ["sleep", "dead"]

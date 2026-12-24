@@ -27,6 +27,10 @@ var fx: Bursts
 var bye: Farewell
 var joy: Triumph
 var tale: Epilogue
+var trip: Voyage             # rockets and beams, in a world's square
+var _flown := -1             # the way a rocket has just brought us
+var _shown := false
+var _seen_at := 0.0
 var _every := 3      # frames between burst pictures
 var _still := false  # nobody at the controls, for pictures
 var course := -1           # see Worlds: below 0 a hub, 0-17 the levels, 100 and 101 practice
@@ -141,6 +145,10 @@ func _ready() -> void:
 			Save.data.settings.quality = int(a.trim_prefix("--quality="))
 		elif a.begins_with("--screen="):
 			_screen = a.trim_prefix("--screen=")
+			if not Save.live and _screen in ["beams", "beams3", "lit"]:      # pictures only, never saved
+				for i in (3 if _screen == "lit" else 5): Save.data.levels[str((0 if course > -2 else -5 * (course + 1)) + i)] = {time = 99.0}
+				Save.data.beams = (0b11110 if _screen == "beams3" else 0 if _screen == "beams" else 7) << (0 if course > -2 else -5 * (course + 1))
+				if _screen == "beams3": _screen = "beams"
 			if not Save.live and _screen in ["crown", "results"]: Save.data.stars = {"0": 31, "1": 5}      # pictures only, never saved
 		elif a.begins_with("--bench="):
 			_bench = float(a.trim_prefix("--bench="))
@@ -193,7 +201,7 @@ func _ready() -> void:
 	if _shot == "" and _bench == 0.0:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	else:
-		for i in int(maxf(_shot_at - 1.0, 0.0) * 120.0):
+		for i in 0 if _screen in ["beams", "launch", "arrive"] else int(maxf(_shot_at - 1.0, 0.0) * 120.0):
 			_tick(1.0 / 120.0)
 			_react()
 		if _shot_at > 3.0 or not _at.is_empty(): hud._title_t = 9.0
@@ -207,6 +215,8 @@ func _ready() -> void:
 	if _screen in ["pause", "settings"]:
 		hud._pause.show()
 		hud._show(hud._main_box if _screen == "pause" else hud._set_box)
+	if _screen == "launch": trip.launch(trip._rockets.keys()[0], hero.global_position)
+	if _screen == "arrive": trip.arrive(trip._rockets.keys()[-1])
 	if _screen.begins_with("ending"):
 		tale.begin(int(_screen.right(1)) - 1)
 		tale._t = 12.0; tale._line = 2; tale._lt = 3.0
@@ -359,6 +369,21 @@ func _start(ready := {}) -> void:
 	add_child(view)
 	if not ready: view.setup(world, path)
 	view.scenery.motes()
+	if trip:
+		trip.queue_free()
+		trip = null
+	cam.film = 0.0
+	_shown = false
+	if course < 0:
+		trip = Voyage.new()
+		add_child(trip)
+		trip.setup(world, path, Worlds.world(course))
+		trip.sound = sfx
+		trip.shake = cam.bump
+		trip.say = hud.title
+		trip.go.connect(_fly)
+		if _flown >= 0 and not quick: trip.arrive(_flown)
+	_flown = -1
 	hero = Hero.new()
 	add_child(hero)
 	hero.setup(player, path)
@@ -378,6 +403,7 @@ func _start(ready := {}) -> void:
 	_before = world.seen
 	hud.fresh(_before)
 	hud.in_hub = course < 0
+	hud.where = Worlds.sign(course)
 	hud.teaching = course == Worlds.TUTORIAL
 	if hud.teaching and Save.data.tutorial == 0:      # offered once, not every time
 		Save.data.tutorial = 1
@@ -578,6 +604,12 @@ func _read() -> PlayerInput:
 	i.orbit = Input.is_action_pressed("orbit")
 	return i
 
+## The rocket is on its way up: change worlds behind the curtain.
+func _fly(level: int) -> void:
+	_from = Worlds.WAY + Worlds.world(course)
+	_flown = _from
+	_go(-1 - (level - Worlds.WAY))
+
 func _tick(dt: float) -> void:
 	hero.remember()
 	_played += dt
@@ -688,14 +720,21 @@ func _advance(dt: float) -> void:
 		hero.remember()
 		return
 	# View on the second pad means "leave", not "send player one back"
-	if Input.is_action_just_pressed("respawn") and not (_pad_two >= 0 and Input.is_joy_button_pressed(_pad_two, JOY_BUTTON_BACK)):
+	if Input.is_action_just_pressed("respawn") and not (trip and trip.busy) and not (_pad_two >= 0 and Input.is_joy_button_pressed(_pad_two, JOY_BUTTON_BACK)):
 		player.respawn()
-	_tick(dt)
-	_react()
+	if trip and trip.busy:
+		_played += dt
+		hero.remember()
+		if friend: friend.remember()
+	else:
+		_tick(dt)
+		_react()
 	if player.portal >= 0 and course < 0 and _leaving <= 0.0:
-		if player.portal >= Worlds.WAY:      # to the next world's hub, coming out of the door that leads back
-			_from = Worlds.WAY + Worlds.world(course)
-			_go(-1 - (player.portal - Worlds.WAY))
+		if player.portal >= Worlds.WAY:      # by rocket to another world's square
+			if quick: _fly(player.portal)
+			elif not trip.busy:
+				trip.launch(player.portal, hero.global_position)
+				player.portal = -1
 		else:
 			_from = player.portal
 			_go(player.portal)
@@ -738,13 +777,30 @@ func _process(dt: float) -> void:
 	hero.update(Engine.get_physics_interpolation_fraction(), dt)
 	if friend: friend.update(Engine.get_physics_interpolation_fraction(), dt)
 	view.creatures(dt)
+	if trip:
+		if not _shown and not hud.waiting and not trip.busy and not get_tree().paused:
+			_shown = true
+			if not quick or _screen == "beams": trip.welcome()
+		var pace := minf(real, 0.05) if not get_tree().paused else 0.0
+		if _shot != "" and trip.busy:      # pictures keep the show in step with their own clock
+			pace = _played - _seen_at
+			_seen_at = _played
+		trip.update(pace, cam, hero.draw_pos.x, hero.global_position)
+		if trip.busy and trip.film > 0.5 and Input.is_action_just_pressed("jump"): trip.skip()
+		if trip.busy and trip.hero_at != Vector3.INF: hero.global_position = trip.hero_at
+		hero.visible = not (trip.busy and trip.hide_hero)
+		if friend: friend.visible = not trip.busy
+		cam.film = trip.film
+		cam.film_at = trip.film_at
+		cam.film_to = trip.film_to
 	cam.update(player, hero.draw_pos, dt)
+	if trip: trip.label(cam, not hud.waiting and not get_tree().paused and not hud.busy)
 	bye.update(player, cam, hero.global_position, minf(real, 0.05))
 	if joy.update(hero.global_position, minf(real, 0.05)):
 		cam.bump(0.8)
 		_rumble(0.8, 1.0, 0.45)
 	view.scenery.follow(hero.global_position, dt)
-	hud.hush = player.dead_t > 0.0
+	hud.hush = player.dead_t > 0.0 or trip != null and trip.busy
 	hud.update(player, secs)
 	if world.bpm > 0.0 and course >= 0 and not _held():
 		music.follow(world.time)

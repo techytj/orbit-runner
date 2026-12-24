@@ -72,6 +72,8 @@ func _run() -> void:
 	await press(JOY_BUTTON_DPAD_LEFT)
 	check("and off again", setting("fps") == 0.0 and not game.hud._fps.visible)
 	await press(JOY_BUTTON_DPAD_DOWN)
+	check("then a way to look for updates, which does nothing until pressed", on() == "Check for updates" and not game.hud.news.asking)
+	await press(JOY_BUTTON_DPAD_DOWN)
 	check("the last item is Back", on() == "Back")
 	await press(JOY_BUTTON_A)
 	check("A on Back returns to the menu", game.hud._main_box.visible and paused)

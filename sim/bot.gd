@@ -136,7 +136,7 @@ func _unlock(p: PlayerSim, i: PlayerInput, l: Dictionary) -> PlayerInput:
 	var gap := to - p.pos
 	for h in w.hazards:      # let a rising thorn go by
 		var d: float = h.pos.x - p.pos.x
-		if h.secs > 0.0 and d * gap.x > 0.0 and absf(d) < 2.4 and absf(gap.x) > absf(d) - 0.5 and absf(h.pos.y - p.pos.y) < 2.6 and p.mode == PlayerSim.GROUND:
+		if h.secs > 0.0 and d * gap.x > 0.0 and absf(d) < 2.4 and absf(gap.x) > absf(d) - 0.5 and h.pos.y - p.pos.y > -2.6 and h.pos.y - p.pos.y < 1.75 and p.mode == PlayerSim.GROUND:
 			i.x = -signf(d) if absf(d) < 1.6 else 0.0
 			return i
 	i.x = clampf(gap.x * 0.8 - p.vel.x * 0.08, -1.0, 1.0)

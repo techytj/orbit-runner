@@ -104,7 +104,7 @@ func _build() -> void:
 	var body := Node3D.new()
 	add_child(body)
 	_parts.body = body
-	if Themes.now.get("biome", "moon") != "moon" and _kind in ["trundler", "shellback", "flutter"]:
+	if not Themes.now.get("biome", "moon") in ["moon", "dust"] and _kind in ["trundler", "shellback", "flutter"]:
 		_dressed(Themes.now.biome)
 	else: _plain(body)
 	if _kind == "magnet":      # a horseshoe of violet steel with bright tips

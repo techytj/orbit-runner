@@ -227,6 +227,7 @@ func _farewell(jump_down: bool, dt: float) -> void:
 		respawn()
 
 func respawn() -> void:
+	world.phase = 0
 	dead_t = 0.0
 	_let_go()
 	turned = false
@@ -561,6 +562,9 @@ func _jump(t: Vector2) -> void:
 	_cut_ok = true
 	_no_attach = 0.05
 	events.append(&"jump3" if jump_count == 2 else &"jump")
+	if world.swaps:      # every jump changes which platforms are there
+		world.phase = 1 - world.phase
+		events.append(&"swap")
 
 func _leave(v: Vector2) -> void:
 	mode = AIR
@@ -669,8 +673,8 @@ func _air(inp: PlayerInput, jump_down: bool, strike_down: bool, dash_down: bool,
 	if not inp.jump or glide_left <= 0.0:
 		gliding = false
 	if _float <= 0.0:
-		vy -= (GRAV_RISE if vy > 0.0 else GRAV_FALL) * dt
-	vy = maxf(vy, -FALL_MAX)
+		vy -= (GRAV_RISE if vy > 0.0 else GRAV_FALL) * world.pull * dt
+	vy = maxf(vy, -FALL_MAX * sqrt(world.pull))
 	if gliding and vy < 0.0:
 		glide_left -= dt
 		vy = maxf(vy, -GLIDE_FALL)

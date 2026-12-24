@@ -149,58 +149,59 @@ static func drowned_choir() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-12, 0))
 	c.flat(34)
+	c.sign_at(Vector2(27, 4.4), "The tide comes and goes")
 	c.row(Vector2(14, 3.0), "?P?")
 	c.creature("shellback", Vector2(20, 0))
 	c.checkpoint(c.at + Vector2(-5, 0))
-	var q := _pool(c, 12.0, 44.0, Vector2.ZERO)
-	var f := q.position
-	c.water(f + Vector2(6, 0), Vector2(34, 3.4), Vector2(15, 0))      # a fast current along the floor
-	c.ceiling(f + Vector2(10, 4.0), Vector2(26, 1.6))
-	c.dust_line(f + Vector2(8, 1.4), f + Vector2(38, 1.4), 12)
-	c.medal(f + Vector2(23, 7.4))
-	c.creature("flutter", f + Vector2(16, 8)); c.creature("flutter", f + Vector2(30, 8))
+	var f := _basin(c, 12.0, 46.0, 5.0, 11.0)
+	for i in 2: c.block(f + Vector2(13 + i * 18.0, 0), Vector2(2.4, 7.4))      # walls only the high water clears
+	c.dust_line(f + Vector2(5, 9.0), f + Vector2(42, 9.0), 12)
+	c.medal(f + Vector2(23, 1.2))
+	c.creature("flutter", f + Vector2(24, 9.6))
 	c.flat(18)
 	c.checkpoint(c.at + Vector2(-14, 0))
-	var x := c.at.x      # a shaft of rising water into a high gallery
-	c.water(Vector2(x + 0.5, -8), Vector2(9, 24), Vector2(0, 9.5))
+	var x := c.at.x      # a well: let the water lift you
+	c.tide(Vector2(x + 0.5, -8), Vector2(9, 23.6), 7.0, 9.0)
 	c.dust_line(Vector2(x + 5, 1), Vector2(x + 5, 13), 7)
 	c.gap(10, 14)
 	c.flat(20)
-	var y := c.at.y
 	c.checkpoint(c.at + Vector2(-16, 0))
 	c.platform(Vector2(x - 6.5, 14.0), 5.0)
+	c.medal(Vector2(x + 5.0, -5.4))      # at the bottom of the well
 	c.medal(Vector2(x - 4.0, 16.0))
 	c.moonlock(1)
-	x = c.at.x
-	for i in 3: c.rope(Vector2(x + 7.5 + i * 15.0, y + 10.0), 6.6)
-	c.medal(Vector2(x + 7.5 + 7.5, y + 8.0))
-	c.gap(48, -6)
-	c.flat(20)
-	c.checkpoint(c.at + Vector2(-16, 0))
-	c.creature("trundler", c.at + Vector2(-8, 0)); c.creature("trundler", c.at + Vector2(-5, 0))
-	q = _pool(c, 13.0, 50.0)
-	f = q.position
-	for i in 4:      # pillars to weave between
-		if i % 2: c.block(f + Vector2(8 + i * 10.0, 0), Vector2(2.2, 7.0))
-		else: c.ceiling(f + Vector2(8 + i * 10.0, 5.0), Vector2(2.2, 9.5))
-	c.hazard_move(f + Vector2(14, 2.0), f + Vector2(14, 9.0), 3.2)
-	c.hazard_move(f + Vector2(34, 9.0), f + Vector2(34, 2.0), 3.2)
-	c.dust_line(f + Vector2(4, 2.5), f + Vector2(46, 2.5), 12)
-	c.medal(f + Vector2(29.4, 2.0))
+	c.flat(10)
+	c.checkpoint(c.at + Vector2(-7, 0))
+	f = _basin(c, 13.0, 48.0, 5.4, 9.0)      # thorns on the floor for low water, thorns on the roof for high
+	c.ceiling(f + Vector2(5, 9.6), Vector2(38, 1.6))
+	for i in 4: c.hazard(f + Vector2(9 + i * 9.4, 0.4), 0.7)
+	for i in 4: c.hazard(f + Vector2(13.5 + i * 9.4, 9.0), 0.7)
+	c.dust_line(f + Vector2(8, 5.0), f + Vector2(40, 5.0), 10)
+	c.medal(f + Vector2(24, 12.6))
 	c.flat(22)
 	c.checkpoint(c.at + Vector2(-18, 0))
 	c.moonlock(2)
-	x = c.at.x; y = c.at.y
-	c.planet(Vector2(x + 11, y), 5.0, 5.0)
-	c.planet(Vector2(x + 28, y + 2), 5.5, 5.0)
-	c.medal(Vector2(x + 28, y - 4.9))
-	c.gap(40)
+	c.flat(10)
+	c.checkpoint(c.at + Vector2(-7, 0))
+	x = c.at.x      # a drowned hall: walk its pillars when it is empty, swim over them when it is full
+	var y := c.at.y
+	c.tide(Vector2(x + 0.5, y - 16), Vector2(45, 15.4), 4.0, 12.0)
+	for i in 4: c.platform(Vector2(x + 3 + i * 11.0, y - [3.0, 7.0, 7.0, 3.0][i]), 5.0)
+	c.hazard_move(Vector2(x + 22.5, y - 12.0), Vector2(x + 22.5, y - 2.0), 5.0)
+	c.medal(Vector2(x + 23, y - 14.0))
+	c.gap(46)
 	c.flat(46)
 	WorldOne._thorns(c, -32.0, 2.6)
-	c.w.kill_y = -26.0
+	c.w.kill_y = -30.0
 	c.bend(50, 120, 30); c.bend(230, 310, -36)
 	c.w.theme = "abyss"
 	return WorldOne._finish(c)
+
+## A pool whose water falls to `low` above its floor and climbs back to the brim.
+static func _basin(c: Course, deep: float, length: float, low: float, secs: float) -> Vector2:
+	var f := _pool(c, deep, length)
+	c.w.zones[-1].merge({tide = [low, c.w.zones[-1].rect.size.y], secs = secs, lag = 0.0})
+	return f.position
 
 ## Level 4: seams of magnetic iron in the roof. The Magnet lets you walk along them.
 static func ironvein() -> WorldSim:

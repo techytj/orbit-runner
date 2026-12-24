@@ -142,6 +142,27 @@ func pulse(p: Vector2, width: float, on: float, length := 2.0, beats := 4.0) -> 
 	w.terrain.chains[-1].kind = "pulse"
 	w.pulses.append({chain = w.terrain.chains.size() - 1, on = on, len = length, beats = beats})
 
+## A platform of the light set (side 0) or the dark one (side 1); each jump swaps which is there.
+func swap(p: Vector2, width: float, side: int) -> void:
+	platform(p, width)
+	w.terrain.chains[-1].kind = "pulse"
+	w.swaps = true
+	w.pulses.append({chain = w.terrain.chains.size() - 1, side = side, on = 0.0, len = 1.0, beats = 1.0})
+
+## A burning stone that lands at p every so often.
+func meteor(p: Vector2, secs: float, lag := 0.0, slant := 9.0) -> void:
+	w.hazards.append({pos = p + Vector2(0, 300), r = 1.0, a = p + Vector2(-slant, 30), b = p + Vector2(0, 0.4), secs = secs, lag = lag, drop = 1.15})
+
+## Water whose surface climbs from `low` to the top of the box and back.
+func tide(p: Vector2, size: Vector2, low: float, secs: float, lag := 0.0) -> void:
+	water(p, size)
+	w.zones[-1].merge({tide = [low, size.y], secs = secs, lag = lag})
+
+## A jet that blows for `length` seconds out of every `secs`.
+func geyser(p: Vector2, size: Vector2, push: Vector2, secs: float, length: float, lag := 0.0) -> void:
+	wind(p, size, push)
+	w.zones[-1].merge({full = push, secs = secs, len = length, lag = lag})
+
 ## A grind rail through some points.
 func rail(points: Array[Vector2]) -> void:
 	var c := Terrain.Chain.new()

@@ -27,6 +27,9 @@ var zones: Array[Dictionary] = []     # {rect, kind, push}: water, wind, flip (g
 var ropes: Array[Dictionary] = []     # {pos, len, ang, spin, held}: ropes of light to swing on
 var bolts: Array[Dictionary] = []     # {pos, vel, wait, t}: things a boss drops or throws
 var seen := 0                         # stars of this level caught on an earlier visit, one bit each; they show dim
+var pull := 1.0                       # how strong gravity is here
+var swaps := false                    # this level has platforms that change places at every jump
+var phase := 0                        # which set of them is solid
 var kill_top := INF                   # falling upwards for ever counts too
 var portals: Array[Dictionary] = []   # {pos, level, open}: doors in the hub
 var chase := {}                       # {x, from, speed, to}: a wall of light that hunts you
@@ -330,7 +333,20 @@ func step_on(chain: int) -> void:
 			k.t = 0.001
 			events.append([&"crack", (terrain.chains[chain].pts[0] + terrain.chains[chain].pts[1]) * 0.5])
 
+## Tides and geysers follow the clock.
+func breathe() -> void:
+	for z in zones:
+		if z.has("tide"):
+			var r: Rect2 = z.rect
+			r.size.y = lerpf(z.tide[0], z.tide[1], smoothstep(0.18, 0.82, 0.5 - 0.5 * cos((time - z.lag) * TAU / z.secs)))
+			z.rect = r
+		elif z.has("full"):
+			z.push = z.full if fposmod(time - z.lag, z.secs) < z.len else Vector2.ZERO
+
 func _timed(dt: float) -> void:
+	breathe()
+	for z in zones:
+		if z.has("full") and fposmod(time - z.lag, z.secs) < dt: events.append([&"geyser", (z.rect as Rect2).get_center()])
 	for k in crumbles:
 		if k.t > 0.0:
 			var was: float = k.t
@@ -342,9 +358,13 @@ func _timed(dt: float) -> void:
 				k.t = 0.0
 				terrain.chains[k.chain].solid = true
 	for k in pulses:
-		terrain.chains[k.chain].solid = fposmod(beat() - k.on, k.beats) < k.len
+		terrain.chains[k.chain].solid = phase == k.side if k.has("side") else fposmod(beat() - k.on, k.beats) < k.len
 	for h in hazards:
-		if h.secs > 0.0:
+		if h.has("drop"):      # a meteor: a second in the air, then gone until the next
+			var at := fposmod(time - h.lag, h.secs)
+			h.pos = h.a.lerp(h.b, at / h.drop) if at < h.drop else h.a + Vector2(0, 300)
+			if at >= h.drop and at - dt < h.drop: events.append([&"meteor", h.b])
+		elif h.secs > 0.0:
 			h.pos = h.a.lerp(h.b, 0.5 - 0.5 * cos(time * TAU / h.secs))
 	for i in range(waves.size() - 1, -1, -1):
 		var v := waves[i]

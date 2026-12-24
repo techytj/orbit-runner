@@ -16,6 +16,11 @@ static var close := false
 var stage := 0.0           # 1 behind the title screen: further back, drifting
 var on_stage := false
 var _drift := 0.0
+var film := 0.0            # 1 while a scene has the camera, looking from film_at to film_to
+var film_at := Vector3.ZERO
+var film_to := Vector3.ZERO
+var _film_at := Vector3.INF
+var _film_to := Vector3.ZERO
 
 func snap(p: PlayerSim) -> void:
 	focus = p.pos
@@ -86,6 +91,17 @@ func update(p: PlayerSim, at: Vector2, dt: float) -> void:
 	# lead the view slightly into bends
 	position -= path.dir3(Vector2(1, 0), c.x) * _look.x * 0.12
 	look_at(target, Vector3.UP)
+	if film > 0.0:
+		if _film_at == Vector3.INF:      # glide there from wherever it was, or start there if it has it all
+			_film_at = film_at if film >= 1.0 else position
+			_film_to = film_to if film >= 1.0 else target
+		_film_at = _film_at.lerp(film_at, 1.0 - exp(-6.0 * dt))
+		_film_to = _film_to.lerp(film_to, 1.0 - exp(-7.0 * dt))
+		var k := smoothstep(0.0, 1.0, film)
+		position = position.lerp(_film_at, k)
+		look_at(target.lerp(_film_to, k), Vector3.UP)
+	else:
+		_film_at = Vector3.INF
 	_shake = move_toward(_shake, 0.0, dt * 1.6)
 	var s := _shake * _shake * shake_scale
 	h_offset = s * sin(Time.get_ticks_msec() * 0.071)

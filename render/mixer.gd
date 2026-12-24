@@ -32,7 +32,9 @@ static func volume(name: String, v: float) -> void:
 ## How much the place itself answers back.
 static func place(theme: String) -> void:
 	var r: AudioEffectReverb = AudioServer.get_bus_effect(AudioServer.get_bus_index("Effects"), 0)
-	var k: Array = {"hollow": [0.86, 0.45, 0.20, 90.0], "storm": [0.72, 0.55, 0.10, 60.0], "gold": [0.70, 0.60, 0.09, 70.0], "aurora": [0.78, 0.35, 0.11, 60.0]}.get(theme, [0.50, 0.70, 0.05, 40.0])
+	var k: Array = {"hollow": [0.86, 0.45, 0.20, 90.0], "storm": [0.72, 0.55, 0.10, 60.0], "gold": [0.70, 0.60, 0.09, 70.0], "aurora": [0.78, 0.35, 0.11, 60.0],
+		"comet": [0.85, 0.40, 0.12, 80.0], "frost": [0.74, 0.35, 0.10, 60.0], "reef": [0.86, 0.60, 0.17, 80.0], "abyss": [0.92, 0.65, 0.22, 110.0], "vein": [0.86, 0.45, 0.20, 90.0], "ember": [0.80, 0.55, 0.15, 80.0],
+		"brass": [0.70, 0.50, 0.10, 50.0], "loom": [0.88, 0.35, 0.18, 90.0], "engine": [0.76, 0.45, 0.14, 60.0], "corona": [0.80, 0.50, 0.13, 80.0]}.get(theme, [0.50, 0.70, 0.05, 40.0])
 	r.room_size = k[0]; r.damping = k[1]; r.wet = k[2]; r.predelay_msec = k[3]
 	r.dry = 1.0; r.spread = 1.0; r.hipass = 0.25
 

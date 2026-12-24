@@ -2,6 +2,8 @@ class_name Marvels
 extends Node3D
 ## Draws what the later worlds are made of: water, wind, reversed gravity, iron, ropes of light, wheels, belts and falling things.
 
+var _tides: Array[Array] = []
+var _geysers: Array[Array] = []
 var w: WorldSim
 var path: CoursePath
 var _gears: Array = []      # [node, turn per second]
@@ -29,7 +31,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for r in w.ropes: _rope(r, brass)
 
 ## An upright sheet that follows the bend of the course.
-func _sheet(r: Rect2, z: float, mat: Material) -> void:
+func _sheet(r: Rect2, z: float, mat: Material) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := maxi(int(r.size.x / 2.0), 1)
@@ -40,7 +42,9 @@ func _sheet(r: Rect2, z: float, mat: Material) -> void:
 			st.set_normal(path.side(q[0]))
 			st.set_uv(Vector2(q[0] - r.position.x, q[1] * r.size.y))
 			st.add_vertex(path.to3(Vector2(q[0], r.position.y + q[1] * r.size.y), z))
-	_add(st.commit(), Vector3.ZERO, mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var n2 := _add(st.commit(), Vector3.ZERO, mat)
+	n2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n2
 
 func _flow(z: Dictionary, strength: float) -> ShaderMaterial:
 	var m := ShaderMaterial.new()
@@ -62,7 +66,13 @@ func _flow(z: Dictionary, strength: float) -> ShaderMaterial:
 
 func _zone(z: Dictionary) -> void:
 	var r: Rect2 = z.rect
-	if z.kind == "water":
+	if z.has("tide"):
+		_tides.append([z, r, [_sheet(r, -4.4, _flow(z, 1.0)), _sheet(r, 3.4, _flow(z, 0.62))], _surface(r)])
+	elif z.has("full"):
+		var mats := [_flow(z, 0.0), _flow(z, 0.0)]
+		_sheet(r, -1.7, mats[0]); _sheet(r, 1.5, mats[1])
+		_geysers.append([z, mats, _vent(z)])
+	elif z.kind == "water":
 		_sheet(r, -4.4, _flow(z, 1.0))
 		_sheet(r, 3.4, _flow(z, 0.62))
 		if z.push == Vector2.ZERO or r.size.y > 6.0: _surface(r)
@@ -70,7 +80,51 @@ func _zone(z: Dictionary) -> void:
 		_sheet(r, -1.7, _flow(z, 0.8))
 		_sheet(r, 1.5, _flow(z, 0.6))
 
-func _surface(r: Rect2) -> void:
+## Where a jet comes from: a ring of stone, and spray.
+func _vent(z: Dictionary) -> GPUParticles3D:
+	var r: Rect2 = z.rect
+	var way: Vector2 = z.full.normalized()
+	var from := r.get_center() - way * absf(way.dot(r.size)) * 0.5
+	var wide := absf(way.orthogonal().dot(r.size))
+	var ring := TorusMesh.new()
+	ring.inner_radius = wide * 0.24; ring.outer_radius = wide * 0.34; ring.rings = 28; ring.ring_segments = 6
+	var hold := _add(ring, path.to3(from, -0.2), Materials.stone("rock_boulder_dry", 0.5, Color(0.70, 0.84, 0.95)))
+	hold.rotation = Vector3(0, path.yaw(from.x), way.angle() - PI / 2.0)
+	var g := GPUParticles3D.new()
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_SPHERE
+	m.emission_sphere_radius = wide * 0.26
+	m.direction = path.dir3(way, from.x)
+	m.spread = 7.0
+	var far := absf(way.dot(r.size))
+	m.initial_velocity_min = far * 0.9; m.initial_velocity_max = far * 1.5
+	m.gravity = -path.dir3(way, from.x) * far * 0.7
+	m.scale_min = 0.5; m.scale_max = 1.6
+	var fade := GradientTexture1D.new()
+	var gr := Gradient.new()
+	gr.colors = PackedColorArray([Color(0.9, 1.0, 1.0, 0.75), Color(0.7, 0.92, 1.0, 0.0)])
+	fade.gradient = gr
+	m.color_ramp = fade
+	g.process_material = m
+	var q := QuadMesh.new()
+	q.size = Vector2.ONE * 0.9
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.albedo_texture = Voyage._soft()
+	q.material = mat
+	g.draw_pass_1 = q
+	g.amount = 90
+	g.lifetime = 1.0
+	g.emitting = false
+	g.position = path.to3(from, -0.2)
+	g.visibility_aabb = AABB(Vector3.ONE * -40.0, Vector3.ONE * 80.0)
+	add_child(g)
+	return g
+
+func _surface(r: Rect2) -> MeshInstance3D:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var n := maxi(int(r.size.x / 2.0), 1)
@@ -90,7 +144,9 @@ func _surface(r: Rect2) -> void:
 	m.metallic = 0.25
 	m.emission_enabled = true
 	m.emission = Color(0.10, 0.34, 0.42)
-	_add(st.commit(), Vector3.ZERO, m).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var n2 := _add(st.commit(), Vector3.ZERO, m)
+	n2.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return n2
 
 func _gear(c: Terrain.Chain, brass: Material, iron: Material) -> void:
 	var mid := Vector2.ZERO
@@ -181,6 +237,20 @@ func _rope(r: Dictionary, brass: Material) -> void:
 	_ropes.append(arm)
 
 func update(dt: float) -> void:
+	for q: Array in _tides:
+		var k: float = (q[0].rect as Rect2).size.y / (q[1] as Rect2).size.y
+		for n: MeshInstance3D in q[2]:
+			n.scale.y = k
+			n.position.y = q[1].position.y * (1.0 - k)
+		q[3].position.y = q[1].size.y * (k - 1.0)
+	for q: Array in _geysers:
+		var z: Dictionary = q[0]
+		var at := fposmod(w.time - z.lag, z.secs)
+		var on: float = 1.0 - smoothstep(z.len - 0.25, z.len + 0.15, at) if at < z.secs * 0.5 + z.len * 0.5 else 0.0
+		var soon := smoothstep(z.secs - 0.8, z.secs, at)      # it hisses before it blows
+		for m: ShaderMaterial in q[1]: m.set_shader_parameter("strength", maxf(on * 1.5, soon * 0.5))
+		q[2].emitting = on > 0.3 or soon > 0.1
+		q[2].amount_ratio = maxf(on, soon * 0.25)
 	for g in _gears: (g[0] as Node3D).rotation.z += g[1] * dt
 	for i in _ropes.size(): _ropes[i].rotation.z = w.ropes[i].ang
 	while _bolts.size() < w.bolts.size():

@@ -145,6 +145,30 @@ def flip(r):
     n = S(.7); t = np.linspace(0, 1, n); x = pan(sine(196 * 2 ** (np.sin(np.pi * t) * 1.1), n) * np.sin(np.pi * t) ** 1.2, np.sin(2*np.pi*2*t) * .7); return verb(mix((x, 0, .45), (whoosh(.7, r, [(0, 500), (.5, 5200), (1, 700)], [(0, 0), (.5, 1), (1, 0)], 1.1), 0, .8), (ring(hz(81), 1.2, r, GLASS, .45, .4), .28, .22)), "hall", .35)
 @fx(-20, 2)
 def rope(r): return verb(mix((boom(.25, 150, 70, .04, .08), 0, .6), (whoosh(.4, r, [(0, 900), (1, 3800)], [(0, 0), (.3, 1), (1, 0)], 1.), 0, .5), (ring(hz(69), 1.4, r, GLASS, .5, .45), 0, .30), (ring(hz(76), 1.4, r, GLASS, .5, .45), .05, .24)), "hall", .3)
+# ---- one level's own things
+@fx(-20, 2)
+def swap(r): return verb(mix((ring(hz(74), .5, r, GLASS, .5, .16), 0, .5), (ring(hz(81), .6, r, GLASS, .5, .2), .06, .5), (whoosh(.3, r, [(0, 2500), (.5, 7000), (1, 3000)], [(0, 0), (.3, 1), (1, 0)], .8), 0, .4)), "hall", .3)
+@fx(-20, 2)
+def geyser(r): return verb(mix((whoosh(1.7, r, [(0, 700), (.15, 6500), (1, 2200)], [(0, 0), (.08, 1), (.6, .7), (1, 0)], .8), 0, 1.), (boom(.5, 110, 40, .05, .15), 0, .7), (crackle(1.4, r, 120, 1500, 8000, .005, [(0, 1), (1, 0)]), .05, .3)), "vast", .3)
+@fx(-19, 3)
+def meteor(r): return verb(mix((boom(1.1, 130 * u(r, .9, 1.1), 28, .05, .4, 2.6), 0, 1.), (crackle(.9, r, 150, 300, 4200, .010, [(0, 1), (1, 0)]), .01, .6), (whoosh(.8, r, [(0, 3000), (1, 500)], [(0, 1), (1, 0)], .8), 0, .4)), "open", .3)
+# ---- between worlds
+@fx(-18)
+def laser(r):
+    n = S(1.1); t = T(n); f = 220 + 1500 * np.exp(-t * 7); zap = pan((sine(f, n) + .5 * sine(f * 1.51, n) + .3 * sine(f * 2.02, n)) * np.exp(-t * 3.2), 0) * fade(n, .002)
+    return verb(mix((zap, 0, .5), (_streak(r, 1., 300, 1900, .1), 0, .5), (boom(.6, 190, 42, .05, .2, 2.), 0, .9), (whoosh(1., r, [(0, 9000), (.2, 5000), (1, 900)], [(0, 0), (.02, 1), (.3, .4), (1, 0)], .8), 0, .6)), "vast", .35)
+@fx(-16)
+def unlock(r):
+    return verb(mix((boom(2.4, 120, 26, .06, .9, 2.8), 0, 1.), (crackle(2.2, r, 220, 1500, 11000, .010, [(0, 1), (.3, .5), (1, 0)]), .02, .5), *[(ring(r.uniform(900, 4600), 1.6, r, GLASS, .7, .4), .03 + i * r.uniform(.02, .07), .10) for i in range(18)], *[(ring(hz(m), 3.4, r, BOWL, .5, 1.4), .55 + i * .09, .16) for i, m in enumerate((50, 57, 62, 66, 69, 74, 78, 81))]), "vast", .5)
+def _engine(r, secs, env, tone):
+    n = S(secs); t = np.linspace(0, 1, n); body = drive(moving(pan(r.standard_normal(n), 0) + .6 * r.standard_normal((2, n)), 160 * 2 ** (tone(t) * 4.), "lp", 1.1) * 2.4, 2.) * curve(n, env)
+    return mix((body, 0, .8), (crackle(secs, r, 60, 200, 3200, .012, env), 0, .5))
+@fx(-17)
+def launch(r):
+    return verb(mix((_engine(r, 4.6, [(0, 0), (.06, .5), (.25, .7), (.32, 1), (.6, .7), (1, 0)], lambda t: np.clip(t * 1.5, 0, 1)), 0, 1.), (boom(1.6, 90, 28, .05, .6, 2.), 1.15, .9), (whoosh(3., r, [(0, 400), (.4, 5200), (1, 1200)], [(0, 0), (.3, 1), (1, 0)], .8), 1.1, .5)), "open", .3)
+@fx(-19)
+def touchdown(r):
+    return verb(mix((_engine(r, 2.7, [(0, .3), (.5, .7), (.88, 1), (1, 0)], lambda t: 1 - t * .5), 0, 1.), (boom(.6, 120, 40, .05, .2), 2.48, .9), (whoosh(1.2, r, [(0, 5000), (1, 1500)], [(0, 0), (.05, 1), (1, 0)], .7), 2.5, .4)), "open", .3)
 @fx(-18, 3)
 def shatter(r): return verb(mix((boom(.3, 160, 60, .04, .08), 0, .6), (crackle(.7, r, 160, 2200, 9000, .008), 0, .5), *[(ring(r.uniform(1400, 4200), .7, r, GLASS, .7, .16), i * r.uniform(.01, .03), .14) for i in range(9)]), "hall", .25)
 

@@ -6,6 +6,7 @@ var w: WorldSim
 var path: CoursePath
 var _crumbles: Array[Node3D] = []
 var _pulses: Array[MeshInstance3D] = []
+var _marks := {}
 var _hazards: Array[Node3D] = []
 var _waves: Array[MeshInstance3D] = []
 var _gates: Array[Node3D] = []
@@ -95,17 +96,21 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		var c := w.terrain.chains[k.chain]
 		var m := ShaderMaterial.new()
 		m.shader = load("res://render/pulse.gdshader")
-		m.set_shader_parameter("tint", [Color(0.42, 0.62, 1.0), Color(1.0, 0.45, 0.85), Color(0.40, 1.0, 0.85)][_pulses.size() % 3])
+		if k.has("side"): m.set_shader_parameter("tint", [Color(1.0, 0.72, 0.28), Color(0.58, 0.34, 1.0)][k.side])
+		else: m.set_shader_parameter("tint", [Color(0.42, 0.62, 1.0), Color(1.0, 0.45, 0.85), Color(0.40, 1.0, 0.85)][_pulses.size() % 3])
 		var mid := (c.pts[0] + c.pts[1]) * 0.5
 		var n := _mesh(CourseView.bevel(Vector3(c.pts[1].x - c.pts[0].x, 0.3, 2.6), 0.08), path.to3(mid - Vector2(0, 0.15)), m)
 		n.rotation.y = path.yaw(mid.x)
 		_pulses.append(n)
 	for h in w.hazards:
+		if h.has("drop"):
+			_hazards.append(_meteor(h))
+			continue
 		var n := _thorn(h.r * 1.15, 26, Color(1.0, 0.16, 0.22))
 		add_child(n)
 		_hazards.append(n)
 	for q in w.portals:
-		_portal(q, bronze)
+		if q.level < Worlds.WAY: _portal(q, bronze)      # the ways to other worlds are rockets: see voyage.gd
 	if not w.chase.is_empty():
 		_wall = Node3D.new()
 		add_child(_wall)
@@ -258,6 +263,30 @@ func _update_veils(dt: float) -> void:
 		v.mat.set_shader_parameter("open", v.open)
 		v.lamp.light_energy = 2.2 * (1.0 + v.lit) * (1.0 - v.open * 0.7)
 
+## A burning stone with a tail, and a ring on the ground that says where it will land.
+func _meteor(h: Dictionary) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	var ball := SphereMesh.new()
+	ball.radius = 0.85; ball.height = 1.7; ball.radial_segments = 14; ball.rings = 8
+	_mesh(ball, Vector3.ZERO, Materials.crystal(Color(1.0, 0.42, 0.12), 2.2), n)
+	var fire := ShaderMaterial.new()
+	fire.shader = load("res://render/plume.gdshader")
+	fire.set_shader_parameter("noise", Materials.noise())
+	fire.set_shader_parameter("power", 1.3)
+	var tail := _mesh(Voyage.lathe(PackedVector2Array([Vector2(0.9, 0.0), Vector2(0.8, 2.0), Vector2(0.45, 5.0), Vector2(0.02, 9.0)]), 24), Vector3.ZERO, fire, n)
+	tail.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	tail.rotation = Vector3(0, path.yaw(h.b.x), (h.a - h.b).angle() - PI / 2.0)
+	var l := OmniLight3D.new()
+	l.light_color = Color(1.0, 0.55, 0.22)
+	l.light_energy = 5.0
+	l.omni_range = 12.0
+	n.add_child(l)
+	var t := TorusMesh.new()
+	t.inner_radius = 1.0; t.outer_radius = 1.16; t.rings = 40; t.ring_segments = 6
+	_marks[_hazards.size()] = _mesh(t, path.to3(h.b - Vector2(0, 0.28)), CourseView.glow(Color(1.0, 0.36, 0.12), 3.0))
+	return n
+
 func _portal(q: Dictionary, bronze: Material) -> void:
 	var way: bool = q.level >= Worlds.WAY
 	var t: Dictionary = Themes.get_look("dawn" if q.level == Worlds.WAY else Worlds.HUBS[q.level - Worlds.WAY] if way else Worlds.THEMES[q.level])
@@ -385,11 +414,25 @@ func update(dt: float, _hero: Node3D) -> void:
 		var at := fposmod(w.beat() - k.on, k.beats)
 		var on := 1.0 if at < k.len else 0.0
 		var m: ShaderMaterial = _pulses[i].material_override
+		if k.has("side"):
+			m.set_shader_parameter("on", 1.0 if w.phase == k.side else 0.0)
+			continue
 		m.set_shader_parameter("on", on * (1.0 if k.len - at > 0.5 or fmod(_clock * 9.0, 1.0) > 0.4 else 0.45))
 		m.set_shader_parameter("soon", smoothstep(k.beats - 1.0, k.beats, at))
 		_pulses[i].scale = Vector3.ONE * (1.0 + 0.05 * exp(-fposmod(w.beat(), 1.0) * 6.0) * on)
 	for i in _hazards.size():
 		_hazards[i].position = path.to3(w.hazards[i].pos)
+		if w.hazards[i].has("drop"):
+			var h: Dictionary = w.hazards[i]
+			var at := fposmod(w.time - h.lag, h.secs)
+			_hazards[i].visible = at < h.drop
+			_hazards[i].get_child(0).rotation += Vector3(2.1, 3.0, 1.2) * dt
+			var near := maxf(1.0 - at / h.drop if at < h.drop else 0.0, 0.0)
+			var warn: float = 1.0 if at < h.drop else smoothstep(h.secs - 0.7, h.secs, at)
+			var ring := _marks[i] as MeshInstance3D
+			ring.visible = warn > 0.01
+			ring.scale = Vector3.ONE * (0.7 + near * 0.9 + (1.0 - warn) * 1.5)
+			continue
 		_hazards[i].rotation += Vector3(0.7, 1.1, 0.4) * dt
 	while _waves.size() < w.waves.size():
 		var t := TorusMesh.new()

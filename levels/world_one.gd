@@ -58,7 +58,7 @@ static func first_light() -> WorldSim:
 	c.creature("flutter", Vector2(x - 6, 3.6))
 	c.medal(Vector2(x - 6, 6.8))
 	c.checkpoint(Vector2(x - 4, 0))
-	# over the edge: orbit rings, then two tiny planets
+	# over the edge: orbit rings
 	c.anchor(Vector2(x + 8, 4))
 	c.anchor(Vector2(x + 27, 6))
 	c.dust_line(Vector2(x + 13, 8), Vector2(x + 22, 8), 5, 0.4)
@@ -66,14 +66,17 @@ static func first_light() -> WorldSim:
 	c.flat(18)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 14, 0))
-	c.planet(Vector2(x + 12, 0), 5, 5.0)
-	c.planet(Vector2(x + 30, 3), 6, 5.0)
-	for k in 2:
-		var pl: Dictionary = c.w.planets[k]
-		for i in 7:
-			c.w.dust.append({pos = pl.pos + Vector2.from_angle(PI - PI * i / 6.0) * (pl.r + 0.7), taken = false})
-	c.medal(Vector2(x + 30, -4.4))
-	c.gap(42, -2)
+	# an old wall of bricks to climb, break through or run under
+	c.row(Vector2(x + 5, 3.0), "b?b")
+	c.block(Vector2(x + 12, 0), Vector2(2.0, 1.6))
+	c.row(Vector2(x + 15, 3.4), "bbPbb")
+	c.row(Vector2(x + 16.2, 7.0), "b?b")
+	c.block(Vector2(x + 25, 0), Vector2(2.4, 3.0))
+	c.row(Vector2(x + 28.4, 6.0), "bb")
+	c.medal(Vector2(x + 17.4, 10.6))
+	c.creature("trundler", Vector2(x + 20, 0)); c.creature("shellback", Vector2(x + 32, 0))
+	c.dust_line(Vector2(x + 14, 0.9), Vector2(x + 23, 0.9), 7)
+	c.flat(34); c.hill(8, -2)
 	c.flat(20)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 16, -2))
@@ -105,12 +108,6 @@ static func first_light() -> WorldSim:
 	c.flat(18)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 15, 0))
-	c.wormhole(Vector2(x - 4, 0), Vector2(x - 14, 41))
-	var r := Vector2(x - 18, 40)
-	c.isle(r, 22)
-	for j in 3:
-		c.dust_line(r + Vector2(7, 0.9 + j * 1.3), r + Vector2(15, 0.9 + j * 1.3), 7)
-	c.wormhole(r + Vector2(19, 0), Vector2(x + 5, 1.6))
 	c.flat(44)
 	for i in 4:
 		c.creature("flutter", Vector2(x + 14 + i * 3.4, 2.6 + i * 1.5))
@@ -421,23 +418,21 @@ static func magnetar() -> WorldSim:
 	c.gap(8)
 	c.crumble(Vector2(x + 2.4, 0.6), 3.2)
 	c.dust_line(Vector2(x - 28, 0.9), Vector2(x - 14, 0.9), 8)
-	c.land(c.at, 0.0)
-	c.hill(40, -10); c.booster(c.at + Vector2(1, 0), 26); c.flat(5)
-	c.loop(6)
-	c.flat(14)
-	c.checkpoint(c.at + Vector2(-4, 0))
-	var e := c.at
-	c.rail([e + Vector2(0.5, 0.8), e + Vector2(14, 3), e + Vector2(30, -2), e + Vector2(44, 1.4)])
-	c.medal(e + Vector2(30, 2.4))
-	c.gap(46)
-	c.land(c.at, 16.0)
+	c.hill(40, -10)
+	c.flat(12)
+	c.checkpoint(c.at + Vector2(-6, 0))
+	var e := c.at      # the ground itself is coming apart: a bridge that falls behind you
+	for i in 7: c.crumble(e + Vector2(1.6 + i * 6.6, [0.0, 0.8, 1.6, 0.6, -0.6, 0.4, 1.0][i]), 4.6)
+	for i in 2: c.crumble(e + Vector2(16.0 + i * 7.0, 5.0), 3.4)      # and a higher way over it
+	c.medal(e + Vector2(24.6, 7.8))
+	c.gap(49)
 	c.flat(24)
 	x = c.at.x
 	for i in 2:
 		c.row(Vector2(x - 12, c.at.y + i * 1.2), "b")
 	c.creature("trundler", Vector2(x - 6, c.at.y))
-	c.anchor(Vector2(x + 8, c.at.y + 4)); c.anchor(Vector2(x + 27, c.at.y + 6))
-	c.medal(Vector2(x + 27, c.at.y + 11.4))
+	for i in 5: c.crumble(Vector2(x + 2.0 + i * 7.4, c.at.y + [0.6, 2.2, 3.8, 5.4, 3.0][i]), 4.0)
+	c.medal(Vector2(x + 26.2, c.at.y + 8.8))
 	c.gap(42)
 	var safe := c.at.x - 8.0      # the wave stops short of the last veil
 	c.moonlock(1)

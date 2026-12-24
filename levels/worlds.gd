@@ -32,6 +32,12 @@ static func place(i: int) -> String:
 	if i >= ALL: return ""
 	return "World %d  ·  %s" % [world(i) + 1, "Secret level" if i >= SECRET else "Level %d" % (i % 5 + 1)]
 
+## What the top of the screen says all the way through.
+static func sign(i: int) -> String:
+	if i < 0: return "WORLD %d   %s" % [-i, name(i)]
+	if i >= ALL: return name(i)
+	return "WORLD %d-%s   %s" % [world(i) + 1, "SECRET" if i >= SECRET else str(i % 5 + 1), name(i)]
+
 static func build(i: int) -> WorldSim:
 	if i < 0: return hub(-1 - i)
 	if i >= SECRET and i < ALL: return Secrets.build(i - SECRET)
@@ -55,9 +61,15 @@ static func stars(which: int) -> int:
 static func secret_open(which: int) -> bool:
 	return stars(which) == 25
 
-## A world opens when the boss of the one before has been beaten.
+## How many of a world's five levels have been finished.
+static func finished(which: int) -> int:
+	var n := 0
+	for i in 5: n += 0 if Save.level(which * 5 + i).is_empty() else 1
+	return n
+
+## A world opens when all five levels of the one before are finished, and stays open once played.
 static func open(which: int) -> bool:
-	return which == 0 or not Save.level(which * 5 - 1).is_empty()
+	return which == 0 or finished(which - 1) == 5 or finished(which) > 0
 
 static func hub(which: int) -> WorldSim:
 	var w := make_hub(which, Save.unlocked(which), Save.early() if which == 0 else -1, secret_open(which), which < 2 and open(which + 1))

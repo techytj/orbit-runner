@@ -117,6 +117,12 @@ func _on(line: PackedVector2Array, x: float, z: float, sink := 0.0) -> Vector3:
 func _grow(line: PackedVector2Array, x0: float, x1: float) -> void:
 	var x := x0 + _rng.randf_range(1.0, 4.0)
 	match biome:
+		"dust":      # nothing grows: craters, big and small
+			while x < x1 - 3.0:
+				var z := _rng.randf_range(-10.0, -3.6)
+				var n := _put(Voyage.lathe(PackedVector2Array([Vector2(1.5, -0.25), Vector2(1.12, 0.10), Vector2(0.95, 0.34), Vector2(0.80, 0.22), Vector2(0.55, 0.05), Vector2(0.0, 0.02)]), 36), _on(line, x, z, 0.06), _rng.randf() * TAU, _rng.randf_range(0.7, 2.6))
+				n.material_override = Materials.ground(true)
+				x += _rng.randf_range(4.0, 9.0)
 		"ice":
 			while x < x1 - 2.0:
 				var z := _rng.randf_range(-12.0, -4.4)
@@ -179,7 +185,7 @@ func _dress(c: Terrain.Chain) -> void:
 	var blade := tuft()
 	var x := x0
 	if biome != "moon": _grow(line, x0, x1)
-	while x < x1 and biome != "machine":      # grass in 12 m patches, so off-screen patches cost nothing
+	while x < x1 and not biome in ["machine", "dust"]:      # grass in 12 m patches, so off-screen patches cost nothing
 		var spots := []
 		var to := minf(x + 12.0, x1)
 		for i in int((to - x) * 190.0):
@@ -303,7 +309,7 @@ func _far() -> void:
 				t.scale = Vector3.ONE * _rng.randf_range(0.35, 0.6)
 				t.rotation.y = _rng.randf() * TAU
 				n.add_child(t)
-			if biome != "moon" and layer < 2: _far_growth(n, s)
+			if not biome in ["moon", "dust"] and layer < 2: _far_growth(n, s)
 			for k in (0 if layer == 2 or biome != "moon" else 3):
 				var tree := MeshInstance3D.new()
 				tree.mesh = quiver[_rng.randi() % quiver.size()]

@@ -6,7 +6,7 @@ const LINES := [
 	["The Magnetar falls silent.", "Piece by piece, the Halo closes its ring again.", "And out of the dark comes a comet, with something warm still beating inside it."],
 	["The Cold Heart is warm once more.", "Under the ice, the old sea wakes, and every bell in the reef is ringing.", "But far ahead a sun is running down."],
 	["The Regulator stops. For a moment, so does everything.", "Then the sun takes a breath of its own.", "Halo, comet and sun: three lights in the dark, because one small star kept running."]]
-const NEXT := ["World 2, The Sunken Comet, is open", "World 3, The Clockwork Sun, is open", "Thank you for playing"]
+const NEXT := ["Its light is the last one the comet needs", "Its light is the last one the sun needs", "Thank you for playing"]
 signal over
 var on := false
 var _t := 0.0

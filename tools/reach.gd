@@ -32,7 +32,7 @@ static func setting_off(world: WorldSim, at: Vector2) -> Vector2:
 	return best
 
 func save_state() -> Dictionary:
-	var s := {v = {}, w = {}, t = w.time, watch = w.watch, chase = w.chase.duplicate(), boss = w.boss.duplicate(), solid = PackedByteArray(), ref = {}}
+	var s := {v = {}, w = {}, phase = w.phase, t = w.time, watch = w.watch, chase = w.chase.duplicate(), boss = w.boss.duplicate(), solid = PackedByteArray(), ref = {}}
 	for k in vars:
 		var x: Variant = p.get(k)
 		if x is Dictionary and not x.is_empty() and k in ["ride", "carry", "target"]:
@@ -48,7 +48,7 @@ func save_state() -> Dictionary:
 	return s
 
 func load_state(s: Dictionary) -> void:
-	w.time = s.t; w.watch = s.watch; w.chase = s.chase.duplicate(); w.boss = s.boss.duplicate()
+	w.phase = s.phase; w.time = s.t; w.watch = s.watch; w.chase = s.chase.duplicate(); w.boss = s.boss.duplicate()
 	for k in ALIKE: (w.get(k) as Array).assign((s.w[k] as Array).duplicate(true))
 	for i in s.solid.size(): w.terrain.chains[i].solid = s.solid[i] == 1
 	for m in w.movers:
@@ -63,6 +63,7 @@ func load_state(s: Dictionary) -> void:
 		elif not s.v.has(k): p.set(k, {})
 	p.events.clear()
 	p._was = input(s.was)
+	w.breathe()
 
 func pick(old: Array) -> Array:
 	var x: float = old[0]

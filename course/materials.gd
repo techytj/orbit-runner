@@ -109,7 +109,7 @@ static func recolour(t: Dictionary) -> void:
 	for k: String in ["ground", "bare", "grass"]:
 		_made.erase(k)
 	var kind: String = t.get("biome", "moon")
-	var top: String = {ice = "snow_02", reef = "coral_ground_02", machine = "rusty_metal_grid"}.get(kind, "rocky_terrain_02")
+	var top: String = {ice = "snow_02", dust = "snow_02", reef = "coral_ground_02", machine = "rusty_metal_grid"}.get(kind, "rocky_terrain_02")
 	var side: String = {reef = "seaside_rock", machine = "rusty_metal_02"}.get(kind, "rock_face_03")
 	for bare: bool in [false, true]:
 		var m := ground(bare)
