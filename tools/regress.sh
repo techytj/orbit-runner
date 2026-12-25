@@ -24,7 +24,7 @@ export -f one; export out G; printf '%s\n' "${jobs[@]}" | xargs -P 14 -L1 bash -
 bad=0
 for f in "$out"/test_*; do
   echo "== $(basename "$f")"; grep -E '^(PASS|FAIL)|SCRIPT ERROR|Parse Error' "$f"
-  if ! grep -q '^ALL PASS' "$f" || ! grep -q '^exit 0' "$f" || grep -q 'SCRIPT ERROR' "$f"; then bad=1; echo "   ^ FAILED"; fi
+  if ! grep -q '^ALL PASS' "$f" || ! grep -q '^exit 0' "$f" || grep -qE 'SCRIPT ERROR|ERROR: .*(not found|required|finite)' "$f"; then bad=1; echo "   ^ FAILED"; fi
 done
 [ $bad = 0 ] && echo "EVERYTHING PASSED" || echo "SOMETHING FAILED"
 exit $bad

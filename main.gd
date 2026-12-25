@@ -63,6 +63,7 @@ var _stop := 0.0       # hit-stop
 var _shot := ""
 var _shot_at := 0.0
 var _bench := 0.0
+var _benched := 0.0      # its own clock: the level's starts over when the lives run out
 var _screen := ""
 var _quiet := false        # the press that left the title screen is not also a jump
 var _frames: Array[float] = []
@@ -913,7 +914,8 @@ func _process(dt: float) -> void:
 			_logic_us = 0
 		_logic_us = 0
 		_last_us = now
-		if secs > _bench or player.finished:
+		_benched += real
+		if _benched > _bench or player.finished:
 			_frames.sort()
 			var sum := 0.0
 			for f in _frames: sum += f

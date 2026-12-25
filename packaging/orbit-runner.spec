@@ -13,8 +13,8 @@ Requires:       alsa-lib pulseaudio-libs vulkan-loader libX11 libXcursor libXext
 Recommends:     mesa-vulkan-drivers
 
 %description
-Run, loop, stomp and slingshot across a shattered moon. A world of five levels
-with a boss, a hidden exit, original music and two-player co-op. Best with a
+Run, loop, stomp and slingshot through five broken worlds. Forty levels
+with five bosses, secret levels, original music and two-player co-op. Best with a
 controller. Needs a graphics card with Vulkan.
 
 %install

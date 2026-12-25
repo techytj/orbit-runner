@@ -385,7 +385,7 @@ func _make_boss() -> void:
 			cog.rotation.x = PI / 2.0
 			cog.set_meta("cog", 1.0 if i % 2 else -1.0)
 		elif which == 3:      # a bud of living wood: bark, and petals under it
-			var limb := _mesh(_briar(i, r), Vector3(0, r * 0.52, 0), Materials.stone("namaqualand_cliff_01", 0.8, Color(0.46, 0.34, 0.24), false, true), hinge)
+			var limb := _mesh(_briar(i, r), Vector3(0, r * 0.52, 0), Materials.stone("rock_boulder_dry", 0.8, Color(0.46, 0.34, 0.24), false, true), hinge)
 			limb.rotation.y = i * 1.7
 			var petal := SphereMesh.new()
 			petal.radius = r * 0.42; petal.height = r * 0.20
@@ -435,7 +435,6 @@ static func _briar(i: int, r: float) -> ArrayMesh:
 			at = to
 			dir = (dir + Vector3(rng.randf_range(-0.5, 0.5), 0.1, rng.randf_range(-0.5, 0.5))).normalized()
 	st.generate_normals()
-	st.generate_tangents()
 	return st.commit()
 
 ## Thorns that come up through the floor: a glow and a trembling first, then the thing itself.
@@ -443,7 +442,7 @@ func _update_roots() -> void:
 	while _roots.size() < w.roots.size():
 		var n := Node3D.new()
 		add_child(n)
-		_mesh(_briar(_roots.size(), 2.4), Vector3.ZERO, Materials.stone("namaqualand_cliff_01", 0.8, Color(0.46, 0.34, 0.24), false, true), n)
+		_mesh(_briar(_roots.size(), 2.4), Vector3.ZERO, Materials.stone("rock_boulder_dry", 0.8, Color(0.46, 0.34, 0.24), false, true), n)
 		var ring := TorusMesh.new()
 		ring.inner_radius = 0.55; ring.outer_radius = 0.72; ring.rings = 40; ring.ring_segments = 6
 		_mesh(ring, Vector3.ZERO, CourseView.glow(Color(0.75, 1.0, 0.25), 3.0), n)

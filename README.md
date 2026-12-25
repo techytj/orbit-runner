@@ -1,6 +1,6 @@
 <p align="center"><img src="art/ui/logo.png" width="760" alt="Orbit Runner"></p>
 
-A 2.5D space platformer about a small star-born runner on a broken moon. Some of it is careful jumping, some of it is pure speed, and some of it is swinging round planets and letting go at the right moment. It's free, works offline and collects nothing.
+A 2.5D space platformer about a small star-born runner who puts five broken worlds back together. Some of it is careful jumping, some of it is pure speed, and some of it is swinging round planets and letting go at the right moment. It's free, works offline and collects nothing.
 
 ![Start screen](docs/title.jpg)
 
@@ -8,21 +8,21 @@ A 2.5D space platformer about a small star-born runner on a broken moon. Some of
 
 Get it for Windows, Fedora, Debian/Ubuntu or Arch from the [Releases page](https://github.com/techytj/orbit-runner/releases/latest). The install steps are there too.
 
-You need a graphics card with Vulkan (most from the last eight years or so) and about 550 MB of space. A controller is best, but the keyboard works for everything.
+You need a graphics card with Vulkan (most from the last eight years or so) and about 650 MB of space. A controller is best, but the keyboard works for everything.
 
 ## What's in it
 
-World 1, The Shattered Halo:
+Five worlds, forty levels. Each world has seven levels, the last one a boss, and a secret level that opens when you find every star.
 
 | | |
 |---|---|
-| ![First Light](docs/first-light.jpg) **First Light**: learn to run, jump and stomp | ![Ringway](docs/ringway.jpg) **Ringway**: loops, rails and speed |
-| ![Hollow Moon](docs/hollow-moon.jpg) **Hollow Moon**: caves, secrets and a hidden exit | ![Starfall Symphony](docs/starfall.jpg) **Starfall Symphony**: platforms that move to the beat |
-| ![The Magnetar](docs/magnetar.jpg) **The Magnetar**: a chase, then a boss | |
+| ![First Light](docs/first-light.jpg) **The Shattered Halo**: a broken moon and its falling ring | ![The Drowned Choir](docs/drowned-choir.jpg) **The Sunken Comet**: ice above, a sea below |
+| ![Brass Dawn](docs/brass-dawn.jpg) **The Clockwork Sun**: wheels, light and machinery | ![The Sleeping Giant](docs/sleeping-giant.jpg) **The Dreaming Grove**: a forest that only wakes at night |
+| ![The Devourer](docs/devourer.jpg) **The Event Horizon**: the edge of everything, and what lives there | ![An ending](docs/ending.jpg) Every world has its own ending |
 
-There are five medals to find in each level, best times to beat, power-ups, a creature you can ride, and two-player co-op.
+No two levels work the same way. One is climbed on ropes, one is a tower you flood and drain yourself, one is played on the back of a swimming ray, and in one an echo of you follows a second behind. You can't just run through them.
 
-This is an early version. It has one world so far.
+There are five stars to find in each level, times to beat, power-ups, a creature you can ride, and two-player co-op. You start with three lives, and every 100 small stars earns another. Lose them all and the level starts over. New to it? The tutorial teaches every move.
 
 ## Controls
 
@@ -59,7 +59,7 @@ You need Linux, Python 3 and [Godot 4.7.1](https://godotengine.org/download/arch
 
 | | |
 |---|---|
-| Go straight to a level (1 to 5) | `./play.sh -- --course=2` |
+| Go straight to a level (1 to 40) | `./play.sh -- --course=2` |
 | Watch a bot play it | `./play.sh -- --bot --course=1` |
 | Run every check | `tools/regress.sh` |
 | Take a picture without a window (needs gamescope) | `tools/shot.sh out.png 18.5` |

@@ -46,8 +46,8 @@ deb_() {
       "Recommends: mesa-vulkan-drivers | vulkan-driver, libpulse0, libfontconfig1" \
       "Maintainer: TechyTJ <https://github.com/techytj>" "Homepage: https://github.com/techytj/orbit-runner" \
       "Description: 2.5D space platformer with loops, slingshots and a boss" \
-      " Run, loop, stomp and slingshot across a shattered moon. A world of five levels" \
-      " with a boss, a hidden exit, original music and two-player co-op. Best with a" \
+      " Run, loop, stomp and slingshot through five broken worlds. Forty levels" \
+      " with five bosses, secret levels, original music and two-player co-op. Best with a" \
       " controller. Needs a graphics card with Vulkan." > /tmp/r/DEBIAN/control
     dpkg-deb --root-owner-group -Zxz -z1 --build /tmp/r "/dist/orbit-runner_${V}_amd64.deb"'
 }
