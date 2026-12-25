@@ -96,7 +96,7 @@ static func ringway() -> WorldSim:
 	c.open_start(Vector2(-12, 0), 9.0)
 	c.flat(40)
 	c.checkpoint(Vector2(6, 0))
-	c.sign_at(Vector2(12, 5.4), "The ring is falling apart. Keep moving, and pick your road")
+	c.sign_at(Vector2(12, 5.4), "The ring is full of forks. Pick your road")
 	c.creature("ride", Vector2(4, 0), 1.0)
 	c.dust_line(Vector2(10, 0.9), Vector2(26, 0.9), 8)
 	var x := 28.0
@@ -157,7 +157,6 @@ static func ringway() -> WorldSim:
 	x = c.at.x
 	c.checkpoint(Vector2(x - 40, c.at.y))
 	rings(c, [0, 2.6, 20, 2.6, 88, 2.6, 197, 2.6, 203, 2.6, 272, 8.8, 362, 2.8])
-	c.w.chase = {x = -34.0, from = 30.0, speed = 9.6, to = x - 46.0, rest = {x = 68.0, past = 130.0}}      # all the time he wants for his first loop
 	c.w.kill_y = -16.0
 	c.bend(60, 200, 50); c.bend(260, 400, -60)
 	return finish(c, 14.0)

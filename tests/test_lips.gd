@@ -75,23 +75,12 @@ func _init() -> void:
 				goes += 1
 				if p.pos.x < 134.0: bad += 1; print("FAIL Ringway from %.0f, running %s, hop %d: stuck at %s" % [from, dash, hop, p.pos])
 	print("PASS %d ways over the tower and past the loop tried" % goes)
-	# the fire gives him all the time he needs at his first loop, then comes on again without a leap
-	var r := Worlds.build(1)
-	r.creatures.clear()
-	var q := PlayerSim.new(r)
-	q.pos = Vector2(84, 0.5); q.spawn = q.pos
-	r.watch = 84.0; r.chase.x = 58.0
-	for t in 7200:
-		q.step(PlayerInput.new(), DT); r.step(DT)
-		q.events.clear(); r.events.clear()
-	if q.dead_t > 0.0 or q.deaths > 0 or r.chase.x > 70.0: bad += 1; print("FAIL the fire does not wait at the loop: it is at %.0f" % r.chase.x)
-	r.watch = 131.0
-	var leap := 0.0
-	for t in 240:
-		var x: float = r.chase.x
-		r.watch = 131.0; r.step(DT)
-		leap = maxf(leap, r.chase.x - x)
-	if r.chase.x < 80.0 or leap > 0.2: bad += 1; print("FAIL it should come on again smoothly: at %.0f, leapt %.2f" % [r.chase.x, leap])
-	print("PASS the fire waited a minute at the loop, then went to %.0f" % r.chase.x)
+	# a wall of light hunts him in two late levels only: never in a level where he is still learning
+	var hunted := []
+	for id in 40:
+		if not Worlds.build(id).chase.is_empty(): hunted.append(id)
+	for id: int in hunted:
+		if id < 24: bad += 1; print("FAIL level %d is hunted by the fire" % id)
+	print("PASS the fire is only in levels ", hunted)
 	print("ALL PASS" if bad == 0 else "FAILED")
 	quit(1 if bad else 0)

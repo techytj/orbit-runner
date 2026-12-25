@@ -13,7 +13,7 @@ Rules for every level:
 | | Level | Shape | Rule |
 |---|---|---|---|
 | 1 | First Light | a valley with three hills, any order | light three beacons; each one builds part of a bridge |
-| 2 | Ringway | a breaking road with forks | the ring falls apart behind you at its own pace |
+| 2 | Ringway | a breaking road with forks | every stretch forks: over, under, or straight through on the ram |
 | 3 | Hollow Moon | a deep shaft, top to bottom | fall from one small planet's pull to the next |
 | 4 | Skyhook | no ground at all | orbit rings and let go at the right moment |
 | 5 | Starfall Symphony | a stage that scrolls with the song | floors exist only on their beat |
