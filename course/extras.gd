@@ -293,7 +293,7 @@ var doors := {}      # level -> its door, for the show that reveals a hidden one
 
 func _portal(q: Dictionary, bronze: Material) -> void:
 	var way: bool = q.level >= Worlds.WAY
-	var t: Dictionary = Themes.get_look("dawn" if q.level == Worlds.WAY else Worlds.HUBS[q.level - Worlds.WAY] if way else Worlds.THEMES[q.level])
+	var t: Dictionary = Themes.get_look("dawn" if q.level in [Worlds.WAY, Worlds.MAP] else Worlds.HUBS[q.level - Worlds.WAY] if way else Worlds.THEMES[q.level])
 	var n := Node3D.new()
 	add_child(n)
 	n.position = path.to3(q.pos + Vector2(0, 2.2), -2.0)

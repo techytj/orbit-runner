@@ -47,7 +47,7 @@ func _run() -> void:
 	check("for World 2", await until(func() -> bool: return game.course == -2))
 	check("with all seven beams kept", int(Save.data.beams) == 0b1111111)
 	check("and he comes out by the rocket home", absf(game.player.pos.x - (-4.0)) < 6.0)
-	game.trip.arrive(Worlds.WAY)
+	game.trip.arrive(Worlds.MAP)
 	check("the landing ends with him on his feet", await until(func() -> bool: return not game.trip.busy) and game.hero.visible and game.trip.hero_at == Vector3.INF)
 	check("newer versions are recognised", Updates.newer("v0.10.0", "0.9.9") and Updates.newer("1.0", "0.9.0") and not Updates.newer("v0.9.0", "0.9.0") and not Updates.newer("0.8.9", "0.9.0"))
 	var u := Updates.new()

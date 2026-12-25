@@ -45,6 +45,7 @@ static func _taper(dd: float, wide: float, end: int) -> float:
 static func heights(c: Terrain.Chain) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	for i in c.seg_count():
+		if c.loops.any(func(l: Dictionary) -> bool: return c.cum[i] > l.u0 - 0.01 and c.cum[i + 1] < l.u1 + 0.01): continue      # drawn on its own
 		if absf(c.tangent(i).y) < 0.8:
 			if out.is_empty():
 				out.append(c.pts[i])

@@ -25,6 +25,12 @@ var _shot_mesh: SphereMesh
 
 static var built := 0.0      # how far the level being made has got, for the curtain
 
+## Drawn as if two metres nearer, so the front edge of a cliff never cuts it off.
+static func ahead(m: StandardMaterial3D) -> StandardMaterial3D:
+	m.use_z_clip_scale = true
+	m.z_clip_scale = 0.88
+	return m
+
 static func glow(c: Color, e := 2.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = c
@@ -44,6 +50,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span", "near"]:
 			if c.base < INF:
 				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
+				for l in c.loops: _chain(_hoop(c, l))
 			elif c.kind == "planet":
 				_planet(c)
 			else:
@@ -253,7 +260,7 @@ static func _star_mesh(r: float, col: Color) -> ArrayMesh:
 			for v: Vector3 in ([tip, a, b] if s > 0.0 else [tip, b, a]):
 				st.add_vertex(v)
 	st.generate_normals()
-	st.set_material(glow(col, 1.4))
+	st.set_material(ahead(glow(col, 1.4)))
 	return st.commit()
 
 func _platforming() -> void:
@@ -288,6 +295,7 @@ func _platforming() -> void:
 		n.add_child(a)
 		if (w.seen >> _medals.size()) & 1:      # caught on an earlier visit: only its ghost is left
 			var ghost := StandardMaterial3D.new()
+			ahead(ghost)
 			ghost.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 			ghost.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			ghost.albedo_color = Color(0.42, 0.58, 0.72, 0.30)
@@ -299,7 +307,9 @@ func _platforming() -> void:
 		a.mesh = _star_mesh(0.62, Color(0.45, 1.0, 0.92))
 		var ring := TorusMesh.new()
 		ring.inner_radius = 0.72; ring.outer_radius = 0.84
-		ring.material = CreatureView.mat("gold", Color(1.0, 0.72, 0.28), 0.25, 0.5, 0.8)
+		var gold: Material = CreatureView.mat("gold", Color(1.0, 0.72, 0.28), 0.25, 0.5, 0.8).duplicate()
+		if gold is StandardMaterial3D: ahead(gold)
+		ring.material = gold
 		var r := MeshInstance3D.new()
 		r.mesh = ring
 		r.rotation.x = PI / 2.0
@@ -342,6 +352,15 @@ func _quad(st: SurfaceTool, p: Array, n: Array, uv: Array, col: Color) -> void:
 	for i in order:
 		st.set_normal(n[i]); st.set_uv(uv[i]); st.set_color(col)
 		st.add_vertex(p[i])
+
+## The part of a road that goes round, as a stone track of its own.
+func _hoop(c: Terrain.Chain, l: Dictionary) -> Terrain.Chain:
+	var h := Terrain.Chain.new()
+	for i in c.pts.size():
+		if c.cum[i] < l.u0 - 0.01 or c.cum[i] > l.u1 + 0.01: continue
+		h.pts.append(c.pts[i]); h.z.append(c.z[i]); h.half.append(1.5)
+	h.finish()
+	return h
 
 func _chain(c: Terrain.Chain) -> void:
 	var st := SurfaceTool.new()

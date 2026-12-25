@@ -39,6 +39,7 @@ func open_start(p: Vector2, depth := 16.0) -> void:
 	flat(44)
 	hill(22, -13.5)
 	w.fences.append({x = p.x + 1.0, dir = -1.0, y0 = p.y - 20.0, y1 = p.y + 26.0})
+	if p.x < -20.0: w.start = p + Vector2(12, 0.5)      # a long way in: he starts at the beginning of it, before the sign
 
 ## The way out, the other way round.
 func open_end(depth := 16.0) -> void:

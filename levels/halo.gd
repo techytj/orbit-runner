@@ -26,22 +26,28 @@ static func arc(c: Course, o: Vector2, r: float, from: float, to: float, n: int)
 ## 1. A valley with three heights in it, in any order. Each beacon lights one span of the bridge out.
 static func first_light() -> WorldSim:
 	var c := Course.new()
-	c.open_start(Vector2(-12, 0))
-	c.flat(142)
-	c.checkpoint(Vector2(44, 0))
-	c.sign_at(Vector2(38, 5.6), "Light the three beacons to build the bridge")
+	c.open_start(Vector2(-66, 0))
+	# an open meadow first: room to run, a low rise, a prize, one easy creature
+	c.flat(18); c.hill(12, 1.8); c.flat(7); c.hill(12, -1.8); c.flat(147)
+	c.w.start = Vector2(-56, 0.5)
+	c.dust_line(Vector2(-51, 0.9), Vector2(-46, 0.9), 4)
+	arc(c, Vector2(-32.5, 1.8), 4.0, 160, 20, 7)
+	c.row(Vector2(-19, 3.0), "b?b")
+	c.creature("trundler", Vector2(-10, 0))
+	c.checkpoint(Vector2(-1, 0)); c.checkpoint(Vector2(44, 0))
+	c.sign_at(Vector2(-3, 5.6), "Light the three beacons to build the bridge")
 	c.dust_line(Vector2(-6, 0.9), Vector2(34, 0.9), 14)
 	c.creature("trundler", Vector2(30, 0)); c.creature("trundler", Vector2(74, 0)); c.creature("shellback", Vector2(82, 0))
 	c.row(Vector2(37, 3.0), "bPb")
-	# the broken stair, to the left
-	c.block(Vector2(20, 0), Vector2(4, 2.4)); c.block(Vector2(14.5, 0), Vector2(4, 5.0)); c.block(Vector2(4, 0), Vector2(5, 7.4))
-	c.creature("trundler", Vector2(7, 7.4))
-	c.crumble(Vector2(10.4, 9.6), 2.8); c.crumble(Vector2(15.4, 11.6), 2.8)
-	c.hazard_move(Vector2(13.6, 13.0), Vector2(13.6, 17.4), 2.6)
-	c.platform(Vector2(6, 14.2), 5.0)
-	c.key(Vector2(8, 14.2), "dawn")
-	c.dust_line(Vector2(20.5, 3.4), Vector2(5, 8.6), 9)
-	c.medal(Vector2(1.0, 17.6))                   # up and back from the beacon
+	# the broken stair: ledges up to the right, then back over your own head. The valley runs on beneath them
+	c.platform(Vector2(6, 2.6), 4.0); c.platform(Vector2(12, 5.2), 4.0); c.platform(Vector2(18.5, 7.8), 5.5)
+	c.creature("trundler", Vector2(21, 7.8))
+	c.crumble(Vector2(14.2, 10.0), 2.8); c.crumble(Vector2(9.4, 12.0), 2.8)
+	c.hazard_move(Vector2(13.2, 13.4), Vector2(13.2, 17.6), 2.6)
+	c.platform(Vector2(2, 14.4), 5.0)
+	c.key(Vector2(4.4, 14.4), "dawn")
+	c.dust_line(Vector2(7, 3.6), Vector2(20, 8.8), 9)
+	c.medal(Vector2(-1.6, 17.6), Vector2(5.6, 14.4))      # out past the beacon
 	# the chimney, in the middle
 	c.block(Vector2(54, 3.0), Vector2(3.4, 14.6)); c.block(Vector2(61.6, 3.0), Vector2(3.4, 14.6))
 	c.hazard(Vector2(57.3, 9.0), 0.5); c.hazard(Vector2(61.3, 13.4), 0.5)
@@ -76,10 +82,11 @@ static func first_light() -> WorldSim:
 	c.door(Vector2(191, 0), Vector2(1.4, 20), "dawn", 3)
 	c.row(Vector2(182, 4.6), "??"); c.medal(Vector2(183.2, 9.0))
 	c.flat(24)
-	rings(c, [22, 5, 75, 3.4, 86, 3.4, 141, 4.4, 184, 3, 2, 3.4])
+	rings(c, [-41, 3.6, 28, 4.4, 75, 3.4, 86, 3.4, 141, 4.4, 184, 3])
 	c.w.kill_y = -20.0
-	c.via(Vector2(63.3, 18.2), "dawn", 1); c.via(Vector2(69, 0.5)); c.via(Vector2(120.4, 17.8), "dawn", 2); c.via(Vector2(69, 0.5)); c.via(Vector2(44, 0.5)); c.via(Vector2(22, 2.9)); c.via(Vector2(6, 7.9)); c.via(Vector2(8, 14.8), "dawn", 3)
-	c.via(Vector2(44, 0.5)); c.via(Vector2(69, 0.5)); c.via(Vector2(124, 0.5)); c.via(Vector2(148, 2.7)); c.via(Vector2(178, 0.5))
+	c.via(Vector2(-32, 2.3)); c.via(Vector2(8, 3.1)); c.via(Vector2(21, 8.3)); c.via(Vector2(4.4, 15.0), "dawn", 1); c.via(Vector2(44, 0.5))
+	c.via(Vector2(63.3, 18.2), "dawn", 2); c.via(Vector2(69, 0.5)); c.via(Vector2(120.4, 17.8), "dawn", 3)
+	c.via(Vector2(124, 0.5)); c.via(Vector2(148, 2.7)); c.via(Vector2(178, 0.5))
 	c.bend(20, 110, 34); c.bend(128, 190, -30)
 	return finish(c, 14.0)
 
@@ -103,11 +110,12 @@ static func ringway() -> WorldSim:
 	c.gap(5, 1.5); c.flat(26)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 20, 0))
-	# two: a wall of brick, low road rolled through, high road climbed
+	# two: a wall of brick, the ram goes through it, anyone else hops over
 	for j in 3: c.row(Vector2(x - 8, j * 1.2), "b")
-	c.block(Vector2(x - 8.6, 3.6), Vector2(2.4, 3.4))
-	c.steps(Vector2(x, 0), [-13.4, 2.8, 3.4, -9, 9.6, 5])
-	c.medal(Vector2(x - 6.5, 12.4))
+	c.block(Vector2(x - 8.6, 3.6), Vector2(2.4, 1.6))
+	c.sign_at(Vector2(x - 14, 8.0), "Over the top, or straight through on the ram")
+	c.steps(Vector2(x, 0), [-13.6, 2.6, 3.8, -6.6, 8.0, 4])      # two easy hops up and over; the star is one more
+	c.medal(Vector2(x - 4.6, 11.0))
 	c.booster(Vector2(x - 2, 0), 24.0)
 	c.loop(6.0)
 	c.flat(16)
@@ -326,7 +334,7 @@ static func observatory() -> WorldSim:
 	c.steps(Vector2(0, 0), [8, 2.8, 4, 14, 5.2, 4, 20, 2.8, 4])
 	c.hazard_move(Vector2(13, 3.4), Vector2(13, 8.0), 2.0); c.hazard_move(Vector2(19, 8.0), Vector2(19, 3.4), 2.0)
 	c.door(Vector2(31, 0), Vector2(T, 5.0), "gate1")
-	c.medal(Vector2(16, 9.2))
+	c.medal(Vector2(16, 9.2), Vector2(2, 0))
 	c.dust_line(Vector2(9, 4), Vector2(23, 4), 8, 0.6)
 	# the stairwell: two lifts that one lever sends opposite ways
 	c.checkpoint(Vector2(36, 0))

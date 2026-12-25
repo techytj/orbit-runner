@@ -27,6 +27,7 @@ var fx: Bursts
 var bye: Farewell
 var joy: Triumph
 var tale: Epilogue
+var _home := 0           # the world the star map opens on
 var stage: Tale      # the ending being played, if one is
 var pace := Pace.new()        # draws as fast as it can, and keeps it above sixty
 var trip: Voyage             # rockets and beams, in a world's square
@@ -168,13 +169,16 @@ func _ready() -> void:
 	hud = Hud.new()
 	add_child(hud)
 	quick = quick or _shot != "" or _bench > 0.0 or DisplayServer.get_name() == "headless" and not curtained
+	if not quick and course == -1:      # every game begins among the stars, looking at the furthest world he has reached
+		course = Atlas.ID
+		for i in Worlds.WORLDS: _home = i if Worlds.open(i) else _home
 	curtain = Curtain.new()
 	add_child(curtain)
 	if not quick: curtain.begin()
 	hud.restart.connect(func() -> void:
 		if quick: _start()
 		else: _go(course))
-	hud.go_hub.connect(func() -> void: _from = course; _go(-1 - Worlds.world(course)))
+	hud.go_hub.connect(func() -> void: _from = course; _go(Atlas.ID if course == Worlds.TUTORIAL else -1 - Worlds.world(course)))
 	hud.changed.connect(_settings)
 	hud.begun.connect(func() -> void: cam.on_stage = false)
 	hud.two = two
@@ -221,6 +225,9 @@ func _ready() -> void:
 		hud.fresh(15)
 		world.medals[4].taken = true
 		_starred()
+	if _screen == "titleset":      # settings, opened from the title
+		hud.intro()
+		hud._show(hud._set_box)
 	if _screen in ["pause", "settings"]:
 		hud._pause.show()
 		hud._show(hud._main_box if _screen == "pause" else hud._set_box)
@@ -258,10 +265,10 @@ func _open_up() -> void:
 	Materials.cells()
 	Materials.noise()      # generated textures must be started on the main thread
 	await _load_level(true)
-	if course < 0 and not bot:
+	if (course < 0 or Atlas.is_map(course)) and not bot:
 		hud.intro()
 		cam.stage = 1.0
-		cam.on_stage = true
+		cam.on_stage = course < 0
 	await _settle()
 	curtain.ringed.connect(func() -> void: sfx.play(&"reborn"), CONNECT_ONE_SHOT)
 	await _raise()
@@ -329,7 +336,7 @@ func _next() -> void:
 	elif course == Worlds.TUTORIAL: _from = 0
 	elif Worlds.is_secret(course) or not Worlds.is_level(course): _from = course
 	else: _from = course + 1
-	_go(-1 - home)
+	_go(Atlas.ID if course == Worlds.TUTORIAL else -1 - home)
 
 func _settings() -> void:
 	var set: Dictionary = Save.data.settings
@@ -439,12 +446,13 @@ func _play_ending() -> void:
 	tale.hide()
 	tale.on = false
 	_sky.set_shader_parameter("space", 0.0)
-	if not Tale.is_tale(course): return
+	hud.in_map = Atlas.is_map(course)
+	if not Tale.is_tale(course) and not hud.in_map: return
 	for i in 240: player.step(PlayerInput.new(), 1.0 / 120.0)      # let him land
 	hero.remember()
-	stage = Tale.new()
+	stage = Atlas.new() if hud.in_map else Tale.new()
 	add_child(stage)
-	stage.setup(path, Worlds.world(course), hero)
+	stage.setup(path, _home if hud.in_map else Worlds.world(course), hero)
 	stage.sound = sfx
 	stage.shake = cam.bump
 	stage.space = func(out: bool) -> void:
@@ -454,11 +462,22 @@ func _play_ending() -> void:
 	_sky.set_shader_parameter("giant_size", 0.0001)
 	_sky.set_shader_parameter("hole", 0.0)
 	_lens.dof_blur_far_enabled = false
+	if stage is Atlas:
+		stage.space.call(true)
+		(stage as Atlas).chosen.connect(_arrive)
+		return
 	tale.begin(Worlds.world(course), stage)
 
 func _direct(dt: float) -> void:
-	if tale.on and not _held() and Input.is_action_just_pressed("jump"): tale.next()
-	tale.update(dt)
+	if stage is Atlas:
+		var map := stage as Atlas
+		map.pad = hud.pad
+		map.rouse(not hud.waiting and not loading)
+		if _screen == "fly" and map._go < 0.0: map.pick()      # pictures of the flight, _shot_at seconds in
+		map.step(dt)
+	else:
+		if tale.on and not _held() and Input.is_action_just_pressed("jump"): tale.next()
+		tale.update(dt)
 	hero.force = stage.hero_pose if _pose == "" else _pose
 	hero.visible = not stage.hide_hero
 	if stage.hero_at != Vector3.INF: hero.global_position = stage.hero_at
@@ -657,9 +676,20 @@ func _read() -> PlayerInput:
 
 ## The rocket is on its way up: change worlds behind the curtain.
 func _fly(level: int) -> void:
-	_from = Worlds.WAY + Worlds.world(course)
+	if level == Worlds.MAP:
+		_home = Worlds.world(course)
+		_go(Atlas.ID)
+		return
+	_from = Worlds.MAP
 	_flown = _from
 	_go(-1 - (level - Worlds.WAY))
+
+## Across the star map to a world: he lands by the rocket that brought him.
+func _arrive(which: int) -> void:
+	_home = which
+	_from = Worlds.MAP
+	_flown = Worlds.MAP
+	_go(-1 - which)
 
 func _tick(dt: float) -> void:
 	hero.remember()
@@ -870,6 +900,7 @@ func _process(dt: float) -> void:
 		if _shot != "" and trip.busy:      # pictures keep the show in step with their own clock
 			pace = _played - _seen_at
 			_seen_at = _played
+		trip.quiet = not hud._pause.visible
 		trip.update(pace, cam, hero.draw_pos.x, hero.global_position)
 		if trip.busy and trip.film > 0.5 and Input.is_action_just_pressed("jump"): trip.skip()
 		if trip.busy and trip.hero_at != Vector3.INF: hero.global_position = trip.hero_at

@@ -19,6 +19,7 @@ const ALL := 40
 const STARS := LEVELS * 5
 const TUTORIAL := 102
 const GALLERY := 110
+const MAP := 1100      # a rocket back to the star map
 const WAY := 1000      # a door that leads to another world's hub: WAY + world
 
 static func is_level(i: int) -> bool:
@@ -42,6 +43,7 @@ static func name(i: int) -> String:
 	if i < 0: return NAMES[-1 - i]
 	if i == TUTORIAL: return "Learn the moves"
 	if Tale.is_tale(i): return NAMES[world(i)]
+	if i == Atlas.ID: return "The Star Map"
 	if i >= ALL: return "Practice"
 	return _names(i / PER)[i % PER]
 
@@ -61,7 +63,7 @@ static func build(i: int) -> WorldSim:
 	if i < 0: return hub(-1 - i)
 	if i == TUTORIAL: return School.build()
 	if i == GALLERY: return Gallery.build()
-	if Tale.is_tale(i): return Tale.stage(world(i))
+	if Tale.is_tale(i) or i == Atlas.ID: return Tale.stage(0 if i == Atlas.ID else world(i))
 	if i >= ALL: return PlatformCourse.build() if i == 100 else TestCourse.build()
 	var w: WorldSim
 	match i / PER:
@@ -71,6 +73,7 @@ static func build(i: int) -> WorldSim:
 		3: w = Grove.build(i % PER)
 		_: w = Brink.build(i % PER)
 	w.theme = THEMES[i]
+	Tidy.stars(w)
 	if not w.swell.is_empty(): w.pull = w.swell.low      # as it is at the first moment
 	return w
 
@@ -78,6 +81,7 @@ static func build(i: int) -> WorldSim:
 static func track(i: int) -> String:
 	if i < 0: return HUBS[-1 - i]
 	if Tale.is_tale(i): return HUBS[world(i) + 1] if world(i) < WORLDS - 1 else "outro"
+	if i == Atlas.ID: return "first"
 	if i >= ALL: return "gold" if i == 101 else "dawn"
 	var t := THEMES[i]
 	return {"skyhook": "wind", "lens": "loom", "farside": "hollow", "thaw": "ember", "rays": "frost", "tail": "comet", "balance": "sun", "orrery": "loom", "eclipse": "engine",
@@ -132,7 +136,7 @@ static func make_hub(which: int, unlocked: int, secret := false, onward := false
 		c.w.portals.append({pos = Vector2(xs[i], y + 0.45), level = which * PER + i, open = i < unlocked})
 	c.w.portals.append({pos = Vector2(60.5, 13.45), level = which * PER + LEVELS, open = secret, hidden = true})
 	if not last: c.w.portals.append({pos = Vector2(156.0, 0.45), level = WAY + which + 1, open = onward})
-	if which > 0: c.w.portals.append({pos = Vector2(-4.0, 0.45), level = WAY + which - 1, open = true})
+	c.w.portals.append({pos = Vector2(-4.0, 0.45), level = MAP, open = true})
 	c.bend(20, 120, -40 if which % 2 else 40)
 	c.w.kill_y = -14.0
 	c.w.theme = ["dawn", "comet", "sun", "grove", "brink"][which]
@@ -141,4 +145,4 @@ static func make_hub(which: int, unlocked: int, secret := false, onward := false
 
 ## What to call the place a door leads to.
 static func door(level: int) -> String:
-	return NAMES[level - WAY] if level >= WAY else name(level)
+	return "The Star Map" if level == MAP else NAMES[level - WAY] if level >= WAY else name(level)

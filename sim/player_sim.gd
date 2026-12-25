@@ -26,6 +26,7 @@ const SLOPE_UP := 0.28
 const SLOPE_DOWN := 0.72
 const ROLL_UP := 0.26
 const ROLL_DOWN := 1.15
+const LOOP_SPEED := 16.5      # slower than this and he walks past a loop, not into it
 const STICK_SPEED := 6.0       # slower than this upside down and you fall
 const CORNER := deg_to_rad(35.0)
 const WALLRUN_SPEED := 10.5
@@ -518,6 +519,9 @@ func _ride(dist: float, inp: PlayerInput) -> void:
 			_leave(v)
 			_coyote = COYOTE
 			return
+		for l in c.loops:      # too slow to get round: walk on past the foot of it
+			if absf(gs) < LOOP_SPEED and (dir > 0.0 and i < c.seg_at(l.u0 + 0.01) and j >= c.seg_at(l.u0 + 0.01) and j < c.seg_at(l.u1 + 0.01) or dir < 0.0 and i >= c.seg_at(l.u1 + 0.01) and j < c.seg_at(l.u1 + 0.01)):
+				j = c.seg_at(l.u1 + 0.01) if dir > 0.0 else c.seg_at(l.u0 + 0.01) - 1
 		i = j
 		u = c.cum[i] + (0.0001 if dir > 0.0 else c.cum[i + 1] - c.cum[i] - 0.0001)
 	var before := pos

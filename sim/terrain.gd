@@ -119,11 +119,7 @@ func contacts(p: Vector2, r: float, sides: PackedInt32Array, skip_chain := -1) -
 			if seen.has(key):
 				continue
 			seen[key] = true
-			if not c.loops.is_empty():
-				var h := loop_half(c, i)
-				# before a loop its far half is open; after it, its near half is
-				if h[0] != 0 and h[0] != sides[h[1]] + 1:
-					continue
+			if not c.loops.is_empty() and loop_half(c, i)[0] != 0: continue      # a loop only holds whoever rides into it at speed
 			out.append({chain = ci, seg = i, n = n, d = d, u = c.cum[i] + clampf(t, 0.0, 1.0) * sqrt(len_sq)})
 	return out
 

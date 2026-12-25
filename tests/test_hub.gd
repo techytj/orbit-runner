@@ -7,7 +7,7 @@ func _init() -> void:
 		var w := Worlds.make_hub(k[0], n)
 		var open := 0
 		for q in w.portals: open += 1 if q.open and q.level < Worlds.WAY else 0
-		var fine: bool = w.reach() < 1000.0 and w.portals.size() == (9 if k[0] in [0, 4] else 10) and open == n
+		var fine: bool = w.reach() < 1000.0 and w.portals.size() == (9 if k[0] == 4 else 10) and open == n
 		print("PASS" if fine else "FAIL", " square ", k[0] + 1, " with ", n, " open: reach ", w.reach(), ", doors open ", open)
 		ok = ok and fine
 	for j in Worlds.WORLDS * Worlds.LEVELS:      # start two metres short of each door, walk to it, press down

@@ -58,6 +58,8 @@ var _set_box: VBoxContainer
 var _fade: ColorRect
 var _intro: Control
 var _logo: TextureRect
+var in_map := false      # out on the star map
+var _under: Label      # the line below the logo
 var _play_box: VBoxContainer
 var busy := false         # the curtain is moving: nothing can be pressed
 var hush := false         # clear the screen while he is dying
@@ -187,7 +189,8 @@ func _ready() -> void:
 	_logo = Curtain.logo_node()
 	_intro.add_child(_logo)
 	var sub := _label(26, Control.PRESET_CENTER_TOP, Vector2(0, 372), C, _intro, 600)
-	sub.text = "T H E   S H A T T E R E D   H A L O"
+	_under = sub
+	sub.text = "F I V E   B R O K E N   W O R L D S"
 	sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
 	_intro.hide()
 	move_child(_intro, _pause.get_index())      # the menu sits on top of the shading
@@ -462,9 +465,10 @@ func _play(sure := false) -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	begun.emit()
 
-## On the title screen the menus sit lower, under the logo.
+## On the title screen the short menus sit lower, under the logo. Settings is a long list: it keeps
+## the middle of the screen, and the logo makes way for it.
 func _lower(by: float) -> void:
-	for b: Control in [_play_box, _set_box, _ask_box]:
+	for b: Control in [_play_box, _ask_box]:
 		b.offset_top = by
 		b.offset_bottom = by
 
@@ -532,7 +536,9 @@ func toggle_pause() -> void:
 	get_tree().paused = _pause.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if _pause.visible else Input.MOUSE_MODE_HIDDEN
 	if _pause.visible:
-		(_main_box.get_child(3) as Button).visible = not in_hub
+		(_main_box.get_child(3) as Button).visible = not in_hub and not in_map
+		(_main_box.get_child(2) as Button).visible = not in_map
+		_two_button.visible = not in_map
 		(_main_box.get_child(3) as Button).text = "Leave the lesson" if teaching else "Leave the level"
 		_skip_button.visible = teaching
 		_show(_main_box)
@@ -617,10 +623,13 @@ func _process(dt: float) -> void:
 	_wait_t += dt
 	if _pause.visible:
 		if not waiting: Mixer.muffle(0.75, dt)      # the world goes on behind a door
+		else: _pause.color.a = move_toward(_pause.color.a, 0.72 if _set_box.visible else 0.0, dt * 4.0)
 		if _news.text != news.text: _news.text = news.text
 		_foot.text = ("A  Choose" if pad else "Enter  Choose") + ("" if _play_box.visible else "      B  Back" if pad else "      Esc  Back") + ("      ‹ ›  Change" if _set_box.visible else "")
 		_steer(dt)
 	if _intro.visible:
+		_logo.visible = not _set_box.visible
+		_under.visible = _logo.visible
 		var at := Curtain.logo_box(_intro.size)
 		_logo.position = at.position
 		_logo.size = at.size
@@ -692,7 +701,7 @@ func update(p: PlayerSim, secs: float) -> void:
 			var best := Save.level(q.level)
 			var name := Worlds.door(q.level)
 			if q.level < Worlds.ALL: name = "World %d-%s   %s" % [q.level / Worlds.PER + 1, "Secret" if Worlds.is_secret(q.level) else str(q.level % Worlds.PER + 1), name]
-			elif q.level >= Worlds.WAY: name = "World %d   %s" % [q.level - Worlds.WAY + 1, name]
+			elif q.level >= Worlds.WAY and q.level != Worlds.MAP: name = "World %d   %s" % [q.level - Worlds.WAY + 1, name]
 			var home := Worlds.world(q.level) if q.level < Worlds.WAY else 0
 			if q.open and q.level >= Worlds.WAY: _hint.text = name + "\nPress %s to climb in" % ("Down" if pad else "↓")
 			elif q.open: _hint.text = name + "\nPress %s to enter" % ("Down" if pad else "↓") + ("     Best %s" % clock(best.time) if best.has("time") else "")

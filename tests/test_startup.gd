@@ -31,7 +31,7 @@ func _run() -> void:
 	check("the opening shows at once, before anything is loaded", game.curtain.visible and game.player == null)
 	await press(JOY_BUTTON_A)
 	var t: float = await until(func() -> bool: return not game.curtain.busy)
-	check("it ends on the start menu", game.hud.waiting and on() == "Play" and game.course == -1, "%.1f s, %s" % [t, on()])
+	check("it ends on the start menu", game.hud.waiting and on() == "Play" and game.course == Atlas.ID, "%.1f s, %s" % [t, on()])
 	check("pressing A during the opening does not press Play", game.hud.waiting)
 	for i in 2: await press(JOY_BUTTON_DPAD_DOWN)
 	check("d-pad moves to Settings", on() == "Settings", on())
@@ -45,7 +45,28 @@ func _run() -> void:
 	for i in 2: await press(JOY_BUTTON_DPAD_UP)
 	await press(JOY_BUTTON_A)
 	for i in 10: await physics_frame
-	check("Play begins, without a jump", not game.hud.waiting and not game.hud._pause.visible and game.player.mode == PlayerSim.GROUND)
+	var map: Atlas = game.stage
+	check("Play opens the star map, and the same press picks nothing", not game.hud.waiting and not game.hud._pause.visible and map.awake and map._go < 0.0 and map.at == 0)
+	check("only World 1 is open", str(map._open) == "[true, false, false, false, false]", str(map._open))
+	for i in 15: await physics_frame
+	await press(JOY_BUTTON_DPAD_RIGHT)
+	check("right looks at World 2", map.at == 1, str(map.at))
+	await press(JOY_BUTTON_A)
+	check("a locked world only shakes its shield", map._go < 0.0 and map._hit[1] > 0.0)
+	await press(JOY_BUTTON_START)
+	check("the map can be paused", paused and on() == "Resume")
+	check("with only what makes sense there", not (game.hud._main_box.get_child(2) as Button).visible and not (game.hud._main_box.get_child(3) as Button).visible)
+	await press(JOY_BUTTON_B)
+	await press(JOY_BUTTON_DPAD_LEFT)
+	for i in 30: await process_frame
+	await press(JOY_BUTTON_A)
+	check("A sends the rocket to World 1", map._go >= 0.0 and map.at == 0)
+	await until(func() -> bool: return game.course == -1 and not game.curtain.busy, 25.0)
+	check("he lands there", game.course == -1 and absf(game.player.pos.x + 4.0) < 6.0, "%d at %s" % [game.course, game.player.pos])
+	check("and is let go", await until(func() -> bool: return not game.trip.busy, 12.0) < 11.0 and game.hero.visible)
+	game._fly(Worlds.MAP)
+	await until(func() -> bool: return game.course == Atlas.ID and not game.curtain.busy, 25.0)
+	check("the rocket there leads back to the map", game.stage is Atlas and (game.stage as Atlas).awake and (game.stage as Atlas).at == 0)
 	for to: int in [0, 3, -1]:
 		game._go(to)
 		await until(func() -> bool: return game.loading, 3.0)

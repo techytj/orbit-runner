@@ -1,5 +1,5 @@
 extends SceneTree
-## No road in any level ends in an upright wall at the lip of a gap, no land has its underside above
+## The first moments of every level are kind: standing still is safe, and no road in any level ends in an upright wall at the lip of a gap, no land has its underside above
 ## its own surface, and the first gap of Ringway clears with an ordinary press, walking or running.
 const DT := 1.0 / 120.0
 func _init() -> void:
@@ -16,6 +16,25 @@ func _init() -> void:
 			for k in range(1, n - 1):
 				if c.pts[k].y < c.base - 0.01: bad += 1; print("FAIL %s: land upside down at %s" % [w.name, c.pts[k]]); break
 	print("PASS looked along the roads of %d levels" % Worlds.ALL)
+	for l in Worlds.ALL:      # nobody is hurt, or dropped, for standing still at the start
+		var w := Worlds.build(l)
+		var p := PlayerSim.new(w)
+		var from := p.pos
+		for t in 1200:
+			p.step(PlayerInput.new(), DT); w.step(DT)
+			p.events.clear(); w.events.clear()
+			if p.dead_t > 0.0 or p.deaths > 0 or p.pos.distance_to(from) > 3.0:
+				bad += 1; print("FAIL %s: standing still at the start, %s after %.1f s at %s" % [w.name, p.cause if p.dead_t > 0.0 else &"moved", t * DT, p.pos]); break
+		for q in w.signs:
+			if q.pos.x < from.x - 1.0 and w.way.is_empty(): bad += 1; print("FAIL %s: he starts past its sign" % w.name); break
+	print("PASS waited ten seconds at the start of each")
+	for l in Worlds.ALL:      # no star, small or big, is cut off by rock
+		var w := Worlds.build(l)
+		var stone := Tidy.rock(w)
+		for d in w.dust + w.medals:
+			if Tidy.room(stone, d.pos) < Tidy.CUT: bad += 1; print("FAIL %s: a star in the rock at %s" % [w.name, d.pos])
+		if w.dust.size() < 100: bad += 1; print("FAIL %s: only %d small stars" % [w.name, w.dust.size()])
+	print("PASS looked at every star")
 	var over := 0
 	for dash in [false, true]:
 		for hold in [18, 40]:
@@ -35,5 +54,26 @@ func _init() -> void:
 				if p.dead_t <= 0.0 and p.pos.x > 32.0: over += 1
 				else: bad += 1; print("FAIL Ringway's first gap, from %.1f, running %s, held %d: got to %s" % [off, dash, hold, p.pos])
 	print("%d of 8 ordinary jumps clear Ringway's first gap" % over)
+	# Ringway, on foot: over the brick tower with two plain jumps, then past the loop however he hops about
+	var goes := 0
+	for dash in [false, true]:
+		for hop in [0, 60, 90, 130]:
+			for from in [84.0, 98.6, 107.0, 113.0]:
+				var w := Worlds.build(1)
+				w.creatures.clear(); w.chase = {}
+				var p := PlayerSim.new(w)
+				p.pos = Vector2(from, 0.5); p.spawn = p.pos
+				var t := 0
+				while t < 2400 and p.pos.x < 134.0 and p.dead_t <= 0.0:
+					var inp := PlayerInput.new()
+					inp.x = 1.0; inp.dash = dash and p.pos.x > 98.0
+					if p.pos.x < 98.0: inp.jump = p.pos.x > 88.2 and p.pos.x < 90.5 or p.pos.x > 93.7 and p.pos.x < 95.3
+					elif hop > 0: inp.jump = t % hop < 30
+					p.step(inp, DT); w.step(DT)
+					p.events.clear(); w.events.clear()
+					t += 1
+				goes += 1
+				if p.pos.x < 134.0: bad += 1; print("FAIL Ringway from %.0f, running %s, hop %d: stuck at %s" % [from, dash, hop, p.pos])
+	print("PASS %d ways over the tower and past the loop tried" % goes)
 	print("ALL PASS" if bad == 0 else "FAILED")
 	quit(1 if bad else 0)

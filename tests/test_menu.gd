@@ -114,5 +114,19 @@ func _run() -> void:
 	check("Esc goes back one step", paused and game.hud._main_box.visible)
 	await key(KEY_ESCAPE)
 	check("and then to the game", not paused)
+	root.size = Vector2i(1920, 1080)
+	# nothing in any menu sits on anything else, on the title screen or in a level
+	for title: bool in [false, true]:
+		if title: game.hud.intro()
+		else: game.hud._pause.show()
+		for box: VBoxContainer in [game.hud._main_box, game.hud._set_box, game.hud._play_box, game.hud._ask_box]:
+			if title and box == game.hud._main_box or not title and box in [game.hud._play_box, game.hud._ask_box]: continue
+			game.hud._show(box)
+			for i in 4: await process_frame
+			var r := box.get_global_rect()
+			var under: Rect2 = game.hud._foot.get_global_rect()
+			var logo: Rect2 = game.hud._logo.get_global_rect()
+			var clear: bool = r.end.y < under.position.y - 8.0 and r.position.y > 8.0 and not (title and game.hud._logo.visible and logo.intersects(r))
+			check("%s menu %d has room" % ["title" if title else "level", box.get_index()], clear, "%.0f to %.0f, hints at %.0f" % [r.position.y, r.end.y, under.position.y])
 	print("ALL PASS" if ok else "FAILED")
 	quit(0 if ok else 1)
