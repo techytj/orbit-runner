@@ -135,7 +135,17 @@ func _rocket(q: Dictionary) -> Dictionary:
 		var band := TorusMesh.new()
 		band.inner_radius = hull[i].x - 0.05; band.outer_radius = hull[i].x + 0.06; band.rings = 56
 		_mesh(band, Vector3(0, hull[i].y, 0), gold, r)
-	_mesh(lathe(PackedVector2Array([Vector2(0.62, -0.42), Vector2(0.50, -0.16), Vector2(0.42, 0.06)])), Vector3.ZERO, _paint(Color(0.16, 0.16, 0.20), 0.35, 0.9), r)
+	# the stern is closed: a plate across the hull, a nozzle with an inside, and the hot core up in it
+	var steel := _paint(Color(0.16, 0.16, 0.20), 0.35, 0.9)
+	var bell := steel.duplicate() as StandardMaterial3D
+	bell.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mesh(lathe(PackedVector2Array([Vector2(0.62, -0.42), Vector2(0.50, -0.16), Vector2(0.42, 0.06)])), Vector3.ZERO, bell, r)
+	var plate := CylinderMesh.new()
+	plate.top_radius = hull[0].x + 0.01; plate.bottom_radius = hull[0].x - 0.03; plate.height = 0.08; plate.radial_segments = 40
+	_mesh(plate, Vector3(0, 0.02, 0), steel, r)
+	var core := CylinderMesh.new()
+	core.top_radius = 0.40; core.bottom_radius = 0.40; core.height = 0.04; core.radial_segments = 32
+	_mesh(core, Vector3(0, -0.06, 0), CourseView.glow(Color(1.0, 0.52, 0.18), 1.6), r)
 	var tip := SphereMesh.new()
 	tip.radius = 0.09; tip.height = 0.18
 	_mesh(tip, Vector3(0, 4.36, 0), CourseView.glow(Color(1.0, 0.80, 0.42), 3.0), r)
