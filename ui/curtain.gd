@@ -1,10 +1,10 @@
 class_name Curtain
 extends CanvasLayer
-## The opening of the game, and the moment between levels. A star flies once round a planet
-## while things load, drawing its ring; then the night sky opens on to the next place.
+## The opening of the game, and the moment between levels. The sun comes up over a planet while a star
+## flies once round it, laying down its ring as things load; then the night opens on to the next place.
 
 const O := Vector3(0.0823, 0.4995, 0.0385)      # where the planet sits in the logo (tools/logo.py prints this)
-const LEAST := 2.6                              # the opening orbit is never faster than this
+const LEAST := 5.0                              # the opening orbit is never faster than this
 
 var busy := false          # covering the screen, or about to
 var progress := 0.0        # how much is really loaded, 0 to 1
@@ -20,6 +20,7 @@ var _want := 0.0
 var _open := 0.0
 var opening := false
 var _first := false
+var tint := Color(0.42, 0.66, 1.0)      # the colour of the sky it opens on
 var _fly := -1.0           # the planet's flight into the logo, seconds
 var _flash := 0.0
 var _skip := false
@@ -48,7 +49,6 @@ func _ready() -> void:
 	_sky = ColorRect.new()
 	_m = ShaderMaterial.new()
 	_m.shader = load("res://render/curtain.gdshader")
-	_m.set_shader_parameter("planet", load("res://art/ui/planet.png"))
 	_sky.material = _m
 	_sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_sky)
@@ -147,7 +147,11 @@ func _process(dt: float) -> void:
 	var size := _sky.size
 	var box := logo_box(size)
 	var land := Vector3(box.position.x + O.x * box.size.x, box.position.y + O.y * box.size.y, O.z * box.size.x)
-	var from := Vector3(size.x * 0.5, size.y * (0.46 if _first else 0.42), size.y * (0.15 if _first else 0.085))
+	# the first time the eye starts close over the dark side, and draws back as the sun comes up
+	var back := 1.0 - pow(1.0 - _shown, 2.4)
+	var near := Vector3(size.x * 0.66, size.y * 1.12, size.y * 0.86)
+	var from := near.lerp(Vector3(size.x * 0.5, size.y * 0.50, size.y * 0.21), smoothstep(0.0, 1.0, back)) if _first else Vector3(size.x * 0.5, size.y * 0.40, size.y * 0.125)
+	from += Vector3(sin(_t * 0.31) * 0.004, cos(_t * 0.23) * 0.004, 0.0) * size.y * (1.0 if _first else 0.6)      # held by hand, just
 	var k := 0.0
 	if _fly > 0.0 or _first and _fly >= 0.0:
 		_fly += dt
@@ -161,6 +165,10 @@ func _process(dt: float) -> void:
 	_m.set_shader_parameter("progress", _shown)
 	_m.set_shader_parameter("flash", _flash)
 	_m.set_shader_parameter("now", _t + 40.0)
+	_m.set_shader_parameter("day", smoothstep(-0.04, 0.96, _shown) if _first else 0.86)
+	_m.set_shader_parameter("neat", k)
+	_m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	_m.set_shader_parameter("bars", smoothstep(0.0, 0.5, _t) * (1.0 - smoothstep(0.1, 0.9, _fly)) if _first else 0.0)
 	_m.set_shader_parameter("cover", smoothstep(0.0, 1.0, _cover))
 	_m.set_shader_parameter("open", _open)
 	var arrive := smoothstep(0.92, 1.0, _fly) if _fly >= 0.0 else 0.0

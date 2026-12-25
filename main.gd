@@ -255,6 +255,7 @@ func _go(to: int) -> void:
 			var best := Save.level(to)
 			var line := Worlds.place(to)
 			if _over: line = "Out of lives. Back to the start of the level with %d new ones" % Save.LIVES
+			curtain.tint = Tale.HUES[clampi(to / 8 if to >= 0 else -to - 1, 0, 4)] if to < 40 else Color(0.42, 0.66, 1.0)      # each world has its own sky
 			curtain.close(Worlds.name(to), line if _over else line + ("  ·  Best %s" % Hud.clock(best.time) if to >= 0 and best.has("time") else ""))
 
 ## The opening: the star flies its orbit while the first level is made ready.
