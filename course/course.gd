@@ -33,6 +33,9 @@ func end() -> void:
 ## Nothing blocks him; the hill just gets too steep to be worth it.
 func open_start(p: Vector2, depth := 16.0) -> void:
 	land(p + Vector2(-66, 13.5), depth)
+	if _c.base > p.y - 1.0:      # thin land: measured from the hilltop, its underside would stand up as a wall at the road's end
+		_c.base = p.y - depth
+		_c.pts[0].y = _c.base
 	flat(44)
 	hill(22, -13.5)
 	w.fences.append({x = p.x + 1.0, dir = -1.0, y0 = p.y - 20.0, y1 = p.y + 26.0})
