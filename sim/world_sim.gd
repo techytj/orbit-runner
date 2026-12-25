@@ -398,8 +398,12 @@ func _timed(dt: float) -> void:
 			waves.remove_at(i)
 	if not chase.is_empty() and watch > chase.from:
 		# keeps up the pressure, but never lets a good run feel hopeless
+		var was: float = chase.x
 		chase.x = maxf(chase.x + chase.speed * dt, minf(watch - 34.0, chase.to))
 		chase.x = minf(chase.x, chase.to)
+		if chase.has("rest"):      # it waits here until he is past something new, then comes on without a leap
+			if watch < chase.rest.past: chase.x = minf(chase.x, maxf(chase.rest.x, was))
+			chase.x = minf(chase.x, was + chase.speed * 2.0 * dt)
 
 ## The Magnetar hovers over you, drops, sends out shock waves, then lies open for a moment.
 func _boss(dt: float) -> void:

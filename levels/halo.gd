@@ -157,7 +157,7 @@ static func ringway() -> WorldSim:
 	x = c.at.x
 	c.checkpoint(Vector2(x - 40, c.at.y))
 	rings(c, [0, 2.6, 20, 2.6, 88, 2.6, 197, 2.6, 203, 2.6, 272, 8.8, 362, 2.8])
-	c.w.chase = {x = -34.0, from = 30.0, speed = 9.6, to = x - 46.0}
+	c.w.chase = {x = -34.0, from = 30.0, speed = 9.6, to = x - 46.0, rest = {x = 68.0, past = 130.0}}      # all the time he wants for his first loop
 	c.w.kill_y = -16.0
 	c.bend(60, 200, 50); c.bend(260, 400, -60)
 	return finish(c, 14.0)
