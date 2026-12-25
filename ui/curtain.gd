@@ -8,6 +8,7 @@ const O := Vector3(0.0823, 0.4995, 0.0385)      # where the planet sits in the l
 const LEAST := 4.6                              # seconds the star takes to fly round, the first time
 
 var busy := false          # covering the screen, or about to
+var _warm := {}
 var progress := 0.0        # how much is really loaded, 0 to 1
 var _shown := 0.0          # how much the star has drawn
 var _sky: ColorRect
@@ -84,6 +85,28 @@ func begin() -> void:
 	_process(0.0)
 
 ## Night falls over the level; "covered" is sent once nothing shows through.
+## Draw every letter in every size once, too faint to see, so none has to be made on the frame it is first needed.
+func warm(from: Node) -> void:
+	var all: Array[Label] = []
+	for l: Control in from.find_children("*", "Label", true, false) + from.find_children("*", "Button", true, false):
+		var font := l.get_theme_font("font")
+		var look := [font, l.get_theme_font_size("font_size"), l.get_theme_constant("outline_size"), l.get_theme_constant("shadow_outline_size") if l is Label else 0]
+		if _warm.has(look): continue
+		_warm[look] = true
+		var c := Label.new()
+		c.text = "ABCDEFGHIJKLMNOPQRSTUVWXYZ\nabcdefghijklmnopqrstuvwxyz\n0123456789:.,'!?-+·/%()&\n✦←→↓‹›✓"
+		c.add_theme_font_override("font", font)
+		c.add_theme_font_size_override("font_size", look[1])
+		c.add_theme_constant_override("outline_size", look[2])
+		c.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.5))
+		c.add_theme_constant_override("shadow_outline_size", look[3])
+		c.modulate = Color(1, 1, 1, 0.004)
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		add_child(c); all.append(c)
+	if all.is_empty(): return
+	for i in 3: await get_tree().process_frame
+	for c in all: c.queue_free()
+
 func close(title: String, sub: String) -> void:
 	_first = false
 	_reset()

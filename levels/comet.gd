@@ -237,9 +237,9 @@ static func ray_road() -> WorldSim:
 	c.medal(Vector2(165.5, 7.0), Vector2(119, 0)); c.medal(Vector2(237, 13.4)); c.crumble(Vector2(235.6, 10.6), 3.0); c.dust_line(Vector2(135, 3), Vector2(166, 8), 12, 0.5); c.dust_line(Vector2(174, 11), Vector2(232, 11.4), 18, -0.3)
 	c.block(Vector2(240, 6), Vector2(13, 2)); c.checkpoint(Vector2(245, 8)); c.row(Vector2(246, 11), "?P?")
 	# the last ray dives through a wreck of broken rock, and turns back on itself
-	c.raft([Vector2(256.5, 8), Vector2(280, 0), Vector2(306, 0), Vector2(318, 9)] as Array[Vector2], 8.0, 7.0, "ray")
-	c.block(Vector2(322.4, 6.4), Vector2(7, 2.6)); c.checkpoint(Vector2(324.6, 9))      # a rock to catch his breath on; the next ray waits beyond it
-	c.raft([Vector2(334.7, 9), Vector2(331.6, 14), Vector2(318, 15.4), Vector2(300, 17), Vector2(280, 17), Vector2(270, 25), Vector2(296, 30), Vector2(330, 28)] as Array[Vector2], 8.0, 7.0, "ray")
+	c.raft([Vector2(256.5, 8), Vector2(280, 0), Vector2(306, 0), Vector2(315, 9)] as Array[Vector2], 8.0, 7.0, "ray")
+	c.block(Vector2(319.4, 6.4), Vector2(7, 2.6)); c.checkpoint(Vector2(321.6, 9))      # a rock to catch his breath on; the next ray waits beyond it
+	c.raft([Vector2(331.7, 9), Vector2(328.8, 14), Vector2(317, 15.4), Vector2(300, 17), Vector2(280, 17), Vector2(270, 25), Vector2(296, 30), Vector2(330, 28)] as Array[Vector2], 8.0, 7.0, "ray")
 	c.block(Vector2(284, 4.4), Vector2(12, 7.4)); c.hazard(Vector2(290, 0.8)); c.hazard(Vector2(301, 1.0)); c.hazard_move(Vector2(311, 11), Vector2(311, 4.6), 2.2)
 	c.hazard(Vector2(292, 17.8)); c.hazard_move(Vector2(285, 23), Vector2(285, 18), 1.9); c.hazard(Vector2(276, 21.6)); c.hazard(Vector2(286, 28.8)); c.hazard_move(Vector2(302, 36), Vector2(302, 30.6), 2.0); c.hazard(Vector2(314, 29.8)); c.hazard(Vector2(322, 29.4))
 	c.medal(Vector2(268, 8.0), Vector2(245, 8)); c.medal(Vector2(334, 21.8)); c.block(Vector2(329.8, 18.6), Vector2(5.8, 1.6)); c.cap(Vector2(331.2, 21.6), 34.0, 2.2)
@@ -247,7 +247,7 @@ static func ray_road() -> WorldSim:
 	c.land(Vector2(336, 28), 16.0); c.flat(38); c.checkpoint(Vector2(341, 28))
 	Halo.rings(c, [119, 5.6, 245, 13.6])
 	c.w.kill_y = -26.0
-	ways(c, [Vector2(4, 0), Vector2(40, 2), Vector2(62, -3), Vector2(86, 3), Vector2(119, 0), Vector2(156, 5), Vector2(188, 10), Vector2(212, 6), Vector2(245, 8), Vector2(280, 0), Vector2(306, 0), Vector2(324.6, 9), Vector2(300, 17), Vector2(270, 25), Vector2(341, 28)])
+	ways(c, [Vector2(4, 0), Vector2(40, 2), Vector2(62, -3), Vector2(86, 3), Vector2(119, 0), Vector2(156, 5), Vector2(188, 10), Vector2(212, 6), Vector2(245, 8), Vector2(280, 0), Vector2(306, 0), Vector2(321.6, 9), Vector2(300, 17), Vector2(270, 25), Vector2(341, 28)])
 	return Halo.finish(c, 13.0)
 
 ## 7. Down through the shells of the core, each with its lock on the clock, to what sleeps in it.

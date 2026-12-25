@@ -364,6 +364,7 @@ func _rehearse() -> void:
 func _settle() -> void:
 	loading = false
 	hud.busy = true
+	await curtain.warm(self)
 	await _rehearse()
 	# nothing on the curtain moves until frames come quickly and evenly, so nothing can be seen to stutter
 	var good := 0

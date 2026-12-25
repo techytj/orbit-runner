@@ -8,7 +8,7 @@ A 2.5D space platformer about a small star-born runner who puts five broken worl
 
 Get it for Windows, Fedora, Debian/Ubuntu or Arch from the [Releases page](https://github.com/techytj/orbit-runner/releases/latest). The install steps are there too.
 
-You need a graphics card with Vulkan (most from the last eight years or so) and about 800 MB of space. A controller is best, but the keyboard works for everything.
+You need about 1 GB of space and a graphics card with Vulkan; [what PC you need](#what-pc-you-need) has the details. A controller is best, but the keyboard works for everything.
 
 ## What's in it
 
@@ -50,7 +50,31 @@ In menus, use the stick, d-pad or arrows to move, A or Enter to choose, and B or
 
 **Two players:** with two controllers, press A on the second one to join and View to leave. With one controller, choose "Second player: join" in the pause menu. Player one keeps the controller and player two gets the keyboard.
 
-**If it runs slowly:** open Settings and lower Graphics. High is meant for a mid-range gaming card at 1440p. On an RTX 3070 Ti it takes 7 to 10 ms a frame there, and 60 fps needs under 16.7.
+## What PC you need
+
+| | Minimum | Recommended |
+|---|---|---|
+| **Good for** | 1080p, Low, 60 fps | 1440p, High, 60 fps or more |
+| **System** | Windows 10 (64-bit) or a current 64-bit Linux | Windows 11, or Fedora 45 or newer |
+| **Processor** | 4 cores, such as Core i5-8400 or Ryzen 3 3100 | 6 cores, such as Core i5-10400 or Ryzen 5 3600 |
+| **Memory** | 8 GB | 16 GB |
+| **Graphics card** | GeForce GTX 1660 or Radeon RX 5600 XT, 4 GB | GeForce RTX 3060 Ti or Radeon RX 6700 XT, 8 GB |
+| **Graphics driver** | Vulkan 1.2, or Direct3D 12 on Windows | the same, up to date |
+| **Disk** | 1 GB | 1 GB, on an SSD |
+
+For 1080p on High, an RTX 2060 or RX 6600 should be enough. For 4K, use High on an RTX 3070 Ti or better.
+
+These are partly estimates. I can only measure on one PC, with an RTX 3070 Ti, and worked out the other cards from how fast they are next to it. The game itself uses about 2.5 GB of memory and 1.3 to 2.6 GB on the graphics card.
+
+Average time per frame on that RTX 3070 Ti, in one of the heavier levels (60 fps needs under 16.7 ms):
+
+| | Low | Medium | High | Ultra |
+|---|---|---|---|---|
+| 1080p | 4.9 ms | 5.9 ms | 5.8 ms | 7.2 ms |
+| 1440p | 5.6 ms | 6.2 ms | 7.4 ms | 10.8 ms |
+| 4K | 6.2 ms | 10.8 ms | 14.5 ms | 21.6 ms |
+
+**If it runs slowly:** open Settings and lower Graphics. The game also draws a slightly smaller picture by itself, and sharpens it, when a heavy moment might drop below 60.
 
 Your progress is saved in `~/.local/share/godot/app_userdata/Orbit Runner` on Linux and `%APPDATA%\Godot\app_userdata\Orbit Runner` on Windows.
 

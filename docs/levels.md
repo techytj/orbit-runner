@@ -10,6 +10,7 @@ Rules for every level:
 - Harder from level to level, and from world to world.
 - Nobody gets out. `sim/bounds.gd` closes doors and outer walls upwards and puts a limit on the sky; `tests/test_bounds.gd` tries to climb past every one of them. One wall alone is good for two kicks, so a shaft needs two walls.
 - Nothing hangs between 0.7 m and 1.75 m over solid ground: he steps up on lower ledges and walks under higher ones.
+- A checkpoint at least every 170 m along the way, or what he has collected must be kept after a fall. The start of a ride never sits closer than a step, or further than an easy jump, from the ground.
 - After a level or its play-through changes, run `tools/trails.gd`. It writes `levels/trails.json`, which the checkpoint bar and the guide for lost players follow.
 - His three gifts have pieces of their own in `course/course.gd`: `starry` (stone he can run up), `burrow` (only the Little Moon fits), `crack` (only the Full Moon breaks it), and `nook_*` for small side treasures.
 
