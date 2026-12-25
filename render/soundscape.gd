@@ -3,6 +3,9 @@ extends Node3D
 ## The air of the level, and the steady sounds in it: waterfalls, doors, the rail under his
 ## feet, wind in his ears, the fire wall and the Magnetar. Each comes from where it is.
 
+const SHARED := {"skyhook": "wind", "lens": "gold", "farside": "hollow", "thaw": "reef", "rays": "frost", "tail": "comet", "balance": "brass", "orrery": "loom", "eclipse": "corona",
+	"spore": "grove", "vine": "grove", "night": "deep", "giant": "grove", "thorn": "deep", "herd": "gold", "root": "deep", "upside": "grove",
+	"broken": "brink", "echo": "brink", "lances": "maw", "fold": "deep", "heavy": "brink", "memory": "aurora", "first": "brink"}
 var _a: AudioStreamPlayer
 var _b: AudioStreamPlayer
 var _bed := ""
@@ -13,6 +16,7 @@ var _pick := 0.0
 var path: CoursePath
 
 static func _loop(name: String) -> AudioStreamOggVorbis:
+	name = SHARED.get(name, name)      # themes that sound alike share one
 	if not ResourceLoader.exists("res://art/ambience/%s.ogg" % name): name = "dawn"
 	var s: AudioStreamOggVorbis = load("res://art/ambience/%s.ogg" % name)
 	s.loop = true

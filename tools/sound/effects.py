@@ -228,6 +228,49 @@ def menu_pick(r): return verb(mix((boom(.14, 220, 110, .02, .04), 0, .5), (ring(
 @fx(-26)
 def menu_back(r): return verb(mix((boom(.12, 180, 90, .02, .04), 0, .5), (ring(hz(81), .5, r, GLASS, .35, .12, .5), 0, .4), (ring(hz(74), .6, r, GLASS, .35, .16, .8), .06, .45)), "plate", .22)
 
+# ---- the machines, mazes and creatures of the later worlds
+_air = lambda r, secs, a, b, peak=.1, q=.9: whoosh(secs, r, [(0, a), (1, b)], [(0, 0), (peak, 1), (1, 0)], q)
+@fx(-21, 2)
+def switch(r): return verb(mix((boom(.16, 240, 90, .02, .05), 0, .8), (ring(410, .5, r, BAR, .5, .12), 0, .35), (ring(hz(74), .9, r, GLASS, .45, .28, .5), .07, .4), (ring(hz(81), 1., r, GLASS, .45, .32, .8), .13, .4)), "plate", .25)
+@fx(-25)
+def switch_off(r): return verb(mix((boom(.14, 180, 70, .02, .05), 0, .7), (ring(hz(69), .6, r, GLASS, .3, .16, .5), 0, .35), (ring(hz(62), .7, r, GLASS, .3, .2, .7), .08, .35)), "small", .2)
+@fx(-20, 2)
+def lever(r): return verb(mix((crackle(.22, r, 90, 700, 3200, .008, [(0, 1), (1, .4)]), 0, .6), (boom(.28, 170, 55, .03, .09, 2.2), .20, 1), (ring(230, .8, r, PLATE, .5, .2), .20, .45)), "open", .28)
+@fx(-20)
+def key(r): return verb(mix(*[(ring(hz(m), 1.3, r, GLASS, .55, .4, .8), k * .07, .4) for k, m in enumerate((74, 78, 81, 86, 90))], (_air(r, .7, 1200, 7000, .3), 0, .3)), "hall", .3)
+@fx(-22)
+def wrong(r):
+    n = S(.5); t = T(n); return verb(mix((lp(supersaw(np.where(t < .16, 116., 98.), n, r, 5, .02), 900) * np.exp(-t * 5) * fade(n, .005), 0, .7), (ring(155, .5, r, PLATE, .4, .12), 0, .4)), "small", .2)
+def _toll(m):
+    def f(r): return verb(mix((ring(hz(m), 3.2, r, PLATE, .45, 1.1, .5), 0, .5), (ring(hz(m) * 2.76, 2., r, BAR, .5, .5, .8), 0, .22), (pan(sine(hz(m) / 2, S(3.)), 0) * np.exp(-T(S(3.)) * 1.6) * fade(S(3.), .004), 0, .35), (boom(.06, 700, 300, .006, .01), 0, .3)), "hall", .3)
+    return f
+for _k, _m in enumerate((57, 61, 64, 69, 73)): F[f"bell{_k}"] = (_toll(_m), -19, 1)
+@fx(-18)
+def gate(r): return verb(mix((lp(crackle(1.4, r, 120, 120, 1500, .014, [(0, .3), (.2, 1), (.8, .8), (1, 0)]), 1800), 0, 1), (whoosh(1.4, r, [(0, 160), (1, 420)], [(0, 0), (.15, 1), (.85, .9), (1, 0)], .8, "lp"), 0, .9), (boom(.7, 120, 38, .05, .2, 2.6), 1.25, 1), (ring(140, 1.2, r, PLATE, .45, .3), 1.25, .4)), "hall", .3)
+@fx(-20, 3)
+def cap(r):
+    k = u(r, .94, 1.06); n = S(.55); t = T(n); f = 95 * k * (1 + 1.9 * (1 - np.exp(-t * 12))) * (1 + .13 * np.sin(2*np.pi*13*t) * np.exp(-t * 7))
+    return verb(mix((lp(pan(sine(f, n) + .35*sine(f*2, n) + .15*sine(f*3, n), 0), 1800) * np.exp(-t * 6.5) * fade(n, .004), 0, 1), (_air(r, .35, 600, 2200, .1), 0, .35), (crackle(.5, r, 60, 3000, 9000, .002, [(0, 1), (1, 0)]), .03, .25)), "open", .22)
+@fx(-23)
+def breath(r): return verb(mix((_air(r, .7, 500, 1700, .35, .8), 0, .7), *[(boom(.09, u(r, 500, 700), u(r, 900, 1300), .03, .03), .08 + k * .07, .3) for k in range(6)], (ring(hz(81), .8, r, GLASS, .35, .25), .25, .2)), "small", .25)
+@fx(-15)
+def flood(r): return verb(mix((boom(2.2, 80, 30, .2, .9, 2.4), 0, 1), (whoosh(2.8, r, [(0, 200), (.4, 1500), (1, 500)], [(0, 0), (.35, 1), (1, 0)], .6, "lp"), 0, 1), (crackle(2.4, r, 160, 400, 3000, .006, [(0, 0), (.4, 1), (1, 0)]), .1, .5)), "hall", .3)
+@fx(-18)
+def glare(r):
+    n = S(1.5); t = np.linspace(0, 1, n); return verb(mix((supersaw(52 * (1 + .5 * t), n, r, 7, .02) * np.interp(t, [0, .5, 1], [0, 1, 0]), 0, .5), (ring(hz(87), 1.5, r, GLASS, .8, .6), 0, .22), (ring(hz(88), 1.5, r, GLASS, .8, .6), .01, .22), (whoosh(1.4, r, [(0, 300), (1, 5000)], [(0, 0), (.6, 1), (1, 0)], 1.2), 0, .5)), "hall", .3)
+@fx(-25, 3)
+def near(r): return verb(mix((crackle(.4, r, 90, 500, 2800, .008, [(0, .3), (.7, 1), (1, 0)]), 0, .7), (_air(r, .4, 400, 1600, .7), 0, .4), (boom(.18, 160, 80, .02, .05), .32, .7), (ring(hz(66 + int(r.integers(0, 3)) * 5), .6, r, GLASS, .4, .2), .32, .2)), "small", .22)
+@fx(-23)
+def wrapped(r): return verb(mix((_streak(r, .4, 900, 200, .3), 0, .3), (_air(r, .45, 6000, 900, .15), 0, .6), (ring(hz(78), .7, r, GLASS, .4, .25), .1, .25)), "plate", .3)
+@fx(-18, 2)
+def root(r): return verb(mix((boom(.6, 150, 40, .05, .18, 2.8), 0, 1), (crackle(.6, r, 260, 300, 3600, .006, [(0, 1), (.4, .5), (1, 0)]), 0, .8), (_air(r, .4, 300, 1700, .15, .7), .02, .5)), "open", .25)
+@fx(-16)
+def boss_inhale(r): return verb(mix((whoosh(2.2, r, [(0, 200), (1, 2600)], [(0, 0), (.85, 1), (1, 0)], .9), 0, 1), (whoosh(2.2, r, [(0, 80), (1, 260)], [(0, 0), (.8, 1), (1, 0)], 1.4, "lp"), 0, .9), (crackle(2.1, r, 60, 900, 5000, .003, [(0, 0), (1, 1)]), 0, .3)), "hall", .25)
+@fx(-16, 2)
+def boss_spit(r): return verb(mix((boom(.6, 260, 45, .05, .16, 3.), 0, 1), (_air(r, .8, 3800, 400, .04, .7), 0, .8), (_streak(r, .5, 700, 90, .05), 0, .35)), "hall", .25)
+@fx(-18)
+def boss_blink(r): return verb(mix((_air(r, .5, 7000, 300, .6), 0, .7), (boom(.7, 90, 34, .05, .2, 2.2), .42, 1), (ring(hz(61), 1.4, r, PLATE, .5, .5), .42, .35)), "hall", .3)
+
 def make(job):
     name, take = job; f, lufs, takes = F[name]; rng = np.random.default_rng(zlib.crc32(f"{name}{take}".encode())); x = trim(balance(hp(f(rng), 28))); x = np.pad(x, ((0, 0), (0, max(0, S(.08) - x.shape[-1]))))
     x = x / np.abs(x).max(); x = limit(x * 10 ** ((lufs + 3 - loudness(x)) / 20), .93); save(x, f"sfx/{name}{'_%d' % (take + 1) if takes > 1 else ''}.ogg", 7); return report(f"{name} {take + 1}", x)

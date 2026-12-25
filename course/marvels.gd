@@ -25,7 +25,8 @@ func _add(m: Mesh, at: Vector3, mat: Material, up: Node3D = self) -> MeshInstanc
 func setup(world: WorldSim, p: CoursePath) -> void:
 	w = world
 	path = p
-	for z in w.zones: _zone(z)
+	for z in w.zones:
+		if z.kind != "shade": _zone(z)      # those are leaves: see Works
 	var brass := Materials.stone("metal_plate_02", 0.7, Color(1.9, 1.35, 0.72), false, true)
 	var iron := Materials.stone("metal_plate_02", 0.5, Color(0.62, 0.58, 0.72), false, true)
 	for c in w.terrain.chains:

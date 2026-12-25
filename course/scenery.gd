@@ -41,7 +41,21 @@ func _put(m: Mesh, at: Vector3, yaw: float, size: float, tilt := Vector3.ZERO) -
 	n.rotation = Vector3(tilt.x, yaw, tilt.z)
 	n.scale = Vector3.ONE * size
 	add_child(n)
+	if w and w.vista != INF: _clear(n)
 	return n
+
+## On a stage, nothing tall may stand between him and the sky.
+func _clear(n: MeshInstance3D) -> void:
+	var lane := w.terrain.floor_below(Vector2(w.vista, 200), 400.0)
+	var out := n.position - path.to3(Vector2(w.vista, lane))
+	var side := path.side(w.vista)
+	var deep := -out.dot(side)
+	var along := out.dot(Vector3.UP.cross(side).normalized())
+	var box := n.transform * n.mesh.get_aabb()
+	var wide := maxf(box.size.x, box.size.z) * 0.5
+	if deep < -8.0 or deep > 260.0: return
+	if deep < 9.0 and absf(along) < 10.0 + wide and box.size.y > 1.3: n.hide()      # nor in the camera's way
+	if absf(along) - wide < maxf(deep, 1.0) * 1.25 + 6.0 and box.end.y - lane - 1.0 > maxf(deep, 4.0) * 0.17: n.hide()
 
 static func tuft() -> ArrayMesh:
 	var st := SurfaceTool.new()
@@ -138,6 +152,31 @@ func _grow(line: PackedVector2Array, x0: float, x1: float) -> void:
 				else:
 					_put(Growth.coral(_rng.randi() % 9), _on(line, x, z), _rng.randf() * TAU, s).material_override = Growth.life(_hue(), 0.05)
 				x += _rng.randf_range(0.7, 2.1)
+		"grove":      # a wood of mushrooms, and old trees with their hair down
+			var ferns: Array[Mesh] = Materials.scans("fern_02") + Materials.scans("shrub_sorrel_01")
+			while x < x1 - 1.0:
+				var pick := _rng.randf()
+				if pick < 0.42:
+					var z := _rng.randf_range(-11.0, -2.6)
+					_put(Growth.mushroom(_rng.randi() % 6), _on(line, x, z, 0.05), _rng.randf() * TAU, _rng.randf_range(0.35, 0.8) * (1.0 if z > -5.0 else 1.9)).material_override = Growth.cap_skin(_hue())
+				elif pick < 0.52 and x1 - x0 > 8.0:
+					var z := _rng.randf_range(-13.0, -6.5)
+					_willow(_on(line, x, z, 0.2), _rng.randf_range(1.0, 1.7))
+				else:
+					var z := _rng.randf_range(1.8, 2.5) if _rng.randf() < 0.2 else _rng.randf_range(-7.0, -2.0)
+					var n := _put(ferns[_rng.randi() % ferns.size()], _on(line, x, z, 0.04), _rng.randf() * TAU, _rng.randf_range(0.9, 2.0) * (0.55 if z > 0.0 else 1.0))
+					n.lod_bias = 0.6
+				x += _rng.randf_range(0.9, 2.6)
+		"void":      # what is left of places that were here before, coming slowly apart
+			while x < x1 - 2.0:
+				var z := _rng.randf_range(-13.0, -4.2)
+				var n := _put(Growth.ruin(_rng.randi() % 8), _on(line, x, z, _rng.randf_range(0.0, 0.3)), path.yaw(x) + _rng.randf_range(-0.6, 0.6), _rng.randf_range(0.7, 1.2) * (1.8 if z < -8.0 else 1.0), Vector3(_rng.randf_range(-0.1, 0.1), 0, _rng.randf_range(-0.14, 0.14)))
+				n.material_override = _ruined()
+				if _rng.randf() < 0.45:      # and one that has let go already
+					var m := _put(Growth.ruin(_rng.randi() % 8), _on(line, x + 2.0, z - 3.0) + Vector3(0, _rng.randf_range(3.5, 9.0), 0), _rng.randf() * TAU, _rng.randf_range(0.5, 1.1), Vector3(_rng.randf_range(-0.8, 0.8), 0, _rng.randf_range(-0.8, 0.8)))
+					m.material_override = _ruined()
+					_drift.append([m, m.position.y, _rng.randf() * TAU])
+				x += _rng.randf_range(3.0, 7.0)
 		"machine":
 			var pipes := Materials.scans("modular_industrial_pipes_01")
 			while x < x1 - 3.0:
@@ -151,6 +190,23 @@ func _grow(line: PackedVector2Array, x0: float, x1: float) -> void:
 					var p := _put(pipes[_rng.randi() % pipes.size()], _on(line, x, z, 0.1), path.yaw(x) + (PI / 2.0) * (_rng.randi() % 4), _rng.randf_range(1.2, 2.2))
 					p.lod_bias = 0.6
 				x += _rng.randf_range(3.0, 7.5)
+
+func _ruined() -> Material:
+	return Materials.stone("rock_tile_floor", 0.55, Themes.now.side.lerp(Color(0.62, 0.60, 0.72), 0.4), false, true)
+
+## A great tree and its hair, which glows towards the ends.
+func _willow(at: Vector3, size: float, up: Node3D = null) -> void:
+	var i := _rng.randi() % 4
+	var yaw := _rng.randf() * TAU
+	var tree := _put(Growth.willow(i), at, yaw, size)
+	tree.material_override = Growth.life(Color(0.36, 0.27, 0.22), 0.0, 0.0)
+	var hair := _put(Growth.willow_hair(i), at, yaw, size)
+	hair.material_override = Growth.strands(_hue())
+	hair.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if up:
+		for n: Node3D in [tree, hair]:
+			remove_child(n)
+			up.add_child(n)
 
 ## The same, on the islands behind.
 func _far_growth(isle: Node3D, s: float) -> void:
@@ -168,6 +224,19 @@ func _far_growth(isle: Node3D, s: float) -> void:
 				n.mesh = Growth.coral(_rng.randi() % 9)
 				n.material_override = Growth.life(_hue(), 0.05)
 				n.scale = Vector3.ONE * _rng.randf_range(1.6, 3.2)
+			"grove":
+				if k == 0:
+					_willow(n.position, _rng.randf_range(0.8, 1.4), isle)
+					n.free()
+					continue
+				n.mesh = Growth.mushroom(_rng.randi() % 6)
+				n.material_override = Growth.cap_skin(_hue())
+				n.scale = Vector3.ONE * _rng.randf_range(0.8, 1.9)
+			"void":
+				n.mesh = Growth.ruin(_rng.randi() % 8)
+				n.material_override = _ruined()
+				n.scale = Vector3.ONE * _rng.randf_range(0.8, 1.7)
+				n.rotation.x = _rng.randf_range(-0.2, 0.2)
 			_:
 				n.mesh = Growth.gear(3.0, 22, 0.7)
 				n.material_override = Growth.brass()

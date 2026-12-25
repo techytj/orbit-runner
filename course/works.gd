@@ -25,6 +25,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		if c.kind == "iron": _lodestone(c)
 	for s in w.switches: _switch(s)
 	for g in w.gates: _gate(g)
+	for n in w.nears: _near(n)
 	for q in w.presses: _stamper(q)
 	for q in w.lances: _lance(q)
 	for c in w.caps: _cap(c)
@@ -36,6 +37,11 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	_wheels()
 	for m in w.movers:
 		if m.get("kind", "") == "scale" and w.movers.find(m) < m.other: _scale(m)
+		if m.get("skin", "") == "ray": _ray(m)
+		if m.get("skin", "") == "leaf": _vine(m)
+	for z in w.zones:
+		if z.kind == "shade": _canopy(z.rect)
+	if not w.wrap.is_empty(): _seams()
 
 func _add(m: Mesh, at: Vector3, mat: Material, up: Node3D = self) -> MeshInstance3D:
 	var n := MeshInstance3D.new()
@@ -398,7 +404,8 @@ func _flood() -> void:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		var n := maxi(int((f.x1 - f.x0) / 0.6), 2)
-		var rows: Array[float] = [2.95, 1.5, 0.0, -2.0, -5.0, -9.0, -14.0] if flat else [0.0, 0.4, 1.0, 2.0, 4.0, 9.0, 26.0]
+		var rows: Array[float] = [0.0, 0.4, 1.0, 2.0, 4.0, 9.0, 26.0]
+		if flat: rows = [2.95, 1.5, 0.0, -2.0, -5.0, -9.0, -14.0]
 		for i in n + 1:
 			var x: float = f.x0 + (f.x1 - f.x0) * i / n
 			for r in rows:
@@ -606,13 +613,14 @@ func _scale(m: Dictionary) -> void:
 			n.global_basis = Basis(Quaternion(Vector3.UP, d.normalized())) * Basis.from_scale(Vector3(1, d.length(), 1)))
 
 func update(dt: float, hero: Vector3, magnet: bool) -> void:
+	_swim(dt)
 	_t += dt
 	for m in _iron: m.set_shader_parameter("awake", 1.0 if magnet else 0.35)
 	for f in _tick: f.call(dt, hero)
 
 # ---------------------------------------------------------------- insides
 
-const WALL := {"cave": ["rock_face_03", Color(0.42, 0.46, 0.56)], "stone": ["rock_tile_floor", Color(0.50, 0.52, 0.62)], "metal": ["metal_plate_02", Color(0.62, 0.52, 0.42)],
+const WALL := {"cave": ["rock_face_03", Color(0.42, 0.46, 0.56)], "ice": ["rock_face_03", Color(0.62, 0.84, 1.12)], "stone": ["rock_tile_floor", Color(0.50, 0.52, 0.62)], "metal": ["metal_plate_02", Color(0.62, 0.52, 0.42)],
 	"bark": ["rock_boulder_dry", Color(0.34, 0.26, 0.22)], "void": ["rock_face_03", Color(0.20, 0.16, 0.30)]}
 
 ## A wall with depth behind a room. Natural ones bulge and fold; built ones have pillars, ledges and lit windows.
@@ -673,3 +681,233 @@ func _hall(h: Dictionary) -> void:
 				var blade := _add(CourseView.bevel(Vector3(rad * 0.9, 0.14, 0.12), 0.04), Vector3(cos(k * TAU / 6.0), sin(k * TAU / 6.0), 0.05) * rad * 0.45, trim, bay)
 				blade.rotation.z = k * TAU / 6.0
 			_add(_ball(rad * 0.2), Vector3.ZERO, trim, bay)
+
+# ---------------------------------------------------------------- the ray
+
+var _rays: Array[Dictionary] = []
+
+## A great ray, its back just where the platform is. Nose towards +x.
+func _ray(m: Dictionary) -> void:
+	var half: float = m.half
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_smooth_group(0)
+	const NX := 44
+	const NZ := 40
+	var nose := half + 1.5
+	var rear := -half - 0.9
+	for side: float in [1.0, -1.0]:      # his back, then his belly
+		for i in NX + 1:
+			var u := float(i) / NX
+			var x := lerpf(rear, nose, u)
+			var span := 6.4 * pow(sin(PI * pow(clampf(u, 0.001, 0.999), 0.80)), 0.72) * (1.0 - 0.25 * u) + 0.12
+			for j in NZ + 1:
+				var v := float(j) / NZ * 2.0 - 1.0
+				var z := v * span
+				var sweep := -pow(absf(v), 2.0) * 1.9 * (1.0 - u * 0.4)      # the wing tips trail
+				var body := exp(-pow(z / 1.9, 2.0)) * sin(PI * clampf(u * 0.96 + 0.02, 0.0, 1.0))
+				var thick := 0.10 * (1.0 - absf(v)) + body * (0.10 if side > 0.0 else 0.95)
+				var y := side * thick - (0.10 if side > 0.0 else 0.0)
+				st.set_uv(Vector2(u, absf(v)))
+				st.add_vertex(Vector3(x + sweep, y, z))
+	var row := NZ + 1
+	for s in 2:
+		var o := s * (NX + 1) * row
+		for i in NX:
+			for j in NZ:
+				var a := o + i * row + j
+				var q := [a, a + 1, a + row, a + 1, a + row + 1, a + row]
+				if s == 0: q.reverse()
+				for k: int in q: st.add_index(k)
+	st.generate_normals()
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://render/ray.gdshader")
+	mat.set_shader_parameter("noise", Materials.noise())
+	var g := Node3D.new()
+	add_child(g)
+	_add(st.commit(), Vector3.ZERO, mat, g)
+	var tail := SurfaceTool.new()      # long and thin
+	tail.begin(Mesh.PRIMITIVE_TRIANGLES)
+	tail.set_smooth_group(0)
+	for i in 31:
+		var k := i / 30.0
+		for j in 9:
+			var a := TAU * j / 8.0
+			var r := lerpf(0.30, 0.02, sqrt(k))
+			tail.set_uv(Vector2(k, 0.0))
+			tail.add_vertex(Vector3(rear + 0.7 - k * 8.5, -0.14 + sin(a) * r, cos(a) * r))
+	for i in 30:
+		for j in 8:
+			var a := i * 9 + j
+			for k: int in [a, a + 9, a + 1, a + 1, a + 9, a + 10]: tail.add_index(k)
+	tail.generate_normals()
+	_add(tail.commit(), Vector3.ZERO, mat, g)
+	for z: float in [1.0, -1.0]:      # eyes on the sides of the head, and the two horns that guide the water in
+		var eye := _add(_ball(0.17), Vector3(half + 0.35, 0.02, z * 1.32), Materials.crystal(Color(0.9, 1.0, 1.0), 0.8), g)
+		eye.scale = Vector3(1.2, 0.9, 0.8)
+		_add(_ball(0.095), Vector3(half + 0.42, 0.04, z * 1.45), _dark, g)
+		var horn := _add(_tube(0.24, 1.7, 0.05, 14), Vector3(nose + 0.35, -0.22, z * 0.85), mat, g)
+		horn.rotation = Vector3(0, z * 0.22, -PI / 2.0 - 0.12)
+	_lamp_light(g, Vector3(0, -1.6, 2.2), Color(0.35, 0.9, 1.0), 1.1, 7.0)
+	_rays.append({m = m, node = g, was = Vector2.INF, tilt = 0.0})
+
+func _swim(dt: float) -> void:
+	for r in _rays:
+		var c := w.terrain.chains[r.m.chain]
+		var at := (c.pts[0] + c.pts[1]) * 0.5
+		var n: Node3D = r.node
+		n.position = path.to3(at)
+		var way: Vector2 = c.vel
+		if way.length() > 0.5:
+			r.tilt = lerpf(r.tilt, clampf(way.y / maxf(absf(way.x), 2.0), -0.5, 0.5) * 0.22 * signf(way.x), 1.0 - exp(-3.0 * dt))
+			r.face = lerpf(r.get("face", 0.0), 0.0 if way.x > 0.0 else PI, 1.0 - exp(-3.5 * dt))
+		n.rotation = Vector3(0, path.yaw(at.x) + r.get("face", 0.0), r.tilt)
+
+# ---------------------------------------------------------------- ground that gathers
+
+## Broken slabs that hang scattered below, and fly together into a floor.
+func _near(q: Dictionary) -> void:
+	var c := w.terrain.chains[q.chain]
+	var wide := c.pts[1].x - c.pts[0].x
+	var g := _group(q.mid)
+	var rock := Materials.stone("rock_tile_floor", 0.6, Color(0.46, 0.42, 0.62), false, true)
+	var seam := _orb(Color(0.62, 0.42, 1.0))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(q.mid.x * 31.0 + q.mid.y * 7.0)
+	var bits := []
+	var n := maxi(int(wide / 0.95), 2)
+	for i in n:
+		for j in 3:
+			var size := Vector3(wide / n - 0.04, rng.randf_range(0.42, 0.95), 1.0)
+			var at := Vector3(-wide * 0.5 + (i + 0.5) * wide / n, -size.y * 0.5, (j - 1) * 1.04)
+			var b := _add(CourseView.bevel(size, 0.07), at, rock, g)
+			var away := Vector3(rng.randf_range(-3.6, 3.6), rng.randf_range(-6.0, -1.4), rng.randf_range(-4.5, 1.0))
+			bits.append([b, at, at + away, Vector3(rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5), rng.randf_range(-2.5, 2.5)), rng.randf() * 0.35])
+	var glow := _add(CourseView.bevel(Vector3(wide * 0.94, 0.10, 2.7), 0.04), Vector3(0, -0.30, 0), seam, g)
+	var l := _lamp_light(g, Vector3(0, 0.6, 1.6), Color(0.62, 0.45, 1.0), 0.0, 6.0)
+	var k := [0.0]
+	_tick.append(func(dt: float, _h: Vector3) -> void:
+		if k[0] == 0.0 and not q.on and w.watch_at.distance_to(q.mid) > 40.0: return
+		k[0] = move_toward(k[0], 1.0 if q.on else 0.0, dt * (4.2 if q.on else 1.7))
+		for b: Array in bits:
+			var e := smoothstep(b[4], minf(b[4] + 0.65, 1.0), k[0])
+			var drift := Vector3(0, sin(w.time * 0.8 + b[4] * 20.0) * 0.18, 0) * (1.0 - e)
+			b[0].position = (b[2] as Vector3).lerp(b[1], e) + drift
+			b[0].rotation = b[3] * (1.0 - e)
+			b[0].scale = Vector3.ONE * lerpf(0.62, 1.0, e)
+		glow.scale = Vector3(k[0], 1, k[0]) + Vector3.ONE * 0.001
+		l.light_energy = 1.4 * k[0] + 2.4 * k[0] * (1.0 - k[0]) * 4.0)
+
+# ---------------------------------------------------------------- the grove, and the folded room
+
+## A leaf seen from its stalk: long along +X, curling down at the sides and the tip.
+static func leaf_mesh(long: float, wide: float, droop := 0.25) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	const NX := 22
+	const NZ := 12
+	for i in NX + 1:
+		var u := float(i) / NX
+		var half := wide * 0.5 * pow(sin(PI * pow(clampf(u, 0.002, 0.998), 0.72)), 0.75) + 0.02
+		for j in NZ + 1:
+			var v := float(j) / NZ * 2.0 - 1.0
+			st.set_uv(Vector2(u, absf(v)))
+			st.add_vertex(Vector3((u - 0.5) * long, -droop * v * v * 0.8 - droop * pow(u, 3.0) + 0.05 * absf(sin(u * 28.0)) * absf(v), v * half))
+	for i in NX:
+		for j in NZ:
+			var a := i * (NZ + 1) + j
+			for k: int in [a, a + NZ + 1, a + 1, a + 1, a + NZ + 1, a + NZ + 2]: st.add_index(k)
+	st.generate_normals()
+	return st.commit()
+
+## The vine he rides: it grows out of the wood behind, a broad leaf at its tip.
+func _vine(m: Dictionary) -> void:
+	var pts: Array = m.pts
+	var long := Devices.length(pts)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := int(long * 3.0)
+	const SIDES := 10
+	var line := PackedVector3Array()
+	for i in n + 1:
+		var s := long * i / n
+		var p := (Devices.along(pts, maxf(s - 0.9, 0.0)) + Devices.along(pts, s) * 2.0 + Devices.along(pts, minf(s + 0.9, long))) / 4.0
+		line.append(path.to3(p - Vector2(0, 0.42), -0.15 + sin(s * 0.55) * 0.35))
+	for i in n + 1:
+		var d := (line[mini(i + 1, n)] - line[maxi(i - 1, 0)]).normalized()
+		var u := d.cross(Vector3.BACK).normalized()
+		var v := d.cross(u)
+		for k in SIDES + 1:
+			var a := TAU * k / SIDES
+			var out := u * cos(a) + v * sin(a)
+			st.set_normal(out); st.set_tangent(Plane(d, 1.0)); st.set_uv(Vector2(float(k) / SIDES, long * i / n))
+			st.add_vertex(line[i] + out * 0.34)
+	for i in n:
+		for k in SIDES:
+			var a := i * (SIDES + 1) + k
+			for q: int in [a, a + 1, a + SIDES + 1, a + 1, a + SIDES + 2, a + SIDES + 1]: st.add_index(q)
+	var tint := _hue(0)
+	var stem := _fx("vine", {noise = Materials.noise(), young = tint})
+	_add(st.commit(), Vector3.ZERO, stem)
+	var skin := _fx("leaf", {tint = tint, noise = Materials.noise(), glow = 0.35})
+	var side: Array = []      # small leaves that open as it passes
+	var little := leaf_mesh(1.3, 0.62, 0.3)
+	for i in int(long / 1.5):
+		var s := 1.0 + i * 1.5
+		var at := line[clampi(int(s / long * n), 0, n)]
+		var g := _add(little, at, skin)
+		g.rotation = Vector3(0.3, PI * (i % 2) + (i * 0.7 - floorf(i * 0.7)) - 0.5, 0.35)
+		g.scale = Vector3.ONE * 0.001
+		side.append([g, s])
+	var pad := _group(Devices.spot(w, m))
+	var half: float = m.half
+	for q: Array in [[0.0, 1.0, 0.0], [0.5, 0.62, -0.10], [-0.5, 0.62, -0.10]]:
+		var l := _add(leaf_mesh(half * 2.0 + 1.3, 3.1 * q[1], 0.16), Vector3(0.1, q[2] + 0.03, q[0] * 1.2), skin, pad)
+		l.rotation.y = q[0] * 0.7
+	_lamp_light(pad, Vector3(0, -0.6, 0.8), tint, 1.4, 6.0)
+	_tick.append(func(dt: float, _h: Vector3) -> void:
+		var at := Devices.spot(w, m)
+		pad.position = path.to3(at)
+		pad.rotation = Vector3(0, path.yaw(at.x), sin(w.time * 1.3) * 0.02)
+		stem.set_shader_parameter("grown", m.s + 0.3)
+		for l: Array in side:
+			var want := smoothstep(0.6, 3.0, m.s - l[1])
+			l[0].scale = Vector3.ONE * maxf(lerpf(l[0].scale.x, want, 1.0 - exp(-5.0 * dt)), 0.001))
+
+## Somewhere to hide from an eye: a mushroom broad enough to stand under.
+func _canopy(r: Rect2) -> void:
+	var g := _group(Vector2(r.get_center().x, r.position.y))
+	var tint := _hue(1)
+	var shape := Growth.mushroom(0)
+	var box := shape.get_aabb()
+	var high := minf(r.size.y, 4.4) + 1.0
+	var n := _add(shape, Vector3(0, 0.0, -1.7), Growth.cap_skin(tint), g)
+	n.scale = Vector3((r.size.x + 1.6) / box.size.x, high / box.end.y, 5.2 / box.size.z)
+	n.position.x = -box.get_center().x * n.scale.x
+	var l := _lamp_light(g, Vector3(0, high - 1.8, 0.6), tint, 1.2, 5.5)
+	l.omni_attenuation = 1.3
+
+## The four seams of a room that wraps round, until it comes unfolded.
+func _seams() -> void:
+	var r: Rect2 = w.wrap.rect
+	var all: Array[ShaderMaterial] = []
+	for k in 4:
+		var flat := k < 2      # floor and ceiling, then the sides
+		var long := r.size.x if flat else r.size.y
+		var mat := _fx("fold", {tint = _hue(k / 2), size = Vector2(long, 3.4), noise = Materials.noise()})
+		all.append(mat)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var n := 16
+		for i in n:
+			for q: Vector2 in [Vector2(i, 0), Vector2(i + 1, 0), Vector2(i + 1, 1), Vector2(i, 0), Vector2(i + 1, 1), Vector2(i, 1)]:
+				var a := q.x / n * long
+				var b := q.y * 3.4
+				var p: Vector2 = [Vector2(a, b), Vector2(a, r.size.y - b), Vector2(b, a), Vector2(r.size.x - b, a)][k]
+				st.set_uv(Vector2(q.x / n, q.y))
+				st.add_vertex(path.to3(r.position + p, 0.0))
+		_add(st.commit(), Vector3.ZERO, mat).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var on := [1.0]
+	_tick.append(func(dt: float, _h: Vector3) -> void:
+		on[0] = move_toward(on[0], 0.0 if int(w.dials.get(w.wrap.id, 0)) >= w.wrap.need else 1.0, dt * 0.8)
+		for m in all: m.set_shader_parameter("on", on[0]))

@@ -27,6 +27,7 @@ var fx: Bursts
 var bye: Farewell
 var joy: Triumph
 var tale: Epilogue
+var stage: Tale      # the ending being played, if one is
 var pace := Pace.new()        # draws as fast as it can, and keeps it above sixty
 var trip: Voyage             # rockets and beams, in a world's square
 var _flown := -1             # the way a rocket has just brought us
@@ -34,7 +35,7 @@ var _shown := false
 var _seen_at := 0.0
 var _every := 3      # frames between burst pictures
 var _still := false  # nobody at the controls, for pictures
-var course := -1           # see Worlds: below 0 a hub, 0-17 the levels, 100 and 101 practice
+var course := -1           # see Worlds: below 0 a hub, 0-39 the levels, 100 and 101 practice
 var music: Music
 var buddy: PlayerSim       # second player, drop-in
 var friend: Hero
@@ -148,13 +149,13 @@ func _ready() -> void:
 			Save.data.settings.quality = int(a.trim_prefix("--quality="))
 		elif a.begins_with("--screen="):
 			_screen = a.trim_prefix("--screen=")
+			var base := (0 if course > -2 else -1 - course) * Worlds.PER      # pictures only, never saved
 			if not Save.live and _screen == "secret":      # every star, and the hidden door not seen yet
-				for i in 5:
-					Save.data.levels[str((0 if course > -2 else -5 * (course + 1)) + i)] = {time = 99.0, medals = 31}
-				Save.data.beams = 0x7fff
-			if not Save.live and _screen in ["beams", "beams3", "lit"]:      # pictures only, never saved
-				for i in (3 if _screen == "lit" else 5): Save.data.levels[str((0 if course > -2 else -5 * (course + 1)) + i)] = {time = 99.0}
-				Save.data.beams = (0b11110 if _screen == "beams3" else 0 if _screen == "beams" else 7) << (0 if course > -2 else -5 * (course + 1))
+				for i in Worlds.LEVELS: Save.data.levels[str(base + i)] = {time = 99.0, medals = 31}
+				Save.data.beams = -1
+			if not Save.live and _screen in ["beams", "beams3", "lit"]:
+				for i in (3 if _screen == "lit" else Worlds.LEVELS): Save.data.levels[str(base + i)] = {time = 99.0}
+				Save.data.beams = (0b1111110 if _screen == "beams3" else 0 if _screen == "beams" else 7) << (base / Worlds.PER * Worlds.LEVELS)
 				if _screen == "beams3": _screen = "beams"
 			if not Save.live and _screen in ["crown", "results"]: Save.data.stars = {"0": 31, "1": 5}      # pictures only, never saved
 		elif a.begins_with("--bench="):
@@ -208,7 +209,7 @@ func _ready() -> void:
 	if _shot == "" and _bench == 0.0:
 		Input.mouse_mode = Input.MOUSE_MODE_HIDDEN
 	else:
-		for i in 0 if _screen in ["beams", "launch", "arrive", "secret"] else int(maxf(_shot_at - 1.0, 0.0) * 120.0):
+		for i in 0 if stage or _screen in ["beams", "launch", "arrive", "secret"] else int(maxf(_shot_at - 1.0, 0.0) * 120.0):
 			_tick(1.0 / 120.0)
 			_react()
 		if _shot_at > 3.0 or not _at.is_empty(): hud._title_t = 9.0
@@ -225,9 +226,10 @@ func _ready() -> void:
 	if _screen == "launch": trip.launch(trip._rockets.keys()[0], hero.global_position)
 	if _screen == "arrive": trip.arrive(trip._rockets.keys()[-1])
 	if _screen.begins_with("ending"):
-		tale.begin(int(_screen.right(1)) - 1)
-		tale._t = 12.0; tale._line = 2; tale._lt = 3.0
-		tale._text.text = Epilogue.LINES[tale._which][2]
+		var q := _screen.split("_")      # ending_LINE_SECONDS[_CARD]
+		tale._t = 12.0; tale._line = int(q[1]); tale._lt = float(q[2]); tale._ct = 2.5
+		if q.size() > 3: tale._card = int(q[3])
+		tale._words()
 	if _screen == "results":
 		hud.results(player, 36.53, {record = true}, "Space to continue")
 		hud._done_t = 5.0
@@ -321,11 +323,11 @@ func _exit_tree() -> void:
 
 func _next() -> void:
 	var home := Worlds.world(course)
-	if player.secret: _from = player.portal
+	if Tale.is_tale(course): _from = Worlds.WAY + home + 1 if home < Worlds.WORLDS - 1 else home * Worlds.PER + Worlds.LEVELS - 1      # out beside the way on
+	elif player.secret: _from = player.portal
 	elif course == Worlds.TUTORIAL: _from = 0
-	elif course >= Worlds.SECRET or not Worlds.is_level(course): _from = course
-	elif course % 5 < 4: _from = course + 1
-	else: _from = Worlds.WAY + home + 1 if home < 2 else course      # the boss is beaten: out beside the way on
+	elif Worlds.is_secret(course) or not Worlds.is_level(course): _from = course
+	else: _from = course + 1
 	_go(-1 - home)
 
 func _settings() -> void:
@@ -407,7 +409,7 @@ func _start(ready := {}) -> void:
 	cam.snap(player)
 	secs = 0.0
 	joy.clear()
-	tale.hide()
+	_play_ending()
 	_all = false
 	_before = world.seen
 	_counted = 0
@@ -420,12 +422,50 @@ func _start(ready := {}) -> void:
 		Save.store()
 	var best := Save.level(course)
 	hud.title(world.name if world.name != "" else "Practice", "Best  %s" % Hud.clock(best.time) if best.has("time") else Worlds.place(course))
-	if not quick and course >= 0: hud._title_t = 9.0      # the curtain has already said where this is
+	if not quick and course >= 0 or stage: hud._title_t = 9.0      # the curtain has already said where this is
 	music.play(Worlds.track(course))
 	if course >= 0: music.restart()
 	sfx.tune(world.theme if course != -1 else "hub")
 	air.level(world.theme if course != -1 else "hub", world, path, view.scenery.falls)
 	if _bench > 0.0: print("BENCH level built in %d ms" % (Time.get_ticks_msec() - began))
+
+## If this is the end of a world, set its stage.
+func _play_ending() -> void:
+	if stage:
+		stage.queue_free()
+		stage = null
+		_settings()
+	tale.hide()
+	tale.on = false
+	_sky.set_shader_parameter("space", 0.0)
+	if not Tale.is_tale(course): return
+	for i in 240: player.step(PlayerInput.new(), 1.0 / 120.0)      # let him land
+	hero.remember()
+	stage = Tale.new()
+	add_child(stage)
+	stage.setup(path, Worlds.world(course), hero)
+	stage.sound = sfx
+	stage.shake = cam.bump
+	stage.space = func(out: bool) -> void:
+		view.visible = not out
+		_env.volumetric_fog_enabled = not out and int(Save.data.settings.quality) >= 1
+		_sky.set_shader_parameter("space", 1.0 if out else 0.0)
+	_sky.set_shader_parameter("giant_size", 0.0001)
+	_sky.set_shader_parameter("hole", 0.0)
+	_lens.dof_blur_far_enabled = false
+	tale.begin(Worlds.world(course), stage)
+
+func _direct(dt: float) -> void:
+	if tale.on and not _held() and Input.is_action_just_pressed("jump"): tale.next()
+	tale.update(dt)
+	hero.force = stage.hero_pose if _pose == "" else _pose
+	hero.visible = not stage.hide_hero
+	if stage.hero_at != Vector3.INF: hero.global_position = stage.hero_at
+	if friend: friend.visible = false
+	cam.film = 1.0
+	cam._film_at = Vector3.INF      # no gliding between one picture and the next
+	cam.film_at = stage.film_at
+	cam.film_to = stage.film_to
 
 ## Footfalls, on grass or stone, with a little dust when he is moving.
 func _shoes(h: Hero, p: PlayerSim) -> void:
@@ -583,7 +623,7 @@ func _light(theme: String) -> void:
 	_sun.light_color = t.sun
 	_sun.light_energy = t.sun_power
 	for k: Array in [["zenith", t.zenith], ["mid", t.mid], ["far_glow", t.far], ["near_sun", t.near_sun], ["nebula_a", t.nebula_a], ["nebula_b", t.nebula_b],
-			["nebula", t.nebula], ["aurora", t.aurora], ["giant_dir", t.giant], ["giant_size", t.giant_size], ["giant_tint", t.giant_tint]]:
+			["nebula", t.nebula], ["aurora", t.aurora], ["giant_dir", t.giant], ["giant_size", t.giant_size], ["giant_tint", t.giant_tint], ["hole", t.get("hole", 0.0)]]:
 		_sky.set_shader_parameter(k[0], k[1])
 
 func _read() -> PlayerInput:
@@ -662,6 +702,11 @@ func _react() -> void:
 				_rumble(0.25, 0.2, 0.12)
 			&"moonstone": fx.burst(hero.position, &"moonstone"); cam.bump(0.2); _rumble(0.2, 0.4, 0.12)
 			&"kick": cam.bump(0.2)
+			&"switch", &"lever": cam.bump(0.2); _rumble(0.3, 0.3, 0.1); fx.burst(hero.position, &"land")
+			&"key": fx.burst(hero.position, &"moonstone"); _rumble(0.3, 0.4, 0.2)
+			&"wrong": cam.bump(0.15); _rumble(0.5, 0.1, 0.15)
+			&"cap": _rumble(0.2, 0.4, 0.12); fx.burst(hero.position - Vector3(0, 0.4, 0), &"land")
+			&"wrapped": fx.burst(hero.position, &"warp")
 			&"mount": _stop = 0.04; cam.bump(0.35); _rumble(0.3, 0.5, 0.12); fx.burst(hero.position, &"land")
 			&"ram": cam.bump(0.45); _rumble(0.4, 0.9, 0.25); fx.burst(hero.position - Vector3(0, 0.3, 0), &"power")
 			&"leap": fx.burst(hero.position - Vector3(0, 0.5, 0), &"warp")
@@ -708,7 +753,12 @@ func _react() -> void:
 			&"boss_slam": cam.bump(1.1); _rumble(1.0, 1.0, 0.35)
 			&"boss_hit": _stop = 0.10; cam.bump(0.9); _rumble(0.8, 1.0, 0.3)
 			&"boss_dead": _stop = 0.22; cam.bump(1.4); _rumble(1.0, 1.0, 0.8)
-			&"boss_wake", &"boss_warn": cam.bump(0.4)
+			&"boss_wake", &"boss_warn", &"boss_inhale": cam.bump(0.4)
+			&"boss_spit", &"boss_blink": cam.bump(0.7); _rumble(0.5, 0.8, 0.25)
+			&"root": cam.bump(0.45)
+			&"gate": cam.bump(0.35); _rumble(0.2, 0.5, 0.5)
+			&"flood": cam.bump(1.0); _rumble(0.6, 0.9, 1.2)
+			&"glare": cam.bump(0.6); _rumble(0.7, 0.4, 0.3)
 			&"veil": cam.bump(0.5); _rumble(0.4, 0.7, 0.35)
 		fx.burst(path.to3(e[1]), e[0])
 	world.events.clear()
@@ -729,7 +779,7 @@ func _starred() -> void:
 		_all = true
 		joy.begin()
 		sfx.play(&"allstars")
-		hud.triumph(Worlds.name(course), Worlds.world(course) if course < Worlds.SECRET and Worlds.secret_open(Worlds.world(course)) else -1)
+		hud.triumph(Worlds.name(course), Worlds.world(course) if not Worlds.is_secret(course) and Worlds.secret_open(Worlds.world(course)) else -1)
 		cam.bump(0.4)
 		_rumble(0.3, 0.5, 0.4)
 
@@ -752,7 +802,7 @@ func _advance(dt: float) -> void:
 	# View on the second pad means "leave", not "send player one back"
 	if Input.is_action_just_pressed("respawn") and not (trip and trip.busy) and not (_pad_two >= 0 and Input.is_joy_button_pressed(_pad_two, JOY_BUTTON_BACK)):
 		player.respawn()
-	if trip and trip.busy:
+	if stage or trip and trip.busy:
 		_played += dt
 		hero.remember()
 		if friend: friend.remember()
@@ -786,14 +836,9 @@ func _advance(dt: float) -> void:
 			var best := Save.finish(course, secs, got, player.dust, player.secret) if Worlds.is_level(course) else {}
 			hud.results(player, secs, best, "%s to continue" % ("A" if hud.pad else "Space"))
 		_done += dt
-		if tale.on:
-			if Input.is_action_just_pressed("jump"): tale.next()
-		elif _done > 1.6 and Input.is_action_just_pressed("jump") and _leaving <= 0.0:
-			if course >= 0 and course < Worlds.SECRET and course % 5 == 4:      # the end of a world
-				tale.begin(course / 5)
-				music.play(Worlds.HUBS[mini(course / 5 + 1, 2)])
-			else:
-				_next()
+		if _done > 1.6 and Input.is_action_just_pressed("jump") and _leaving <= 0.0:
+			if Worlds.is_last(course): _go(Tale.FIRST + Worlds.world(course))      # the end of a world
+			else: _next()
 
 func _process(dt: float) -> void:
 	if Input.is_action_just_pressed("fullscreen"):
@@ -802,6 +847,7 @@ func _process(dt: float) -> void:
 	if loading or player == null:
 		return
 	pace.update(dt / maxf(Engine.time_scale, 0.01))
+	if world.dark: _env.tonemap_exposure = lerpf(_env.tonemap_exposure, float(Themes.now.exposure) * (1.0 - 0.72 * smoothstep(0.1, 1.7, player.gloom)), 1.0 - exp(-9.0 * dt))      # the dark closes in
 	var t0 := Time.get_ticks_usec()
 	var real := dt / maxf(Engine.time_scale, 0.01)
 	Engine.time_scale = minf(Farewell.pace(player), joy.pace())
@@ -831,6 +877,7 @@ func _process(dt: float) -> void:
 		cam.film = trip.film
 		cam.film_at = trip.film_at
 		cam.film_to = trip.film_to
+	if stage: _direct(minf(real, 0.05) if not get_tree().paused and not _held() else 0.0)
 	cam.update(player, hero.draw_pos, dt)
 	if trip: trip.label(cam, not hud.waiting and not get_tree().paused and not hud.busy)
 	bye.update(player, cam, hero.global_position, minf(real, 0.05))
@@ -838,7 +885,7 @@ func _process(dt: float) -> void:
 		cam.bump(0.8)
 		_rumble(0.8, 1.0, 0.45)
 	view.scenery.follow(hero.global_position, dt)
-	hud.hush = player.dead_t > 0.0 or trip != null and trip.busy
+	hud.hush = player.dead_t > 0.0 or stage != null or trip != null and trip.busy
 	hud.update(player, secs)
 	if world.bpm > 0.0 and course >= 0 and not _held():
 		music.follow(world.time)

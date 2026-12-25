@@ -1,6 +1,7 @@
 extends "res://tools/reach.gd"
 ## The route search rewinds the game thousands of times. A rewound game must go on exactly like one
 ## that was never disturbed, or what it finds does not play back.
+## With -- I N: every Nth level from the Ith (tools/regress.sh runs all the parts side by side).
 
 func _fresh(level: int) -> void:
 	w = Worlds.build(level); w.dust.clear()
@@ -16,8 +17,9 @@ func _play(act: Array) -> void:
 
 func _initialize() -> void:
 	var bad := 0
+	var part := OS.get_cmdline_user_args()
 	for r: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://tests/level_routes.json")):
-		if int(r.level) < 120: continue
+		if part.size() == 2 and int(r.level) % int(part[1]) != int(part[0]): continue
 		_fresh(int(r.level))
 		var calm := []      # where he is after each press, undisturbed
 		for a: Array in r.presses:

@@ -11,6 +11,8 @@ uniform vec3 nebula_a : source_color = vec3(0.68, 0.35, 0.72);
 uniform vec3 nebula_b : source_color = vec3(0.25, 0.68, 0.76);
 uniform float nebula = 1.15;
 uniform float aurora = 0.0;
+uniform float hole = 0.0;
+uniform float space = 0.0;      // 1 with no ground below: stars all round
 uniform vec3 giant_tint : source_color = vec3(1.0);
 float hash(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
 float noise3(vec3 p) {
@@ -29,7 +31,7 @@ void sky() {
 	vec3 d = normalize(EYEDIR);
 	vec3 sun = LIGHT0_ENABLED ? LIGHT0_DIRECTION : normalize(vec3(0.7, 0.6, 0.4));
 	float toward = max(dot(normalize(vec3(d.x, 0.0, d.z) + 1e-4), normalize(vec3(sun.x, 0.0, sun.z))), 0.0);
-	float y = d.y;
+	float y = mix(d.y, 0.45 + 0.25 * d.y, space);
 	vec3 col = mix(mid, zenith * 0.22, smoothstep(0.0, 0.75, y));
 	vec3 glow = mix(far_glow, near_sun, toward * toward);
 	col = mix(col, glow, exp(-max(y, 0.0) * 5.5) * 0.85);
@@ -49,6 +51,35 @@ void sky() {
 		float rays = 0.45 + 0.55 * noise3(vec3(q * 11.0 + fold * 6.0, 1.0));
 		col += mix(vec3(0.10, 0.95, 0.60), vec3(0.75, 0.22, 1.0), smoothstep(0.15, 0.7, y + fold * 0.25)) * band * rays * aurora * smoothstep(0.04, 0.22, y) * 0.85;
 	}
+	if (hole > 0.5) {      // the Event Horizon: light bent round a place that keeps it
+		vec3 c0 = normalize(giant_dir);
+		vec3 right = normalize(cross(c0, vec3(0.0, 1.0, 0.0)));
+		vec3 up = cross(right, c0);
+		float f = dot(d, c0);
+		if (f > 0.05) {
+			vec2 p = vec2(dot(d, right), dot(d, up)) / f / (giant_size * 0.62);
+			p = mat2(vec2(0.966, 0.259), vec2(-0.259, 0.966)) * p;
+			float r0 = length(p);
+			vec3 warm = mix(near_sun, vec3(1.0, 0.86, 0.66), 0.55);
+			vec3 cold = giant_tint * 1.6 + nebula_a * 0.35;
+			float a0 = atan(p.y, p.x);
+			float grain = fbm(vec3(cos(a0) * r0 * 3.0, sin(a0) * r0 * 3.0, 0.0) * 0.6 + vec3(a0 * 0.4 + 2.2 / (r0 + 0.2), r0 * 5.0, 3.0));
+			float dark = smoothstep(0.445, 0.425, r0);
+			col *= 1.0 - dark * 0.985;
+			col *= 1.0 - 0.6 * exp(-max(r0 - 0.43, 0.0) * 3.0) * (1.0 - dark);
+			float side = 1.0 + 0.6 * p.x / max(r0, 0.01);
+			col += mix(cold, warm, exp(-(r0 - 0.43) * 4.0)) * exp(-pow((r0 - 0.60) / 0.085, 2.0)) * (0.12 + grain * 0.75) * side;      // the far side, lifted over the top
+			col += warm * exp(-pow((r0 - 0.455) / 0.010, 2.0)) * 1.5 * side;
+			vec2 q = vec2(p.x, p.y / 0.16);      // the near side, straight across
+			float dr = length(q);
+			float disk = smoothstep(0.52, 0.72, dr) * smoothstep(2.6, 1.0, dr);
+			float front = p.y < 0.0 ? 1.0 : 1.0 - smoothstep(0.50, 0.44, r0);
+			float lines = fbm(vec3(dr * 9.0, a0 * 0.8, 5.0)) * 0.7 + fbm(vec3(dr * 26.0, a0 * 1.6, 9.0)) * 0.5;
+			vec3 dc = mix(cold, warm, smoothstep(1.9, 0.7, dr)) * (0.15 + lines * lines * 3.0) * (1.0 + 0.55 * p.x / max(dr, 0.01));
+			float low = 1.0 - exp(-max(y + 0.02, 0.0) * 12.0) * 0.7;
+			col = mix(col, dc * 0.50, clamp(disk * front * low, 0.0, 1.0) * 0.92);
+		}
+	} else {
 	// gas giant
 	vec3 g = normalize(giant_dir);
 	float b = dot(d, g);
@@ -85,8 +116,9 @@ void sky() {
 		float shadow = along < 0.0 && length(p - sun * along) < r ? 0.12 : 1.0;
 		col = mix(col, vec3(0.92, 0.80, 0.72) * giant_tint * shadow, clamp(a, 0.0, 1.0) * 0.62 * (1.0 - exp(-max(y, 0.0) * 9.0) * 0.8));
 	}
+	}
 	// sun
 	float s = max(dot(d, sun), 0.0);
 	col += vec3(1.0, 0.72, 0.45) * (pow(s, 900.0) * 14.0 + pow(s, 24.0) * 0.35);
-	COLOR = max(col, vec3(0.0));
+	COLOR = max(mix(col, col * 0.55, space), vec3(0.0));
 }

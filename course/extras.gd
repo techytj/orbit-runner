@@ -14,6 +14,8 @@ var _wall: Node3D
 var _veils: Array[Dictionary] = []      # {l, mat, cards, stones, gems, open}
 var _crowns: Array[Node3D] = []
 var _boss: Node3D
+var _maw: ShaderMaterial
+var _roots: Array[Node3D] = []
 var _core: MeshInstance3D
 var _core_mat: ShaderMaterial
 var _plates: Array[Node3D] = []
@@ -359,8 +361,8 @@ func _make_boss() -> void:
 	var r: float = w.boss.r
 	var s := SphereMesh.new()
 	s.radius = r * 0.66; s.height = r * 1.32
-	var which: int = w.boss.kind      # 0 the Magnetar, 1 the Cold Heart, 2 the Regulator
-	var glow: Color = [Color(1.0, 0.22, 0.45), Color(1.0, 0.36, 0.10), Color(1.0, 0.72, 0.22)][which]
+	var which: int = w.boss.kind      # 0 the Magnetar, 1 the Cold Heart, 2 the Regulator, 3 the Rootmother, 4 the Devourer
+	var glow: Color = [Color(1.0, 0.22, 0.45), Color(1.0, 0.36, 0.10), Color(1.0, 0.72, 0.22), Color(0.62, 1.0, 0.30), Color(0.72, 0.42, 1.0)][which]
 	_core_mat = Materials.crystal(glow, 2.0).duplicate()
 	_core = _mesh(s, Vector3.ZERO, _core_mat, _boss)
 	var stone := CreatureView._rocky("magnetar", Color(0.34, 0.27, 0.34))
@@ -382,14 +384,31 @@ func _make_boss() -> void:
 			cog.scale = Vector3.ONE * r * 0.17
 			cog.rotation.x = PI / 2.0
 			cog.set_meta("cog", 1.0 if i % 2 else -1.0)
-		if which == 0:
+		elif which == 3:      # a bud of living wood: bark, and petals under it
+			var limb := _mesh(_briar(i, r), Vector3(0, r * 0.52, 0), Materials.stone("namaqualand_cliff_01", 0.8, Color(0.46, 0.34, 0.24), false, true), hinge)
+			limb.rotation.y = i * 1.7
+			var petal := SphereMesh.new()
+			petal.radius = r * 0.42; petal.height = r * 0.20
+			var leaf := _mesh(petal, Vector3(0, r * 0.66, r * 0.10), Growth.life(Color(0.95, 0.34, 0.56) if i % 2 else Color(0.34, 0.62, 0.22), 0.05, 0.5), hinge)
+			leaf.scale = Vector3(0.8, 1.0, 1.6)
+		if which in [0, 4]:
 			var m := _mesh(meshes[0], Vector3(0, r * 0.72, 0) - box.get_center() * k, stone, hinge)
 			m.scale = Vector3.ONE * k
 		var spike := CylinderMesh.new()
 		spike.top_radius = 0.0; spike.bottom_radius = r * 0.14; spike.height = r * 0.75; spike.radial_segments = 6
-		_mesh(spike, Vector3(0, r * 1.12, 0), Materials.crystal([Color(1.0, 0.22, 0.30), Color(0.40, 0.82, 1.0), Color(1.0, 0.45, 0.12)][which], 1.7), hinge)
+		_mesh(spike, Vector3(0, r * 1.12, 0), Materials.crystal([Color(1.0, 0.22, 0.30), Color(0.40, 0.82, 1.0), Color(1.0, 0.45, 0.12), Color(1.0, 0.42, 0.70), Color(0.60, 0.36, 1.0)][which], 1.7), hinge)
 		_plates.append(hinge)
-	for i in 3:
+	if which == 4:
+		_maw = ShaderMaterial.new()
+		_maw.shader = preload("res://render/maw.gdshader")
+		_maw.set_shader_parameter("noise", Materials.noise())
+		var card := QuadMesh.new()
+		card.size = Vector2(1, 1) * r * 6.4
+		var face := _mesh(card, Vector3.ZERO, _maw, _boss)
+		face.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_core.visible = false
+		for h in _plates: h.scale = Vector3.ONE * 0.42
+	for i in (0 if which in [3, 4] else 3):
 		var t := TorusMesh.new()
 		t.inner_radius = r * (1.36 + i * 0.20); t.outer_radius = t.inner_radius + 0.13
 		t.rings = 72; t.ring_segments = 5
@@ -399,6 +418,45 @@ func _make_boss() -> void:
 	l.light_energy = 5.0
 	l.omni_range = 13.0
 	_boss.add_child(l)
+
+## A thick crooked root that ends in a point, growing along +Y.
+static func _briar(i: int, r: float) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 91 + i
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 3:
+		var at := Vector3(rng.randf_range(-0.2, 0.2), 0, rng.randf_range(-0.2, 0.2)) * r
+		var dir := Vector3(rng.randf_range(-0.8, 0.8), 1.0, rng.randf_range(-0.8, 0.8)).normalized()
+		var wide := r * rng.randf_range(0.16, 0.24)
+		for j in 6:
+			var to := at + dir * r * 0.17
+			Growth._limb(st, at, to, wide * (1.0 - j / 6.0), wide * (1.0 - (j + 1) / 6.0) + 0.01, j / 6.0, (j + 1) / 6.0, 9)
+			at = to
+			dir = (dir + Vector3(rng.randf_range(-0.5, 0.5), 0.1, rng.randf_range(-0.5, 0.5))).normalized()
+	st.generate_normals()
+	st.generate_tangents()
+	return st.commit()
+
+## Thorns that come up through the floor: a glow and a trembling first, then the thing itself.
+func _update_roots() -> void:
+	while _roots.size() < w.roots.size():
+		var n := Node3D.new()
+		add_child(n)
+		_mesh(_briar(_roots.size(), 2.4), Vector3.ZERO, Materials.stone("namaqualand_cliff_01", 0.8, Color(0.46, 0.34, 0.24), false, true), n)
+		var ring := TorusMesh.new()
+		ring.inner_radius = 0.55; ring.outer_radius = 0.72; ring.rings = 40; ring.ring_segments = 6
+		_mesh(ring, Vector3.ZERO, CourseView.glow(Color(0.75, 1.0, 0.25), 3.0), n)
+		_roots.append(n)
+	for i in _roots.size():
+		var n := _roots[i]
+		n.visible = i < w.roots.size()
+		if not n.visible: continue
+		var q: Dictionary = w.roots[i]
+		var up := smoothstep(0.0, 0.10, q.t) * (1.0 - smoothstep(0.75, 1.0, q.t))
+		n.position = path.to3(Vector2(q.x, q.y))
+		(n.get_child(0) as Node3D).position = Vector3(sin(_clock * 70.0) * 0.04 * float(q.t < 0.0), -2.7 + 2.7 * up + 0.25 * float(q.t < 0.0), 0)
+		(n.get_child(1) as Node3D).scale = Vector3.ONE * (0.75 + 0.35 * sin(_clock * 18.0)) * (1.0 if q.t < 0.0 else maxf(1.0 - q.t * 3.0, 0.001))
 
 func update(dt: float, _hero: Node3D) -> void:
 	_clock += dt
@@ -459,6 +517,7 @@ func update(dt: float, _hero: Node3D) -> void:
 		_wall.position = path.to3(Vector2(w.chase.x, 0))
 		_wall.rotation.y = path.yaw(w.chase.x)
 		_wall.visible = w.watch > w.chase.from and w.watch - w.chase.x < 60.0
+	if not w.boss.is_empty() and w.boss.kind == 3: _update_roots()
 	if _boss:
 		_update_boss(dt)
 
@@ -489,6 +548,15 @@ func _update_boss(dt: float) -> void:
 		_rings[i].rotate_object_local([Vector3.RIGHT, Vector3.BACK, Vector3(1, 0, 1).normalized()][i], speed * dt)
 	_core_mat.set_shader_parameter("glow", (4.5 if b.state in ["open", "warn"] else 2.0) * (1.0 + 0.3 * sin(_clock * (6.0 if b.state == "open" else 3.0))))
 	_core.scale = Vector3.ONE * (1.0 + 0.10 * _open + (0.3 * sin(_clock * 50.0) if b.state == "hit" else 0.0) * 0.3)
+	if _maw:
+		_maw.set_shader_parameter("open", _open)
+		_maw.set_shader_parameter("pull", smoothstep(0.0, 0.6, b.t) if b.state == "inhale" else 0.0)
+		_maw.set_shader_parameter("gone", clampf(b.t / 14.0, 0.0, 1.0) if b.state == "dead" else (smoothstep(0.25, 0.45, b.t) - smoothstep(0.45, 0.7, b.t) if b.state == "hit" else 0.0))
+		for i in _plates.size():      # what is left of the worlds it ate, going round and round
+			var a := _clock * (0.9 + 0.12 * (i % 5)) * (2.4 if b.state == "inhale" else 1.0) + i * 2.4
+			var far: float = b.r * (1.5 + 0.13 * (i % 6)) * (1.0 + 0.25 * _open)
+			_plates[i].position = Vector3(cos(a) * far, sin(a) * far * 0.30 + cos(a) * far * 0.2, sin(a) * far * 0.8)
+			_plates[i].rotate_y(dt * 1.7)
 	if b.state == "dead":
 		b.t += dt * 9.0
 		_core.scale = Vector3.ONE * maxf(1.0 - b.t * 0.05, 0.001)

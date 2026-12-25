@@ -375,9 +375,10 @@ func seat(o: Vector2, r: float, secs: float, lag: float, width := 3.0) -> void:
 	w.movers[-1].merge({kind = "round", r = r, lag = lag}, true)
 
 ## A platform that sets off along a path once he is on it.
-func raft(pts: Array[Vector2], speed: float, width := 5.0) -> void:
+func raft(pts: Array[Vector2], speed: float, width := 5.0, skin := "") -> void:
 	mover(pts[0], pts[0], 1.0, width)
 	w.movers[-1].merge({kind = "track", pts = pts, len = Devices.length(pts), speed = speed, s = 0.0, on = false}, true)
+	if skin != "": w.movers[-1].skin = skin
 
 ## Two pans of a scale: stand on one and it sinks while the other climbs.
 func scales(a: Vector2, b: Vector2, most: float, width := 3.4) -> void:
@@ -515,3 +516,10 @@ func steps(o: Vector2, list: Array) -> void:
 ## A mass of rock behind the play. Its top is at p.
 func crag_at(p: Vector2, z: float, r: float, tall: float) -> void:
 	w.crags.append({pos = p + Vector2(0, tall), z = z, r = r, tall = tall})
+
+## Ground that gathers itself out of the dark when he is within r, and falls apart when he leaves.
+func near(p: Vector2, width: float, r := 8.0) -> void:
+	platform(p, width)
+	w.terrain.chains[-1].kind = "near"
+	w.terrain.chains[-1].solid = false
+	w.nears.append({chain = w.terrain.chains.size() - 1, mid = p + Vector2(width * 0.5, 0), r = r, on = false})

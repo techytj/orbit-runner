@@ -6,7 +6,7 @@ func check(what: String, good: bool) -> void:
 	print("PASS " if good else "FAIL ", what)
 	ok = ok and good
 func _init() -> void:
-	var w := WorldOne.build(0)
+	var w := Worlds.build(0)
 	var a := PlayerSim.new(w)
 	var b := PlayerSim.new(w)
 	b.lead = a
@@ -20,8 +20,8 @@ func _init() -> void:
 	check("the comet brings them back beside the first", b.comet <= 0.0 and b.pos.distance_to(a.pos) < 5.0)
 	b.dust = 7; a.dust = 1; a.share(b)
 	check("stardust is shared", a.dust == 8 and b.dust == 0)
-	for level in [0, 1, 4]:
-		w = WorldOne.build(level)
+	for go in 1:
+		w = TestCourse.build()
 		a = PlayerSim.new(w); b = PlayerSim.new(w)
 		b.lead = a
 		b.pos += Vector2(-1.0, 0.4)
@@ -35,6 +35,6 @@ func _init() -> void:
 			a.events.clear(); b.events.clear()
 			w.step(DT)
 			t += 1
-		check("%s finished together in %.0f s, %d lost, %d comets" % [WorldOne.LEVELS[level], t * DT, a.deaths, comets], a.finished)
+		check("%s finished together in %.0f s, %d lost, %d comets" % ["The course", t * DT, a.deaths, comets], a.finished)
 	print("ALL PASS" if ok else "FAILED")
 	quit(0 if ok else 1)

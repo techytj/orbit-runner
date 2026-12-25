@@ -174,6 +174,12 @@ func _fight(p: PlayerSim, i: PlayerInput) -> PlayerInput:
 		var d: float = (p.pos.x - v.pos.x) * v.dir
 		if d > 0.0 and d < 3.2 and p.mode == PlayerSim.GROUND and _hold <= 0.0 and not p._was.jump:
 			_hold = 0.3
+	if b.state == "inhale":      # lean out against it
+		i.x = -signf(gap) if absf(gap) > 0.3 else 1.0
+	for r in p.world.roots:      # off the glowing places, and over whatever is up
+		if r.t < 0.35 and absf(r.x - p.pos.x) < 1.5 and b.state != "open": i.x = signf(p.pos.x - r.x + 0.01)
+	for q in p.world.bolts:
+		if absf(q.pos.x - p.pos.x) < 1.6 and q.vel.y < 0.0 and q.pos.y > p.pos.y: i.x = signf(p.pos.x - q.pos.x + 0.01)
 	i.jump = _hold > 0.0
 	return i
 

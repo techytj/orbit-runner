@@ -18,12 +18,12 @@ func _run() -> void:
 	Save.live = false
 	Save.data.tutorial = 1
 	check("World 2 starts locked", not Worlds.open(1))
-	Save.data.levels = {"4": {time = 60.0}}
+	Save.data.levels = {"6": {time = 60.0}}
 	check("beating the boss early is not enough", not Worlds.open(1))
 	Save.data.levels = {}
-	done(4)
-	check("four levels are not enough", not Worlds.open(1) and Worlds.finished(0) == 4)
-	check("labels", Worlds.sign(6).begins_with("WORLD 2-2 ") and Worlds.sign(-3).begins_with("WORLD 3 ") and Worlds.sign(15).begins_with("WORLD 1-SECRET") and Worlds.sign(Worlds.TUTORIAL) == "Learn the moves")
+	done(6)
+	check("six levels are not enough", not Worlds.open(1) and Worlds.finished(0) == 6)
+	check("labels", Worlds.sign(9).begins_with("WORLD 2-2 ") and Worlds.sign(-3).begins_with("WORLD 3 ") and Worlds.sign(7).begins_with("WORLD 1-SECRET") and Worlds.sign(Worlds.TUTORIAL) == "Learn the moves")
 	var game: Node = load("res://main.tscn").instantiate()
 	root.add_child(game)
 	for i in 5: await process_frame
@@ -31,21 +31,21 @@ func _run() -> void:
 	game.quick = false
 	game._shown = false
 	await until(func() -> bool: return game.trip.busy)
-	check("four new beams are shown", game.trip.busy)
+	check("new beams are shown", game.trip.busy)
 	check("and the show ends by itself", await until(func() -> bool: return not game.trip.busy))
-	check("four beams kept", int(Save.data.beams) == 0b1111 and not game.trip.awake)
+	check("six beams kept", int(Save.data.beams) == 0b111111 and not game.trip.awake)
 	check("he can move again", game.hero.visible and game.cam.film == 0.0)
 	game.trip.welcome()
 	check("they are not shown twice", not game.trip.busy)
-	done(5)
+	done(7)
 	game.quick = true
 	game._start()
 	game.trip.welcome()
 	var left := [false]
 	game.trip.go.connect(func(_l: int) -> void: left[0] = true)
-	check("the fifth beam breaks the lock and the rocket leaves", await until(func() -> bool: return left[0]))
+	check("the seventh beam breaks the lock and the rocket leaves", await until(func() -> bool: return left[0]))
 	check("for World 2", await until(func() -> bool: return game.course == -2))
-	check("with all five beams kept", int(Save.data.beams) == 0b11111)
+	check("with all seven beams kept", int(Save.data.beams) == 0b1111111)
 	check("and he comes out by the rocket home", absf(game.player.pos.x - (-4.0)) < 6.0)
 	game.trip.arrive(Worlds.WAY)
 	check("the landing ends with him on his feet", await until(func() -> bool: return not game.trip.busy) and game.hero.visible and game.trip.hero_at == Vector3.INF)

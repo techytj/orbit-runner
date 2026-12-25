@@ -5,7 +5,7 @@ extends SceneTree
 ## The presses it finds are kept in tests/star_routes.json and played again by tests/test_stars.gd.
 const DT := 1.0 / 120.0
 const CLOSE := 1.0       # nearer than the 1.3 m the game asks, so there is room for error
-const ALIKE: Array[String] = ["targets", "blocks", "creatures", "checkpoints", "crumbles", "hazards", "waves", "shots", "medals", "ropes", "bolts", "locks", "switches", "gates", "movers", "lamps", "caps"]
+const ALIKE: Array[String] = ["targets", "blocks", "creatures", "checkpoints", "crumbles", "hazards", "waves", "shots", "medals", "ropes", "bolts", "locks", "switches", "gates", "movers", "lamps", "caps", "nears", "roots"]
 const BOOKS: Array[String] = ["dials", "flood", "echo"]
 
 var w: WorldSim
@@ -39,7 +39,7 @@ static func setting_off(world: WorldSim, at: Vector2) -> Vector2:
 	return best
 
 func save_state() -> Dictionary:
-	var s := {v = {}, w = {}, phase = w.phase, t = w.time, watch = w.watch, chase = w.chase.duplicate(), boss = w.boss.duplicate(), solid = PackedByteArray(), ref = {}}
+	var s := {v = {}, w = {}, phase = w.phase, t = w.time, pull = w.pull, watch = w.watch, chase = w.chase.duplicate(), boss = w.boss.duplicate(), solid = PackedByteArray(), ref = {}}
 	for k in vars:
 		var x: Variant = p.get(k)
 		if x is Dictionary and not x.is_empty() and k in ["ride", "carry", "target"]:
@@ -51,18 +51,20 @@ func save_state() -> Dictionary:
 	var q := p._was
 	s.was = [q.x, int(q.jump) | int(q.dash) << 1 | int(q.strike) << 2 | int(q.orbit) << 3 | int(q.down) << 4]
 	for k in ALIKE: s.w[k] = (w.get(k) as Array).duplicate(true)
-	for k in BOOKS: s.w[k] = (w.get(k) as Dictionary).duplicate()
-	s.back = w.back_at; s.zones = w.zones.map(func(z: Dictionary) -> Rect2: return z.rect)
+	for k in BOOKS: s.w[k] = (w.get(k) as Dictionary).duplicate(true)
+	s.back = w.back_at; s.zones = w.zones.map(func(z: Dictionary) -> Rect2: return z.rect); s.offs = w.zones.map(func(z: Dictionary) -> bool: return z.get("off", false))
 	for c in w.terrain.chains: s.solid.append(int(c.solid))
 	s.vel = w.terrain.chains.map(func(c: Terrain.Chain) -> Vector2: return c.vel)
 	return s
 
 func load_state(s: Dictionary) -> void:
-	w.phase = s.phase; w.time = s.t; w.watch = s.watch; w.chase = s.chase.duplicate(); w.boss = s.boss.duplicate()
+	w.phase = s.phase; w.time = s.t; w.pull = s.pull; w.watch = s.watch; w.chase = s.chase.duplicate(); w.boss = s.boss.duplicate()
 	for k in ALIKE: (w.get(k) as Array).assign((s.w[k] as Array).duplicate(true))
-	for k in BOOKS: w.set(k, (s.w[k] as Dictionary).duplicate())
+	for k in BOOKS: w.set(k, (s.w[k] as Dictionary).duplicate(true))
 	w.back_at = s.back
-	for i in s.zones.size(): w.zones[i].rect = s.zones[i]
+	for i in s.zones.size():
+		w.zones[i].rect = s.zones[i]
+		if w.zones[i].has("off"): w.zones[i].off = s.offs[i]
 	for i in s.solid.size(): w.terrain.chains[i].solid = s.solid[i] == 1
 	Devices.place(w, DT)
 	for i in s.vel.size(): w.terrain.chains[i].vel = s.vel[i]      # not the jump back in time
@@ -95,6 +97,7 @@ func off(at: Vector2, goal: Vector2) -> float:
 
 func add(from: int, act: Array, goal: Vector2) -> void:
 	var key: Array = [floori(p.pos.x), floori(p.pos.y), p.mode, roundi(p.vel.x / 6.0), roundi(p.vel.y / 8.0), p.jump_count, not p.ride.is_empty(), p.power, p.rope] + extra.call()
+	if not w.eye.is_empty() or not w.swell.is_empty(): key.append(int(w.time * 3.0) % 18)      # standing still is a move too
 	if cells.has(key): return
 	cells[key] = true
 	nodes.append({snap = save_state(), from = from, act = act, visits = 0, near = off(p.pos, goal)})
@@ -102,7 +105,7 @@ func add(from: int, act: Array, goal: Vector2) -> void:
 func settled() -> bool:
 	if p.mode != PlayerSim.GROUND: return false
 	var kind: String = w.terrain.chains[p.chain].kind
-	return kind == "planet" or kind in ["ground", "block", "slab"] and p.normal.y > 0.8
+	return kind in ["planet", "platform", "near", "mover", "gear", "belt"] or kind == "pulse" and w.swaps or kind in ["ground", "block", "slab"] and absf(p.normal.y) > 0.8
 
 ## Grow a tree of things tried until the goal is met. Returns the presses, or nothing.
 func look(goal: Vector2, landing: bool, until: int, done := Callable()) -> Array:

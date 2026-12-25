@@ -44,6 +44,7 @@ var _title_name: Label
 var _title_sub: Label
 var _title_t := 9.0
 var _boss: Control
+var _air: AirBar
 var _boss_name: Label
 var _fps: Label
 var _fps_t := 0.0
@@ -120,6 +121,10 @@ func _ready() -> void:
 	add_child(_stars)
 	_stars.position = Vector2(48, 150)
 	_chip = _label(26, Control.PRESET_TOP_LEFT, Vector2(48, 196))
+	_air = AirBar.new()
+	add_child(_air)
+	_air.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_air.offset_top = 118
 	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 42), C)
 	_where = _label(24, Control.PRESET_CENTER_TOP, Vector2(0, 10), C)
 	_where.modulate = Color(0.86, 0.92, 1.0, 0.85)
@@ -135,7 +140,7 @@ func _ready() -> void:
 	_boss = _layer()
 	var bl := _label(28, Control.PRESET_CENTER_TOP, Vector2(0, 92), C, _boss, 700)
 	_boss_name = bl
-	for i in 5:
+	for i in 8:
 		var back := ColorRect.new()
 		back.color = Color(0, 0, 0, 0.5)
 		_boss.add_child(back)
@@ -641,6 +646,7 @@ func _process(dt: float) -> void:
 	_done_row.visible = _done_row.reveal >= 0.0
 	for l in [_lives, _stars, _chip, _card, _dust, _extra, _time, _where, _speed, _help, _hint]:
 		l.visible = not waiting and _done_t == 0.0 and not hush and not _pause.visible
+	_air.visible = _dust.visible and _air.full > 0.0 and _air.left < _air.full * 0.985
 	_stars.visible = _stars.visible and not in_hub and not teaching
 	_lives.visible = _lives.visible and not teaching
 	if teaching: _help.visible = false
@@ -685,20 +691,30 @@ func update(p: PlayerSim, secs: float) -> void:
 		if p.pos.distance_to(q.pos) < 2.2:
 			var best := Save.level(q.level)
 			var name := Worlds.door(q.level)
-			if q.level < Worlds.SECRET: name = "World %d-%d   %s" % [q.level / 5 + 1, q.level % 5 + 1, name]
+			if q.level < Worlds.ALL: name = "World %d-%s   %s" % [q.level / Worlds.PER + 1, "Secret" if Worlds.is_secret(q.level) else str(q.level % Worlds.PER + 1), name]
 			elif q.level >= Worlds.WAY: name = "World %d   %s" % [q.level - Worlds.WAY + 1, name]
 			var home := Worlds.world(q.level) if q.level < Worlds.WAY else 0
 			if q.open and q.level >= Worlds.WAY: _hint.text = name + "\nPress %s to climb in" % ("Down" if pad else "↓")
 			elif q.open: _hint.text = name + "\nPress %s to enter" % ("Down" if pad else "↓") + ("     Best %s" % clock(best.time) if best.has("time") else "")
-			elif q.get("hidden", false): _hint.text = "Something is hidden here\n%d of 25 stars caught in %s" % [Worlds.stars(home), Worlds.NAMES[home]]
-			elif q.level >= Worlds.WAY: _hint.text = name + "\nFinish every level here to unlock it     %d of 5" % Worlds.finished(q.level - Worlds.WAY - 1)
+			elif q.get("hidden", false): _hint.text = "Something is hidden here\n%d of %d stars caught in %s" % [Worlds.stars(home), Worlds.STARS, Worlds.NAMES[home]]
+			elif q.level >= Worlds.WAY: _hint.text = name + "\nFinish every level here to unlock it     %d of %d" % [Worlds.finished(q.level - Worlds.WAY - 1), Worlds.LEVELS]
 			else: _hint.text = name + "\nFinish the level before to open"
+	_air.full = p.world.air
+	_air.left = p.air
+	_air.queue_redraw()
+	if _hint.text == "":      # what a shut door is waiting for
+		for g in p.world.gates:
+			if g.on or p.pos.distance_to(g.pos) > (9.0 if g.span else 5.0) or absf(p.pos.x - g.pos.x) > 5.0: continue
+			var lit := int(p.world.dials.get(g.id, 0))
+			if g.need > 1: _hint.text = "%s     %d of %d" % ["This bridge needs its lights" if g.span else "Locked", lit, g.need]
+			elif not g.span: _hint.text = "Locked. Something nearby opens it"
+			break
 	var b := p.world.boss
 	_boss.visible = not b.is_empty() and not b.state in ["sleep", "dead"]
 	if _boss.visible:
 		_boss_name.text = String(b.name).to_upper()
 		var wide: float = 612.0 / float(b.most)
-		for i in 5:
+		for i in 8:
 			var back := _boss_fill[i].get_parent() as Control
 			back.visible = i < b.most
 			back.offset_left = -306.0 + i * wide; back.offset_right = back.offset_left + wide - 6.0

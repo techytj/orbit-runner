@@ -161,7 +161,36 @@ def corona(r):
     b = Bed(LONG, r); n = b.n; b.lay(air(r, n, 28, 190, 1.2, .5) * gusts(r, n, 4., .7), .20); b.lay(wind(r, n, 600, 1.3, .6), .05, .3); b.lay(crackle(LONG, r, 30, 500, 6500, .008)[:, :n], .05, .3)
     for at in spread_out(r, 14): b.put(clank(r), at, u(r, .02, .05), 1.3)
     return b.out("hall", .7)
-BEDS = dict(hub=(hub, -31), dawn=(dawn, -30), gold=(gold, -29), hollow=(hollow, -30), aurora=(aurora, -31), storm=(storm, -27),
+# ---- the Grove at night, its dark places, and the edge of everything
+def cricket(r, n, f, rate):      # something small and patient in the grass
+    t = T(n); beat = np.round(rate * n / SR) / (n / SR); on = np.clip(np.sin(2*np.pi*beat*t + r.random() * 6), 0, 1) ** 2 * np.clip(np.sin(2*np.pi*np.round(beat / 7 * n / SR) / (n / SR) * t), 0, 1) ** .5
+    return pan(np.sin(2*np.pi*np.round(f * n / SR) / (n / SR) * t) * on, u(r, -.95, .95)) * drift(n, r, 14., .1, 1.)
+def frog(r):
+    d = u(r, .10, .22); n = S(d); t = T(n); f = u(r, 170, 420); return pan(sum(np.sin(2*np.pi*f*k*t) / k for k in (1, 2, 3, 5)) * (.55 + .45 * np.sin(2*np.pi*u(r, 28, 46)*t)) * np.sin(np.pi * t / d) ** .7, 0)
+def grove(r):
+    b = Bed(LONG, r); n = b.n; b.lay(wind(r, n, 260, .5), .040); b.lay(leaves(r, n, 1.1), .036); b.lay(water(r, n, .8) * drift(n, r, 22., .4, 1.), .012, .3); b.lay(hum(r, n, 40, (0, 7, 11, 16), 700), .026, .5)
+    for f, rate in ((3900, 17), (4350, 21), (3350, 14), (5100, 26), (2850, 12)): b.lay(cricket(r, n, f, rate), .0075, .5)
+    for at in spread_out(r, 20):
+        x = u(r, -.95, .95); k = r.integers(1, 5); g = u(r, .010, .030); fr = frog(r)
+        for j in range(k): b.put(pan(fr.mean(0), x), at + j * u(r, .26, .34), g, 1.2)
+    for at in spread_out(r, 9): b.put(lp(pan(bird(r, 1).mean(0), u(r, -.9, .9)), 2000), at, u(r, .014, .035), 1.6)
+    chimes(b, r, 76, PENTA, 13, .024, BOWL, 1.8); return b.out("hall", .9)
+def deep(r):
+    b = Bed(LONG, r); n = b.n; b.lay(air(r, n, 30, 150, 1., .3) * gusts(r, n, 10., .6), .080); b.lay(hum(r, n, 37, (0, 1, 7, 12), 420), .046, .5)
+    for at in spread_out(r, 46, .05): b.put(pan(drip(r).mean(0), u(r, -.98, .98)), at, u(r, .010, .07), 1.4)
+    for at in spread_out(r, 9): b.put(pan(whoosh(u(r, 1.5, 3.), r, [(0, 240), (.5, 640), (1, 200)], [(0, 0), (.5, 1), (1, 0)], 3.).mean(0), u(r, -1, 1)), at, u(r, .03, .09), 1.2)      # it breathes
+    for at in spread_out(r, 11): b.put(crackle(u(r, .3, .8), r, 40, 900, 5200, .003, [(0, 1), (1, 0)]), at, u(r, .010, .03), 1.3)
+    chimes(b, r, 73, MINOR, 7, .020, BOWL, 2.4); return b.out("cave", 1.)
+def brink(r):
+    b = Bed(LONG, r); n = b.n; b.lay(wind(r, n, 230, .5, 1.4), .046, .3); b.lay(hum(r, n, 31, (0, 7, 14, 15, 19), 620), .056, .6); b.lay(air(r, n, 24, 70, .5, .6) * gusts(r, n, 12., .5), .060)
+    for at in spread_out(r, 8): b.put(pan(whoosh(6., r, [(0, 1400), (1, 90)], [(0, 0), (.3, 1), (1, 0)], 4.).mean(0), u(r, -.9, .9)), at, u(r, .03, .08), 1.3)      # things falling a very long way
+    for at in spread_out(r, 12): b.put(pan(ring(u(r, 180, 520), 3., r, PLATE, .4, .9).mean(0), u(r, -.95, .95)), at, u(r, .008, .022), 1.5)
+    chimes(b, r, 72, MINOR, 17, .022, GLASS, 2.2); return b.out("vast", 1.)
+def maw(r):
+    b = Bed(LONG, r); n = b.n; b.lay(wind(r, n, 260, 1.4, 1.), .080); b.lay(air(r, n, 24, 85, .5, .6) * gusts(r, n, 5., .7), .090); b.lay(hum(r, n, 24, (0, 1, 7, 8, 12), 380), .060, .4); b.lay(crack_bed(r, n, 30), .026, .4)
+    for at in spread_out(r, 9): b.put(pan(whoosh(4., r, [(0, 90), (.8, 700), (1, 60)], [(0, 0), (.8, 1), (1, 0)], 3.).mean(0), u(r, -.8, .8)), at, u(r, .10, .22), .9)
+    return b.out("vast", .8)
+BEDS = dict(grove=(grove, -30), deep=(deep, -30), brink=(brink, -31), maw=(maw, -28), hub=(hub, -31), dawn=(dawn, -30), gold=(gold, -29), hollow=(hollow, -30), aurora=(aurora, -31), storm=(storm, -27),
             comet=(comet, -31), frost=(frost, -29), reef=(reef, -30), abyss=(abyss, -30), vein=(vein, -30), ember=(ember, -28), sun=(sun, -31), brass=(brass, -30), wind=(solar, -28), loom=(loom, -31), engine=(engine, -29), corona=(corona, -27))
 LOOPS = dict(falls=(falls, -24), door=(door, -26), grind=(grind, -24), rush=(rush, -24), roar=(roar, -20), magnet=(magnet, -22))
 def make(name):

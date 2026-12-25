@@ -3,14 +3,15 @@ extends Node
 ## Plays the game's effects (made by tools/sound/effects.py). His own sounds fill the
 ## stereo picture; everything else comes from where it is in the level.
 
-const NAMES: Array[String] = ["step", "step_stone", "jump", "jump3", "walljump", "land", "land_hard", "slam", "wallrun", "glide", "dash", "airdash", "boost",
+const NAMES: Array[String] = ["switch", "switch_off", "lever", "key", "wrong", "bell0", "bell1", "bell2", "bell3", "bell4", "gate", "cap", "breath", "flood", "glare", "near", "wrapped", "root", "boss_inhale", "boss_spit", "boss_blink",
+	"step", "step_stone", "jump", "jump3", "walljump", "land", "land_hard", "slam", "wallrun", "glide", "dash", "airdash", "boost",
 	"spring", "charge", "homing", "hit", "orbit", "sling", "twirl", "stomp", "pop", "kick", "grab", "throw", "mount", "ram", "leap", "clack", "crack", "crumble",
 	"spark", "fire", "dust", "pod_dust", "pod_item", "power", "medal", "moonstone", "veil", "allstars", "life", "over", "checkpoint", "finish", "warp", "warp_out", "hurt", "death", "burst", "reborn", "comet",
 	"warp_in", "stroke", "splash", "surface", "flip", "rope", "shatter", "swap", "geyser", "meteor", "laser", "unlock", "launch", "touchdown", "boss_wake", "boss_warn", "boss_slam", "boss_hit", "boss_dead", "menu_move", "menu_pick", "menu_back"]
 const LEVEL := {&"dust": -3.0, &"step": -1.0, &"step_stone": -4.0, &"glide": -2.0, &"land": -1.0, &"menu_move": -1.0, &"death": -4.0, &"burst": -4.0, &"reborn": -4.0}
 const TUNES := {"hub": [2, true], "dawn": [2, true], "gold": [4, false], "hollow": [-3, false], "aurora": [1, false], "storm": [2, false],
 	"comet": [-1, false], "frost": [-1, false], "reef": [-1, false], "abyss": [-1, false], "vein": [-1, false], "ember": [-1, false],
-	"sun": [2, false], "brass": [2, false], "wind": [2, false], "loom": [2, false], "engine": [2, false], "corona": [2, false]}      # key of each level's music
+	"sun": [2, false], "brass": [2, false], "wind": [2, false], "loom": [2, false], "engine": [2, false], "corona": [2, false], "grove": [1, false], "spore": [1, false], "vine": [1, false], "night": [1, false], "giant": [1, false], "thorn": [1, false], "herd": [1, false], "root": [1, false], "upside": [1, false], "brink": [0, false], "broken": [0, false], "echo": [0, false], "lances": [0, false], "fold": [0, false], "heavy": [0, false], "memory": [0, false], "maw": [0, false], "first": [0, false], "outro": [2, true]}      # key of each level's music
 var _bank := {}
 var _last := {}
 var _when := {}
@@ -83,7 +84,7 @@ func play(e: StringName, step := 0, at := Vector3.INF, gain := 0.0) -> void:
 		pitch = pow(2.0, (_key + scale[_dust_step % 5] + 12 * (_dust_step / 5)) / 12.0)
 		_dust_step = mini(_dust_step + 1, 10)
 		_dust_t = 0.8
-	elif e in [&"medal", &"moonstone", &"veil", &"allstars", &"checkpoint", &"power", &"finish", &"reborn", &"burst"] or String(e).begins_with("menu"):
+	elif e in [&"medal", &"moonstone", &"veil", &"allstars", &"checkpoint", &"power", &"finish", &"reborn", &"burst"] or String(e).begins_with("menu") or String(e).begins_with("bell"):
 		pitch = 1.0
 	var loud: float = LEVEL.get(e, 0.0) + gain
 	if at != Vector3.INF:

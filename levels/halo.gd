@@ -162,6 +162,7 @@ static func hollow_moon() -> WorldSim:
 	c.sign_at(Vector2(-12, 5.4), "Let go, and fall from moon to moon")
 	c.checkpoint(Vector2(-6, 0))
 	c.shaft(0, 36, -126, -7, 9.0)
+	c.block(Vector2(-9, -7.2), Vector2(9, 6.5))      # closes the edge of the slab above
 	c.block(Vector2(36, -8), Vector2(9, 26))
 	c.dust_line(Vector2(3, -2), Vector2(14, -8), 6)
 	c.planet(Vector2(17, -15), 4.0, 6.0)
@@ -419,6 +420,7 @@ static func far_side() -> WorldSim:
 	var c := Course.new()
 	c.w.pull = 0.62
 	c.open_start(Vector2(-40, 14))
+	c.w.start = Vector2(-27, 14.5)
 	c.flat(26)
 	c.checkpoint(Vector2(-20, 14))
 	c.sign_at(Vector2(-20, 19.6), "Walk all the way round")

@@ -37,12 +37,15 @@ var caps: Array[Dictionary] = []      # {pos, w, power, lean, t}: they throw him
 var air := 0.0                        # seconds of breath, or 0 where it doesn't matter
 var vents: Array[Dictionary] = []     # {pos, r}: air under water
 var flood := {}                       # {y, y0, speed, to, on, wake, behind, x0, x1, kind}: rises under him
+var vista := INF                      # a stage: where he stands, with the sky behind him kept clear
 var dark := false                     # out of the light he can't stay long
 var lamps: Array[Dictionary] = []     # {pos, r} and, for one that travels, {pts, s, speed, len}
 var eye := {}                         # {pos, secs, shut, x0, x1}: don't be seen moving
 var echo := {}                        # {delay, x0, x1, trail}
 var wrap := {}                        # {rect, id, need}: a room whose sides are joined
 var swell := {}                       # {secs, low, high}: gravity comes and goes
+var roots: Array[Dictionary] = []     # {x, y, t}: thorns the Rootmother sends up through the floor; t < 0 is a warning
+var nears: Array[Dictionary] = []     # {chain, mid, r, on}: ground that is only there when he is close
 var orbiters: Array[Dictionary] = []  # {planet, a, r, secs, lag, base}: planets that travel
 var frames: Array[Dictionary] = []    # {rect, dist}: rooms the camera shows whole
 var halls: Array[Dictionary] = []     # {rect, style, z}: a wall behind a room
@@ -183,6 +186,7 @@ func reset() -> void:
 	shots.clear()
 	waves.clear()
 	bolts.clear()
+	roots.clear()
 	for r in ropes:
 		r.ang = 0.03; r.spin = 0.0; r.held = false; r.hold = r.len; r.off = Vector2.ZERO
 	for b in blocks:      # a level that needs the Magnet always gives you another
@@ -403,6 +407,11 @@ func _boss(dt: float) -> void:
 		return
 	var b := boss
 	b.t += dt
+	for i in range(roots.size() - 1, -1, -1):
+		var was: float = roots[i].t
+		roots[i].t += dt
+		if was < 0.0 and roots[i].t >= 0.0: events.append([&"root", Vector2(roots[i].x, roots[i].y)])
+		if roots[i].t > 1.0: roots.remove_at(i)
 	var rage: float = (b.most - b.hp) * 2.0 / (b.most - 1.0)      # 0 at first, 2 at the last
 	match b.state:
 		"sleep":
@@ -414,11 +423,22 @@ func _boss(dt: float) -> void:
 			if b.kind == 1 and floori(b.t / 0.7) > floori((b.t - dt) / 0.7):      # ice shaken from the roof, one each side of you
 				for d: float in [-1.0, 1.0]:
 					bolts.append({pos = Vector2(clampf(watch + d * (2.2 + 1.3 * floorf(b.t / 0.7)), b.x0 + 1.0, b.x1 - 1.0), b.floor + 13.0), vel = Vector2.ZERO, wait = 0.75, t = 0.0})
+			if b.kind == 3 and floori(b.t / 1.1) > floori((b.t - dt) / 1.1):      # up through the floor, where he stands
+				for k in 1 + int(rage): _root(watch + [0.0, 5.0, -5.0][k], 1.0)
 			var want := Vector2(clampf(watch, b.x0 + 3.0, b.x1 - 3.0), b.floor + 8.0 + sin(b.t * 3.0) * 0.4)
 			b.pos = b.pos.lerp(want, 1.0 - exp(-(2.4 + rage * 0.7) * dt))
 			if b.t > 2.4 - rage * 0.45:
-				b.state = "warn"; b.t = 0.0
-				events.append([&"boss_warn", b.pos])
+				b.turn = int(b.get("turn", 0)) + 1
+				b.state = "inhale" if b.kind == 4 and b.turn % 2 == 0 else "warn"; b.t = 0.0
+				events.append([&"boss_inhale" if b.state == "inhale" else &"boss_warn", b.pos])
+		"inhale":      # everything not holding on goes in; then it all comes out again
+			b.pos = b.pos.lerp(Vector2((b.x0 + b.x1) * 0.5, b.floor + 5.2), 1.0 - exp(-3.0 * dt))
+			if b.t > 2.5:
+				var n := 6 + int(rage) * 2
+				for k in n:
+					bolts.append({pos = b.pos, vel = Vector2.from_angle(lerpf(0.12, PI - 0.12, k / (n - 1.0))) * (15.0 + 3.0 * (k % 2)), wait = 0.0, t = 0.0})
+				events.append([&"boss_spit", b.pos])
+				b.state = "hover"; b.t = 0.0
 		"warn":
 			b.pos.y += dt * 1.5
 			if b.t > 0.65 - rage * 0.08:
@@ -433,21 +453,31 @@ func _boss(dt: float) -> void:
 				if b.kind == 2:      # red-hot rivets thrown up and out
 					for k in 4 + int(rage):
 						bolts.append({pos = b.pos + Vector2(0, 1.5), vel = Vector2(lerpf(-9.0, 9.0, k / (3.0 + int(rage))), 19.0), wait = 0.0, t = 0.0})
-				for d: float in [-1.0, 1.0]:
+				if b.kind == 3:      # they march away from where she fell
+					for k in 5:
+						for d: float in [-1.0, 1.0]: _root(b.pos.x + d * (4.6 + k * 3.8), 0.7 + k * 0.32)
+				else: for d: float in [-1.0, 1.0]:
 					waves.append({pos = Vector2(b.pos.x + d * 1.6, b.floor + 0.35), dir = d, t = 0.0})
 		"open":
 			if b.t > 3.5 - rage * 0.35:
 				b.state = "hover"; b.t = 0.0
 		"hit":
 			b.pos.y += dt * 5.0
+			if b.kind == 4 and b.t > 0.45 and b.t - dt <= 0.45:      # gone, and back at the other end
+				b.pos = Vector2(b.x0 + 5.0 if b.pos.x > (b.x0 + b.x1) * 0.5 else b.x1 - 5.0, b.floor + 9.0)
+				events.append([&"boss_blink", b.pos])
 			if b.t > 0.9:
 				b.state = "hover"; b.t = 0.0
+
+func _root(x: float, wait: float) -> void:
+	if x > boss.x0 + 0.6 and x < boss.x1 - 0.6: roots.append({x = x, y = boss.floor, t = -wait})
 
 func hit_boss() -> void:
 	boss.hp -= 1
 	boss.t = 0.0
 	waves.clear()
 	bolts.clear()
+	roots.clear()
 	if boss.hp <= 0:
 		boss.state = "dead"
 		terrain.chains[boss.gate].solid = false

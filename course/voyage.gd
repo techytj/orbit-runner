@@ -1,14 +1,16 @@
 class_name Voyage
 extends Node3D
 ## Travel between worlds. Each world's square has a rocket to the next, and the next world hangs in
-## the sky, locked. Every finished level shines a beam at it; the fifth breaks the lock and the
+## the sky, locked. Every finished level shines a beam at it; the seventh breaks the lock and the
 ## rocket takes you there. Only pictures: the doors themselves are the sim's.
 
 const HATCH := 3.1           # how high the way in is
 const PAD_Z := -3.2
 const SKY := Vector3(12.5, 6.4, -44.0)      # where the next world hangs, from the camera
 const UP := Vector3(17.0, 16.0, -44.0)      # and while the camera is on the beams
-const COLOURS := [Color(0.55, 0.85, 1.0), Color(0.55, 1.0, 0.80), Color(1.0, 0.82, 0.45), Color(0.85, 0.62, 1.0), Color(1.0, 0.50, 0.55)]
+const COLOURS := [Color(0.55, 0.85, 1.0), Color(0.55, 1.0, 0.80), Color(1.0, 0.82, 0.45), Color(0.85, 0.62, 1.0), Color(1.0, 0.50, 0.55), Color(0.70, 1.0, 0.45), Color(1.0, 0.66, 0.34)]
+const HUES := [Color(0.45, 0.85, 1.0), Color(1.0, 0.65, 0.28), Color(0.50, 1.0, 0.42), Color(0.70, 0.42, 1.0), Color(1.0, 0.95, 0.80)]      # of what hangs in the sky
+const LAST := Worlds.WORLDS - 1
 signal go(level: int)
 var doors := {}
 var busy := false
@@ -51,9 +53,9 @@ func setup(world: WorldSim, p: CoursePath, home: int) -> void:
 	which = home
 	for q in w.portals:
 		if q.level >= Worlds.WAY: _rockets[q.level] = _rocket(q)
-		elif q.level < Worlds.SECRET: _lenses(q)
-	awake = w.portals.any(func(q: Dictionary) -> bool: return q.level == Worlds.WAY + which + 1 and q.open) if which < 2 else count() == 5
-	if lit_before() < 31 and count() == 5: awake = false      # still to be shown
+		elif not Worlds.is_secret(q.level): _lenses(q)
+	awake = w.portals.any(func(q: Dictionary) -> bool: return q.level == Worlds.WAY + which + 1 and q.open) if which < LAST else count() == Worlds.LEVELS
+	if lit_before() < 127 and count() == Worlds.LEVELS: awake = false      # still to be shown
 	_sky()
 
 func count() -> int:
@@ -61,7 +63,7 @@ func count() -> int:
 
 ## The beams already seen, one bit a level.
 func lit_before() -> int:
-	return (int(Save.data.beams) >> (which * 5)) & 31
+	return (int(Save.data.beams) >> (which * Worlds.LEVELS)) & 127
 
 # ---- building
 
@@ -238,7 +240,7 @@ static func _soft() -> GradientTexture2D:
 
 ## The lens on top of a level's door that its beam comes out of.
 func _lenses(q: Dictionary) -> void:
-	var i: int = q.level % 5
+	var i: int = q.level % Worlds.PER
 	var done: bool = not Save.level(q.level).is_empty()
 	var seen: bool = done and (lit_before() >> i) & 1 == 1
 	var n := Node3D.new()
@@ -284,7 +286,7 @@ func _glow(l: Dictionary) -> void:
 func _sky() -> void:
 	_planet = Node3D.new()
 	add_child(_planet)
-	var kind := mini(which + 1, 2)
+	var kind := which + 1
 	var ball := SphereMesh.new()
 	ball.radius = 3.3; ball.height = 6.6; ball.radial_segments = 64; ball.rings = 32
 	_skin = ShaderMaterial.new()
@@ -293,7 +295,7 @@ func _sky() -> void:
 	_skin.set_shader_parameter("kind", kind)
 	_skin.set_shader_parameter("wake", 1.0 if awake else 0.0)
 	_mesh(ball, Vector3.ZERO, _skin, _planet)
-	var hue := Color(0.45, 0.85, 1.0) if kind == 1 else Color(1.0, 0.65, 0.28)
+	var hue: Color = HUES[which]
 	var halo := QuadMesh.new()
 	halo.size = Vector2.ONE * 17.0
 	var hm := StandardMaterial3D.new()
@@ -310,11 +312,11 @@ func _sky() -> void:
 	cage.radius = 4.1; cage.height = 8.2; cage.radial_segments = 64; cage.rings = 32
 	_shield_mat = ShaderMaterial.new()
 	_shield_mat.shader = load("res://render/shield.gdshader")
-	_shield_mat.set_shader_parameter("tint", Color(1.0, 0.36, 0.30) if which < 2 else Color(0.55, 0.50, 0.65))
+	_shield_mat.set_shader_parameter("tint", Color(1.0, 0.36, 0.30) if which < LAST else Color(0.55, 0.50, 0.65))
 	_shield = _mesh(cage, Vector3.ZERO, _shield_mat, _planet)
 	_shield.visible = not awake
-	for i in 5:      # one lamp on the lock for each level
-		var a := PI * (0.5 - 0.17 * (i - 2))
+	for i in Worlds.LEVELS:      # one lamp on the lock for each level
+		var a := PI * (0.5 - 0.13 * (i - 3))
 		var g := _mesh(CourseView.gem_mesh(), Vector3(cos(a), sin(a), 0) * 5.0 + Vector3(0, 0, 0.6), null, _planet)
 		g.scale = Vector3.ONE * 1.25
 		_pips.append(g)
@@ -350,9 +352,9 @@ func _refresh() -> void:
 		n += 1 if on else 0
 		_pips[l.i].material_override = Materials.crystal(COLOURS[l.i] if on else Color(0.20, 0.22, 0.30), 3.0 if on else 0.2)
 		_pips[l.i].visible = not awake
-	_skin.set_shader_parameter("crack", n / 5.0)
-	var name: String = Worlds.NAMES[which + 1] if which < 2 else "The sun's heart"
-	_note.text = name if awake else "%s\n%d of 5 lights" % [name, n]
+	_skin.set_shader_parameter("crack", n / float(Worlds.LEVELS))
+	var name: String = Worlds.NAMES[which + 1] if which < LAST else "The first star"
+	_note.text = name if awake else "%s\n%d of %d lights" % [name, n, Worlds.LEVELS]
 
 # ---- the shows, each a list of steps
 
@@ -377,7 +379,7 @@ func welcome() -> bool:
 	var many := fresh.size() > 2
 	for l in fresh:
 		_fire(l, many)
-	if count() == 5: _unlock()
+	if count() == Worlds.LEVELS: _unlock()
 	else:
 		_step(1.3, func(_x: float) -> void: _look_sky())
 		_step(0.1, Callable(), func() -> void: _want_film = 0.0)
@@ -500,7 +502,7 @@ func _fire(l: Dictionary, quickly: bool) -> void:
 			l.reach = 1.0
 			l.heat = 0.0
 			_hit = 1.0
-			Save.data.beams = int(Save.data.beams) | 1 << (which * 5 + l.i)
+			Save.data.beams = int(Save.data.beams) | 1 << (which * Worlds.LEVELS + l.i)
 			Save.store()
 			_play(&"moonstone")
 			_bump(0.45)
@@ -533,12 +535,12 @@ func _unlock() -> void:
 			for s in _shards: s.show()
 			_play(&"unlock")
 			_bump(1.0)
-			if say.is_valid(): say.call(Worlds.NAMES[which + 1] if which < 2 else "The sun is alight", "World %d is open" % (which + 2) if which < 2 else "Every level of every world is finished"),
+			if say.is_valid(): say.call(Worlds.NAMES[which + 1] if which < LAST else "The first star is alight", "World %d is open" % (which + 2) if which < LAST else "Every level of every world is finished"),
 		func() -> void:
 			_shield.hide()
 			_zoom = 1.0
 			for s in _shards: s.hide())
-	if which == 2:
+	if which == LAST:
 		_step(0.6, Callable(), func() -> void: _want_film = 0.0)
 		return
 	var level := Worlds.WAY + which + 1
@@ -659,7 +661,7 @@ func _look_sky() -> void:
 
 func path_x(l: Dictionary) -> float:
 	for q in w.portals:
-		if q.level == which * 5 + l.i: return q.pos.x
+		if q.level == which * Worlds.PER + l.i: return q.pos.x
 	return 0.0
 
 ## The far world's name and progress, kept under it and always sharp.

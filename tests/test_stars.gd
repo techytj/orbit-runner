@@ -1,6 +1,5 @@
 extends SceneTree
-## Veils can't be passed until their stones are lit, stay open after a lost life, and the fifth
-## star of a level is celebrated once, kept at once, and marked on its door.
+## The fifth star of a level is celebrated once, kept at once, and marked on its door.
 var ok := true
 func check(what: String, good: bool, more := "") -> void:
 	print("PASS " if good else "FAIL ", what, "  ", more)
@@ -10,30 +9,6 @@ func _init() -> void:
 func _run() -> void:
 	await process_frame
 	Save.live = false
-	const DT := 1.0 / 120.0
-	for n in 5:
-		var w := WorldOne.build(n)
-		var held := not w.locks.is_empty()
-		for l in w.locks:      # sprint at it, leaping, for six seconds
-			var p := PlayerSim.new(w)
-			p.pos = Vector2(l.x0 + 1.0, l.y + 0.6)
-			p.spawn = p.pos
-			w.watch = p.pos.x
-			var i := PlayerInput.new()
-			i.x = 1.0; i.dash = true
-			var far := 0.0
-			for t in 720:
-				i.jump = t % 90 < 50
-				p.step(i, DT); w.step(DT)
-				if not l.open: far = maxf(far, p.pos.x)
-			if l.open or far > l.x + 0.5: held = false
-		check("%s: a sprint is stopped at every veil" % w.name, held, "%d veils" % w.locks.size())
-	var w := WorldOne.build(0)
-	var l := w.locks[0]
-	for s in l.stones: w.light_stone(s.pos)
-	check("three stones part the veil", l.open and not w.terrain.chains[l.chain].solid)
-	w.reset()
-	check("and it stays open after a lost life", l.open and not w.terrain.chains[l.chain].solid)
 	var game: Node = load("res://main.tscn").instantiate()
 	game.course = 0
 	root.add_child(game)

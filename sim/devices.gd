@@ -24,6 +24,12 @@ static func step(w: WorldSim, dt: float) -> void:
 			g.on = on
 			w.events.append([&"gate", g.pos])
 		c.solid = on == g.span
+	for n in w.nears:
+		var close: bool = w.watch_at.distance_to(n.mid) < n.r + (1.5 if n.on else 0.0)
+		if close != n.on:
+			n.on = close
+			w.terrain.chains[n.chain].solid = close
+			if close: w.events.append([&"near", n.mid])
 	for z in w.zones:
 		if z.has("when"): z.off = int(w.dials.get(z.when[0], 0)) != z.when[1]
 		if z.has("tank"):
@@ -215,6 +221,10 @@ static func touch(p: PlayerSim, inp: PlayerInput, dt: float) -> void:
 			p._hurt(-p.facing)
 			return
 	if not w.echo.is_empty(): _echo(p)
+	if not w.boss.is_empty() and w.boss.state == "inhale" and w.boss.t > 0.35:
+		var pull := signf(w.boss.pos.x - p.pos.x) * 21.0 * dt * smoothstep(0.35, 1.0, w.boss.t)
+		if p.mode == PlayerSim.GROUND: p.gs += pull * 0.8
+		else: p.vel.x += pull
 	if not w.wrap.is_empty() and int(w.dials.get(w.wrap.id, 0)) < w.wrap.need:
 		var r: Rect2 = w.wrap.rect
 		if r.grow(3.0).has_point(p.pos):
@@ -226,7 +236,7 @@ static func touch(p: PlayerSim, inp: PlayerInput, dt: float) -> void:
 			if from != p.pos:
 				if p.mode == PlayerSim.GROUND: p._leave(p.vel)
 				p.events.append(&"wrapped")
-	if w.chase.has("lead") and w.watch > w.chase.from and p.pos.x > w.chase.x + w.chase.lead and p.vel.x > w.chase.speed:
+	if w.chase.has("lead") and w.watch > w.chase.from and w.chase.x < w.chase.to and p.pos.x > w.chase.x + w.chase.lead and p.vel.x > w.chase.speed:
 		p.pos.x = minf(p.pos.x, w.chase.x + w.chase.lead + 0.5)      # the light ahead gives way only at its own pace
 		p.vel.x = w.chase.speed
 		if p.mode == PlayerSim.GROUND: p.gs = w.chase.speed

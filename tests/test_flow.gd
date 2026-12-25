@@ -42,7 +42,7 @@ func _run() -> void:
 	await put(game, game.world.portals[0].pos)
 	await tap(KEY_S)
 	for i in 80: await physics_frame
-	check("the first door leads to First Light", game.course == 0 and game.world.name == WorldOne.LEVELS[0])
+	check("the first door leads to First Light", game.course == 0 and game.world.name == Halo.LEVELS[0])
 	game.hud.toggle_pause()
 	check("pause stops the game", paused)
 	game.hud.toggle_pause()

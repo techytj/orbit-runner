@@ -41,7 +41,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for c in w.terrain.chains:
 		some += 1
 		built = 0.05 + 0.25 * some / w.terrain.chains.size()
-		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span"]:
+		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span", "near"]:
 			if c.base < INF:
 				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
 			elif c.kind == "planet":
@@ -278,6 +278,7 @@ func _platforming() -> void:
 		var k := MeshInstance3D.new()
 		k.mesh = strip
 		n.add_child(k)
+		n.visible = not v.has("skin")      # drawn as something else in Works
 		_movers.append(n)
 	for v in w.medals:
 		var n := Node3D.new()

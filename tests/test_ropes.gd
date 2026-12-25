@@ -8,7 +8,7 @@ func check(what: String, ok: bool) -> void:
 	print("ok   " if ok else "FAIL ", what)
 
 func _init() -> void:
-	var w := Worlds.build(5)
+	var w := Worlds.build(8)
 	var r: Dictionary = w.ropes[0]
 	r.ang = 0.9
 	var peak := 0.0

@@ -51,11 +51,13 @@ func _initialize() -> void:
 		if got.is_empty():
 			var near := INF
 			var far := -INF
+			var spot := Vector2.ZERO
 			for q in nodes:
+				if q.near < near: spot = q.snap.v.pos
 				near = minf(near, q.near)
 				far = maxf(far, q.snap.v.pos.x)
 			print("%s, goal %d of %d, " % ["OUT OF TIME" if Time.get_ticks_msec() >= _end else "gave up", goals.find(g) + 1, goals.size()])
-			print("STUCK %s: %s at %.0f (%s), from %s; %d places, nearest %.1f, furthest x %.0f" % [Worlds.name(level), g[1], g[0], g[2], (was.v.pos as Vector2).snapped(Vector2(0.1, 0.1)), nodes.size(), near, far])
+			print("STUCK %s: %s at %.0f (%s), from %s; %d places, nearest %.1f at %s, furthest x %.0f" % [Worlds.name(level), g[1], g[0], g[2], (was.v.pos as Vector2).snapped(Vector2(0.1, 0.1)), nodes.size(), near, spot.snapped(Vector2(0.1, 0.1)), far])
 			_write(a, level, route, false, done)
 			quit(1); return
 		route.append_array(got)
@@ -86,6 +88,11 @@ func _write(a: PackedStringArray, level: int, route: Array, whole: bool, done: i
 
 var _end := 1 << 60      # the whole search stops here (ROUTE_LIMIT, seconds)
 
+func s_on(at: Vector2, id: String) -> bool:
+	for s in w.switches:
+		if s.id == id and s.kind == "key" and (s.pos as Vector2).distance_to(at) < 1.5 and s.on: return true
+	return false
+
 func _step(g: Array, secs: float) -> Array:
 	var till := mini(Time.get_ticks_msec() + int(secs * 1000.0), _end)
 	extra = func() -> Array: return []
@@ -95,8 +102,10 @@ func _step(g: Array, secs: float) -> Array:
 			return look(at + Vector2(0, 0.45), false, till, func() -> bool: return p.mode == PlayerSim.GROUND and absf(p.pos.x - at.x) < 2.5 and absf(p.pos.y - at.y) < 2.0)
 		"way":
 			var v: Dictionary = g[2]
+			for s in w.switches:      # that very key, not just any of them
+				if s.kind == "key" and s.id == v.id and (s.pos as Vector2).distance_to(v.pos) < 1.5: return look(v.pos, false, till, func() -> bool: return s_on(v.pos, v.id))
 			if v.id != "": return look(v.pos, false, till, func() -> bool: return int(w.dials[v.id]) >= v.need)
-			return look(v.pos, false, till, func() -> bool: return p.mode == PlayerSim.GROUND and p.pos.distance_to(v.pos) < 2.4)
+			return look(v.pos, false, till, func() -> bool: return p.mode == PlayerSim.GROUND and p.seen_t <= 0.0 and absf(p.pos.x - v.pos.x) < 2.4 and absf(p.pos.y - v.pos.y) < 1.2)
 		"stone":
 			var l: Dictionary = w.locks[g[2]]
 			var n: int = l.stones.filter(func(s: Dictionary) -> bool: return s.lit).size()

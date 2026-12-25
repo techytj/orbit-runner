@@ -4,8 +4,9 @@ extends RefCounted
 
 const FILE := "user://progress.json"
 const LIVES := 3
+const LAYOUT := 2           # 1 had three worlds of five levels
 const PER_LIFE := 100       # small stars for another life
-static var data := {levels = {}, stars = {}, dust = 0, lives = LIVES, toward = 0, tutorial = 0, beams = 0, shown = 0, settings = {fps = 0, quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
+static var data := {levels = {}, stars = {}, dust = 0, lives = LIVES, toward = 0, tutorial = 0, beams = 0, shown = 0, layout = LAYOUT, opened = 1, settings = {fps = 0, quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
 static var live := true
 
 static func load_all() -> void:
@@ -13,10 +14,26 @@ static func load_all() -> void:
 		return
 	var got: Variant = JSON.parse_string(FileAccess.get_file_as_string(FILE))
 	if got is Dictionary:
+		if int(got.get("layout", 1)) < LAYOUT: got = renew(got)
 		for k: String in data:
 			if got.has(k) and typeof(got[k]) == typeof(data[k]) or got.get(k) is float:
 				if data[k] is Dictionary: (data[k] as Dictionary).merge(got[k], true)
 				else: data[k] = int(got[k])
+
+## Every level is new since layout 1, so its times and stars begin again. The old file is kept beside the new one, and
+## the worlds that had been reached stay open.
+static func renew(old: Dictionary) -> Dictionary:
+	if live: DirAccess.copy_absolute(FILE, "user://progress-before-five-worlds.json")
+	var reached := 1
+	for which in 3:
+		var n := 0
+		for i in 5: n += int((old.get("levels", {}) as Dictionary).has(str(which * 5 + i)))
+		if n == 5: reached = which + 2
+	var out := old.duplicate(true)
+	for k: String in ["levels", "stars", "beams", "shown"]: out.erase(k)
+	out.layout = LAYOUT
+	out.opened = reached
+	return out
 
 static func store() -> void:
 	if not live:
@@ -58,16 +75,12 @@ static func keep(i: int, mask: int) -> void:
 	data.stars[str(i)] = stars(i) | mask
 	store()
 
-## How many of a world's five doors are open.
+## How many of a world's seven doors are open.
 static func unlocked(which := 0) -> int:
 	var n := 1
-	while n < 5 and not level(which * 5 + n - 1).is_empty():
+	while n < Worlds.LEVELS and not level(which * Worlds.PER + n - 1).is_empty():
 		n += 1
 	return n
-
-## A door opened early by a hidden exit, or -1.
-static func early() -> int:
-	return 4 if level(2).get("secret", false) else -1
 
 ## Keep the best of each. Returns what was beaten.
 static func finish(i: int, secs: float, medals: int, dust: int, secret := false) -> Dictionary:

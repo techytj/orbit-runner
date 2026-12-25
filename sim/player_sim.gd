@@ -949,7 +949,7 @@ func _objects() -> void:
 			m.taken = true
 			medals += 1
 			events.append(&"medal")
-	if pos.x > world.goal_x and not finished:
+	if pos.x > world.goal_x and not finished and (world.way.is_empty() or pos.y > world.goal_y - 4.0):      # not by falling past it
 		finished = true
 		# catch the sliding star for the big bonus
 		bonus = 50 if absf(pos.y - world.goal_bar) < 1.0 else 10
@@ -1239,6 +1239,10 @@ func _danger() -> void:
 	for v in world.waves:
 		if absf(pos.x - v.pos.x) < 0.6 and pos.y < v.pos.y + 0.75 and pos.y > v.pos.y - 0.8:
 			_hurt(v.dir)
+			return
+	for q in world.roots:
+		if q.t > 0.05 and q.t < 0.85 and absf(pos.x - q.x) < 0.85 and pos.y > q.y - 0.5 and pos.y < q.y + 2.3:
+			_hurt(signf(pos.x - q.x + 0.01))
 			return
 	if not world.chase.is_empty() and world.watch > world.chase.from and pos.x < world.chase.x and not finished:
 		die(&"burn")

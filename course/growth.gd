@@ -83,6 +83,29 @@ static func life(col: Color, sway := 0.10, glow := 0.35) -> ShaderMaterial:
 		_made[key] = m
 	return _made[key]
 
+## Mushroom skin.
+static func cap_skin(col: Color) -> ShaderMaterial:
+	var key := "cap%s" % col
+	if not _made.has(key):
+		var m: ShaderMaterial = life(col, 0.02, 0.7).duplicate()
+		m.set_shader_parameter("base", col.darkened(0.35))
+		m.set_shader_parameter("fleck", 1.0)
+		_made[key] = m
+	return _made[key]
+
+## Leaves on a string: green at the bough, alight at the tip.
+static func strands(col: Color) -> ShaderMaterial:
+	var key := "strands%s" % col
+	if not _made.has(key):
+		var m := ShaderMaterial.new()
+		m.shader = load("res://render/life.gdshader")
+		m.set_shader_parameter("base", Color(0.05, 0.16, 0.12).lerp(col, 0.14))
+		m.set_shader_parameter("tip", col)
+		m.set_shader_parameter("sway", 0.24)
+		m.set_shader_parameter("glow", 1.5)
+		_made[key] = m
+	return _made[key]
+
 static func ice() -> StandardMaterial3D:
 	if not _made.has("ice"):
 		var m := StandardMaterial3D.new()
@@ -178,3 +201,117 @@ static func brass() -> ShaderMaterial:
 
 static func steel() -> ShaderMaterial:
 	return Materials.stone("metal_plate_02", 0.4, Color(0.62, 0.60, 0.66), false, true)
+
+## A mushroom taller than he is: a bent stem, a frill, and a cap whose edge glows.
+static func mushroom(i: int) -> ArrayMesh:
+	var key := "mushroom%d" % i
+	if not _made.has(key):
+		var r := RandomNumberGenerator.new()
+		r.seed = 70 + i
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		for k in ([1, 3, 1, 4, 2, 1][i % 6] as int):
+			var at := Vector3.ZERO if k == 0 else Vector3(r.randf_range(-1.1, 1.1), 0, r.randf_range(-1.1, 1.1))
+			var s := 1.0 if k == 0 else r.randf_range(0.3, 0.6)
+			var tall := r.randf_range(1.6, 3.0) * s
+			var wide := r.randf_range(0.8, 1.4) * s
+			var high: float = [0.35, 0.75, 0.22][i % 3] * wide
+			var lean := Vector3(r.randf_range(-0.35, 0.35), 0, r.randf_range(-0.2, 0.2)) * s
+			var rows := [[0.20, -0.3, 0.0], [0.13, 0.25, 0.10], [0.10, 0.6, 0.2], [0.12, 0.93, 0.35]]      # radius, how far up, light
+			for q in rows.size() - 1:
+				_hoop(st, at + lean * rows[q][1] * rows[q][1] + Vector3(0, tall * rows[q][1], 0), at + lean * rows[q + 1][1] * rows[q + 1][1] + Vector3(0, tall * rows[q + 1][1], 0), rows[q][0] * wide * 1.3, rows[q + 1][0] * wide * 1.3, rows[q][2], rows[q + 1][2])
+			var o := at + lean + Vector3(0, tall, 0)
+			var cap := [[0.10, -0.06, 0.95], [0.55, -0.10, 0.80], [0.97, -0.16, 1.0], [1.0, -0.08, 1.0], [0.93, 0.18, 0.55], [0.74, 0.52, 0.42], [0.45, 0.84, 0.36], [0.16, 0.98, 0.34], [0.0, 1.0, 0.34]]      # gills, the lit rim, then over the top
+			for q in cap.size() - 1:
+				_hoop(st, o + Vector3(0, cap[q][1] * high, 0), o + Vector3(0, cap[q + 1][1] * high, 0), cap[q][0] * wide, cap[q + 1][0] * wide, cap[q][2], cap[q + 1][2], 26)
+		st.index()
+		st.generate_normals()
+		_made[key] = st.commit()
+	return _made[key]
+
+static func _hoop(st: SurfaceTool, a: Vector3, b: Vector3, r0: float, r1: float, t0: float, t1: float, sides := 18) -> void:
+	for k in sides:
+		var p := Vector3(cos(TAU * k / sides), 0, sin(TAU * k / sides))
+		var q := Vector3(cos(TAU * (k + 1) / sides), 0, sin(TAU * (k + 1) / sides))
+		for x: Array in [[a + p * r0, t0], [a + q * r0, t0], [b + q * r1, t1], [a + p * r0, t0], [b + q * r1, t1], [b + p * r1, t1]]:
+			st.set_color(Color(1, 1, 1, x[1])); st.add_vertex(x[0])
+
+## The wood of a great old tree: a twisted trunk on spreading roots. Its hair is `willow_hair`.
+static func willow(i: int) -> ArrayMesh:
+	return _willow(i)[0]
+
+static func willow_hair(i: int) -> ArrayMesh:
+	return _willow(i)[1]
+
+static func _willow(i: int) -> Array:
+	var key := "willow%d" % i
+	if not _made.has(key):
+		var r := RandomNumberGenerator.new()
+		r.seed = 110 + i
+		var wood := SurfaceTool.new()
+		wood.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var hair := SurfaceTool.new()
+		hair.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var spine: Array[Vector3] = [Vector3(0, -0.5, 0)]
+		for k in 7: spine.append(spine[-1] + Vector3(r.randf_range(-0.35, 0.35), 0.85, r.randf_range(-0.25, 0.25)))
+		for k in 7: _limb(wood, spine[k], spine[k + 1], 0.75 * pow(0.80, k) + 0.12, 0.75 * pow(0.80, k + 1) + 0.12, k / 9.0, (k + 1) / 9.0, 14)
+		for k in 7:      # roots
+			var a := TAU * k / 7.0 + r.randf_range(-0.3, 0.3)
+			var at := Vector3(0, 0.55, 0)
+			for j in 5:
+				var to := Vector3(cos(a), 0, sin(a)) * (0.55 + j * 0.42) + Vector3(0, 0.45 - j * 0.20 + sin(j * 1.9 + k) * 0.06, 0)
+				_limb(wood, at, to, 0.34 * (1.0 - j / 5.5), 0.34 * (1.0 - (j + 1) / 5.5), 0.0, 0.0, 9)
+				at = to
+		for k in 11:      # boughs that arch over and let their hair down
+			var a := k * 2.4 + r.randf_range(-0.3, 0.3)
+			var at: Vector3 = spine[4 + k % 4]
+			var out := Vector3(cos(a), 0, sin(a))
+			var reach := r.randf_range(1.8, 3.4)
+			for j in 6:
+				var u := (j + 1) / 6.0
+				var to: Vector3 = spine[4 + k % 4] + out * reach * u + Vector3(0, sin(u * 2.3) * 1.15, 0)
+				_limb(wood, at, to, 0.17 * (1.0 - j / 7.0), 0.17 * (1.0 - (j + 1) / 7.0), 0.6, 0.7, 7)
+				at = to
+				if j < 1: continue
+				for h in 13:
+					var from := to + Vector3(r.randf_range(-0.35, 0.35), 0, r.randf_range(-0.35, 0.35))
+					var long := r.randf_range(1.2, 3.6)
+					var last := from
+					for n in 5:
+						var v := (n + 1) / 5.0
+						var next := from + Vector3(sin(v * 2.0 + h) * 0.10, -long * v, cos(v * 2.4 + h) * 0.10) + out * 0.25 * v
+						_limb(hair, last, next, 0.013, 0.013 if n < 4 else 0.034, maxf(v - 0.2, 0.0) * 0.8, v * 0.92, 3)
+						last = next
+		_made[key] = [wood.commit(), hair.commit()]
+	return _made[key]
+
+## Broken masonry from somewhere that no longer is: a pillar, an arch, a stair, a cracked slab.
+static func ruin(i: int) -> ArrayMesh:
+	var key := "ruin%d" % i
+	if not _made.has(key):
+		var r := RandomNumberGenerator.new()
+		r.seed = 170 + i
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var bit := func(at: Vector3, size: Vector3, turn := Vector3.ZERO) -> void: st.append_from(CourseView.bevel(size, 0.05), 0, Transform3D(Basis.from_euler(turn), at))
+		match i % 4:
+			0:      # drums of a pillar, drifting apart
+				var y := 0.0
+				for k in 6:
+					y += 0.52 + k * k * 0.035
+					bit.call(Vector3(r.randf_range(-0.05, 0.05) * k, y, r.randf_range(-0.05, 0.05) * k), Vector3(0.86, 0.46, 0.86), Vector3(r.randf_range(-0.05, 0.05) * k, r.randf_range(0, 1.5), r.randf_range(-0.05, 0.05) * k))
+				bit.call(Vector3.ZERO, Vector3(1.25, 0.4, 1.25))
+			1:      # half an arch and the ghost of the other half
+				for k in 11:
+					var a := PI * k / 10.0
+					var gone := maxf(k - 6.0, 0.0)
+					bit.call(Vector3(cos(a) * 1.8 - gone * 0.12, 1.4 + sin(a) * 1.8 + gone * 0.22, 0) , Vector3(0.52, 0.50, 0.7) * (1.0 - gone * 0.07), Vector3(gone * 0.25, gone * 0.2, a))
+				for k in 3: bit.call(Vector3(1.8, k * 0.55 - 0.1, 0), Vector3(0.56, 0.5, 0.74))
+			2:      # a stair to nowhere
+				for k in 8: bit.call(Vector3(k * 0.46 - 1.4, k * 0.36 + maxf(k - 4, 0) * 0.13, 0), Vector3(0.62, 0.24, 1.5 - maxf(k - 4, 0) * 0.2), Vector3(0, maxf(k - 4, 0) * 0.12, maxf(k - 5, 0) * 0.16))
+			3:      # a great slab, split
+				bit.call(Vector3(-0.42, 1.5, 0), Vector3(0.72, 3.4, 0.42), Vector3(0, 0, 0.06))
+				bit.call(Vector3(0.46, 1.9, 0.05), Vector3(0.70, 2.7, 0.42), Vector3(0.05, 0.1, -0.09))
+				bit.call(Vector3(0.62, 3.7, 0.1), Vector3(0.5, 0.45, 0.36), Vector3(0.4, 0.3, 0.6))
+		_made[key] = st.commit()
+	return _made[key]

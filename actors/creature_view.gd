@@ -153,12 +153,24 @@ func _dressed(biome: String) -> void:
 			for z: float in [-0.38, 0.38]: _part(Growth.gear(3.0, 22, 0.7), Vector3(0, 0.10, z), dark, Vector3.ZERO).scale = Vector3.ONE * 0.155
 			_parts.key = _part(_ring(0.15, 0.05), Vector3(-0.55, 0.16, 0), brass, Vector3(PI / 2.0, 0, 0))
 			_eyes(0.38, 0.16, 0.17, 0.13)
-		["ice", "shellback"], ["reef", "shellback"], ["machine", "shellback"]:
-			var m := {ice = _rocky("iceshell", Color(0.75, 1.05, 1.4)), reef = _rocky("clam", Color(0.72, 0.52, 1.15)), machine = brass}
+		["grove", "trundler"]:      # a toadstool out for a walk
+			_parts.shell_mat = mat("toadskin", Color(0.90, 0.82, 0.72), 0.6)
+			_ball("rock", Vector3(0, -0.04, 0), Vector3(0.34, 0.36, 0.34), _parts.shell_mat)
+			var cap := _part(Growth.mushroom(0), Vector3(-0.03, -1.42, 0), Growth.cap_skin(hue))
+			cap.scale = Vector3(0.46, 0.74, 0.46)
+			_eyes(0.30, 0.02, 0.15, 0.12)
+		["void", "trundler"]:      # a crooked cube of somewhere else, with something looking out
+			_parts.shell_mat = mat("obsidian", Color(0.10, 0.08, 0.16), 0.18, 0.0, 0.5)
+			_part(CourseView.bevel(Vector3(0.74, 0.74, 0.74), 0.06), Vector3(0, 0.10, 0), _parts.shell_mat, Vector3(0.0, 0.0, 0.12))
+			for k in 4: _part(CourseView.bevel(Vector3(0.22, 0.22, 0.22) * (1.0 - k * 0.14), 0.03), Vector3(-0.34 - k * 0.10, 0.42 + k * 0.17, (k % 2 - 0.5) * 0.34), _parts.shell_mat, Vector3(k, k * 0.7, k * 0.4))
+			for z: float in [-0.385, 0.385]: _part(CourseView.bevel(Vector3(0.50, 0.05, 0.02), 0.008), Vector3(0, 0.10, z), Materials.crystal(hue, 2.2), Vector3(0, 0, 0.7))
+			_eyes(0.40, 0.16, 0.17, 0.12)
+		["ice", "shellback"], ["reef", "shellback"], ["machine", "shellback"], ["grove", "shellback"], ["void", "shellback"]:
+			var m := {"ice": _rocky("iceshell", Color(0.75, 1.05, 1.4)), "reef": _rocky("clam", Color(0.72, 0.52, 1.15)), "machine": brass, "grove": _rocky("seedpod", Color(0.62, 0.86, 0.42)), "void": _rocky("voidshell", Color(0.34, 0.26, 0.58))}
 			_parts.shell_mat = m[biome]
 			if biome == "machine": _ball("shell", Vector3(-0.04, 0.04, 0), Vector3(0.46, 0.44, 0.45), brass)
 			else: _rock("shell", Vector3(-0.04, 0.04, 0), Vector3(0.48, 0.45, 0.46), 9.0)
-			var glow: Color = {ice = Color(0.35, 0.75, 1.0), reef = Color(1.0, 0.45, 0.70), machine = Color(1.0, 0.45, 0.12)}[biome]
+			var glow: Color = {"ice": Color(0.35, 0.75, 1.0), "reef": Color(1.0, 0.45, 0.70), "machine": Color(1.0, 0.45, 0.12), "grove": Color(1.0, 0.62, 0.25), "void": Color(0.72, 0.45, 1.0)}[biome]
 			_ball("heart", Vector3(0.12, 0.06, 0), Vector3(0.38, 0.33, 0.36), Materials.crystal(glow, 1.6))
 			_ball("eye", Vector3(0.44, 0.10, 0), Vector3(0.10, 0.15, 0.15), mat("eye", Color(0.96, 0.97, 1.0), 0.2))
 			_ball("pupil", Vector3(0.52, 0.09, 0), Vector3(0.04, 0.08, 0.06), mat("pupil", Color(0.02, 0.02, 0.06), 0.1))
@@ -168,6 +180,24 @@ func _dressed(biome: String) -> void:
 				for k in 7:
 					var a := TAU * k / 7.0
 					_spike(Vector3(-0.10 - 0.08 * cos(a * 2.0), 0.08 + sin(a) * 0.40, cos(a) * 0.40), 0.12, 0.30, Materials.crystal(glow, 1.1), Vector3(PI / 2.0 - a, 0, 0.35))
+		["grove", "flutter"]:      # a seed on the wind, with four leaves for wings
+			_parts.shell_mat = mat("seed", Color(0.72, 0.50, 0.30), 0.5)
+			_ball("bell", Vector3(0, 0, 0), Vector3(0.24, 0.30, 0.24), _parts.shell_mat)
+			for s: float in [-1.0, 1.0]:
+				var hinge := Node3D.new()
+				body.add_child(hinge)
+				_parts["wing%d" % s] = hinge
+				for k in 2: _ball("leaf%d%d" % [s, k], Vector3(-0.12 + 0.26 * k, 0.10, 0.36 * s), Vector3(0.17, 0.02, 0.34), Growth.life(hue, 0.0, 0.6), hinge)
+			_eyes(0.20, 0.06, 0.11, 0.09)
+		["void", "flutter"]:      # an eye with a ring round it
+			_parts.shell_mat = mat("obsidian", Color(0.10, 0.08, 0.16), 0.18, 0.0, 0.5)
+			_ball("bell", Vector3(0, 0, 0), Vector3(0.28, 0.28, 0.28), _parts.shell_mat)
+			for s: float in [-1.0, 1.0]:
+				var hinge := Node3D.new()
+				body.add_child(hinge)
+				_parts["wing%d" % s] = hinge
+				_part(_ring(0.42, 0.035), Vector3.ZERO, Materials.crystal(hue, 2.0), Vector3(0.5 * s, 0, 0.3 * s), hinge)
+			_eyes(0.22, 0.02, 0.13, 0.11)
 		["reef", "flutter"]:      # a bell of light with trailing threads
 			_parts.shell_mat = mat("bell", Color(1.0, 0.55, 0.72), 0.3)
 			if not _mats.has("jelly"):
