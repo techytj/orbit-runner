@@ -8,7 +8,7 @@ A 2.5D space platformer about a small star-born runner who puts five broken worl
 
 Get it for Windows, Fedora, Debian/Ubuntu or Arch from the [Releases page](https://github.com/techytj/orbit-runner/releases/latest). The install steps are there too.
 
-You need a graphics card with Vulkan (most from the last eight years or so) and about 650 MB of space. A controller is best, but the keyboard works for everything.
+You need a graphics card with Vulkan (most from the last eight years or so) and about 800 MB of space. A controller is best, but the keyboard works for everything.
 
 ## What's in it
 
