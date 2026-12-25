@@ -27,6 +27,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	_far()
 
 func follow(at: Vector3, dt: float) -> void:
+	if not _grass: return      # nothing grows here
 	_grass.set_shader_parameter("hero", at)
 	_dust.position = at + Vector3(0, 3, 0)
 	for g: Array in _wheels:

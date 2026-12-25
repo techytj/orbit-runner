@@ -38,14 +38,22 @@ var _said := {}
 static func is_map(course: int) -> bool: return course == ID
 
 func setup(p: CoursePath, i: int, h: Hero) -> void:
-	path = p; hero = h; which = 0; at = i
+	hero = h
+	if not made: make(p, i)
+	_ship.base.rotation = Vector3.ZERO
+
+var made := false
+## Everything he will see here. It takes a while, so it is done on another thread, before this is on stage.
+func make(p: CoursePath, i: int) -> void:
+	made = true
+	path = p; which = 0; at = i
 	_r.seed = 77
 	_right = Vector3.RIGHT; _in = Vector3.FORWARD
 	for k in 5:
 		_open.append(Worlds.open(k))
 		var b := _body(k, SIZE[k])
 		b.at = FAR + AT[k]
-		b.node.global_position = b.at
+		b.node.position = b.at
 		var n := Worlds.finished(k) / float(Worlds.LEVELS)      # an open world is awake, and shines more with every level
 		b.heal = 1.0 if n == 1.0 else 0.88 + 0.07 * n if _open[k] else 0.0
 		if k == 4 and b.heal < 1.0: b.heal = 0.0      # the black hole stays one until it is beaten
@@ -105,13 +113,13 @@ func _perch() -> void:
 	_yard.path = path
 	add_child(_yard)
 	_ship = _yard._rocket({pos = Vector2.ZERO, open = true})
-	_ship.base.global_position = o + Vector3(1.6, 0.0, 0.0)
+	_ship.base.position = o + Vector3(1.6, 0.0, 0.0)
 	_ship.base.rotation = Vector3.ZERO
 	_ship.lamp.light_energy = 0.35
 	_lamp = OmniLight3D.new()
 	_lamp.omni_range = 16.0; _lamp.light_energy = 1.1; _lamp.light_color = Color(0.70, 0.82, 1.0)
 	add_child(_lamp)
-	_lamp.global_position = o + Vector3(-5, 5, 7)
+	_lamp.position = o + Vector3(-5, 5, 7)
 
 ## Points at the world he is looking at.
 func _ring() -> MeshInstance3D:
@@ -126,7 +134,7 @@ func _sun() -> void:
 	_star_lamp.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY
 	_star_lamp.shadow_enabled = true
 	add_child(_star_lamp)
-	_star_lamp.look_at_from_position(FAR + Vector3(-30, 40, 45), FAR + Vector3(0, 0, -60))
+	_star_lamp.transform = Transform3D(Basis.looking_at(Vector3(30, -40, -105)), FAR + Vector3(-30, 40, 45))
 
 func _label(size: int, weight: int) -> Label:
 	var l := Label.new()

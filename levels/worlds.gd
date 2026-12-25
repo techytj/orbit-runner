@@ -63,7 +63,11 @@ static func build(i: int) -> WorldSim:
 	if i < 0: return hub(-1 - i)
 	if i == TUTORIAL: return School.build()
 	if i == GALLERY: return Gallery.build()
-	if Tale.is_tale(i) or i == Atlas.ID: return Tale.stage(0 if i == Atlas.ID else world(i))
+	if Tale.is_tale(i): return Tale.stage(world(i))
+	if i == Atlas.ID:
+		var w := Tale.stage(0)
+		w.bare = true
+		return w
 	if i >= ALL: return PlatformCourse.build() if i == 100 else TestCourse.build()
 	var w: WorldSim
 	match i / PER:

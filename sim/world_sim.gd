@@ -58,6 +58,7 @@ var swaps := false                    # this level has platforms that change pla
 var phase := 0                        # which set of them is solid
 var kill_top := INF                   # falling upwards for ever counts too
 var portals: Array[Dictionary] = []   # {pos, level, open}: doors in the hub
+var bare := false                    # nobody will see its land, so none is drawn
 var chase := {}                       # {x, from, speed, to}: a wall of light that hunts you
 var boss := {}                        # see _boss
 const FENCE_DEEP := 9.0

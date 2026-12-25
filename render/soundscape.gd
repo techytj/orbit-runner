@@ -45,6 +45,7 @@ func _ready() -> void:
 		p.max_distance = {"falls": 130.0, "falls2": 130.0, "door": 34.0, "roar": 110.0, "magnet": 90.0}[name]
 		p.attenuation_filter_cutoff_hz = 6000.0
 		p.panning_strength = 1.4
+		if name == "falls2": p.pitch_scale = 0.93      # so two falls never sound as one
 		p.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(p)
 		_own[name] = [p, 0.0]
@@ -120,5 +121,5 @@ func update(p: PlayerSim, ear: Vector3, dt: float) -> void:
 		n.volume_db = lerpf(n.volume_db, maxf(want, -60.0), 1.0 - exp(-(14.0 if k == "grind" else 5.0) * dt))
 		var on: bool = n.volume_db > -48.0 or want > -48.0
 		if on != n.playing:
-			if on: n.play(randf() * 3.0)
+			if on: n.play()      # from the start: finding a place inside the file would hold up the picture
 			else: n.stop()

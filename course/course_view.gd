@@ -44,7 +44,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	w = world
 	path = p
 	var some := 0
-	for c in w.terrain.chains:
+	for c in [] if w.bare else w.terrain.chains:
 		some += 1
 		built = 0.05 + 0.25 * some / w.terrain.chains.size()
 		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span", "near"]:
@@ -70,7 +70,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	built = 0.5
 	scenery = Scenery.new()
 	add_child(scenery)
-	scenery.setup(w, path)
+	if not w.bare: scenery.setup(w, path)
 	built = 0.95
 	var dust_mesh := _star_mesh(0.27, Color(1.0, 0.74, 0.30))
 	for d in w.dust:

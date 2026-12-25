@@ -1,10 +1,11 @@
 class_name Curtain
 extends CanvasLayer
 ## The opening of the game, and the moment between levels. The sun comes up over a planet while a star
-## flies once round it, laying down its ring as things load; then the night opens on to the next place.
+## flies once round it, laying down its ring; then the night opens on to the next place.
+## Loading holds up the picture now and then, so nothing moves until it is all done: first a still, then the film.
 
 const O := Vector3(0.0823, 0.4995, 0.0385)      # where the planet sits in the logo (tools/logo.py prints this)
-const LEAST := 5.0                              # the opening orbit is never faster than this
+const LEAST := 4.6                              # seconds the star takes to fly round, the first time
 
 var busy := false          # covering the screen, or about to
 var progress := 0.0        # how much is really loaded, 0 to 1
@@ -14,7 +15,9 @@ var _m: ShaderMaterial
 var _logo: TextureRect
 var _name: Label
 var _sub: Label
-var _t := 0.0
+var _t := 0.0              # seconds of film
+var _age := 0.0            # seconds since the curtain fell, still or not
+var _roll := 0.0           # 0 a still, 1 at full speed
 var _cover := 0.0
 var _want := 0.0
 var _open := 0.0
@@ -94,6 +97,8 @@ func _reset() -> void:
 	progress = 0.0
 	_shown = 0.0
 	_t = 0.0
+	_age = 0.0
+	_roll = 0.0
 	_fly = -1.0
 	_flash = 0.0
 	_open = 0.0
@@ -119,24 +124,22 @@ func _input(e: InputEvent) -> void:
 	if not busy:
 		return
 	if e.is_pressed() and not e.is_echo() and not e is InputEventMouseMotion:      # any button hurries the opening along
-		_skip = _t > 0.3
+		_skip = _skip or _age > 0.3
 	get_viewport().set_input_as_handled()
 
 func _process(dt: float) -> void:
 	if not visible:
 		return
 	dt = minf(dt, 0.05)
-	_t += dt
+	_age += dt
+	if progress >= 1.0: _roll = move_toward(_roll, 1.0, dt / (0.7 if _first and not _skip else 0.12))
+	_t += dt * _roll
 	_flash = maxf(_flash - dt * 1.7, 0.0)
 	var was := _cover
 	_cover = move_toward(_cover, _want, dt * 2.8)
 	if was < 1.0 and _cover >= 1.0:
 		covered.emit()
-	# follow the real loading, but always as one smooth flight
-	var pace := 1.0 / LEAST if _first and not _skip else 2.6
-	var goal := progress if progress >= 1.0 else minf(progress, 0.94)
-	var ease := clampf(_t / 0.7, 0.05, 1.0) if _first else 1.0
-	_shown = minf(_shown + dt * minf(pace * ease, maxf(goal - _shown, 0.0) * 9.0 + (0.4 if goal >= 1.0 else 0.0)), 1.0)
+	_shown = minf(_shown + dt * _roll * (1.0 / LEAST if _first and not _skip else 1.7), 1.0)
 	if opening:
 		_open += dt * (0.35 + _open * 3.4)
 		if _open > 1.6:
@@ -168,11 +171,11 @@ func _process(dt: float) -> void:
 	_m.set_shader_parameter("day", smoothstep(-0.04, 0.96, _shown) if _first else 0.86)
 	_m.set_shader_parameter("neat", k)
 	_m.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
-	_m.set_shader_parameter("bars", smoothstep(0.0, 0.5, _t) * (1.0 - smoothstep(0.1, 0.9, _fly)) if _first else 0.0)
+	_m.set_shader_parameter("bars", (1.0 - smoothstep(0.1, 0.9, _fly)) if _first else 0.0)
 	_m.set_shader_parameter("cover", smoothstep(0.0, 1.0, _cover))
 	_m.set_shader_parameter("open", _open)
 	var arrive := smoothstep(0.92, 1.0, _fly) if _fly >= 0.0 else 0.0
-	var dark := smoothstep(0.0, 0.7, _t) if _first else smoothstep(0.5, 1.0, _cover)
+	var dark := 1.0 if _first else smoothstep(0.5, 1.0, _cover)
 	_m.set_shader_parameter("show", dark * (1.0 - arrive) * (1.0 if _first else 1.0 - smoothstep(0.0, 0.12, _open)))
 	_logo.visible = _first and _fly >= 0.0
 	_logo.position = box.position

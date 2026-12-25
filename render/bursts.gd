@@ -15,6 +15,15 @@ func _ready() -> void:
 		add_child(g)
 		_pool.append(g)
 
+## Every kind once, unseen behind the curtain: the first time one is made the picture would stop for it.
+const KINDS: Array[StringName] = [&"boss_dead", &"boss_hit", &"boss_slam", &"boss_wake", &"boss_warn", &"crack", &"crumble", &"land", &"medal", &"moonstone", &"pod_item", &"pop", &"power", &"spark", &"veil", &"warp", &"dust"]
+var _ready_made := false
+func rehearse(at: Vector3) -> bool:
+	if _ready_made: return false
+	_ready_made = true
+	for k in KINDS: burst(at, k)
+	return true
+
 func burst(at: Vector3, kind: StringName) -> void:
 	var g := _pool[_next]
 	_next = (_next + 1) % _pool.size()

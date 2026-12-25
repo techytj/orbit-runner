@@ -403,7 +403,7 @@ func _make_pause() -> void:
 	_ask_note = _label(32, Control.PRESET_CENTER, Vector2(0, 66), HORIZONTAL_ALIGNMENT_CENTER, _pause, 600)
 	_ask_note.text = "New here? A short lesson teaches every move"
 	_set_box = _box()
-	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []], ["fps", "Show FPS", ["Off", "On"]]]:
+	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []], ["fps", "Show FPS", ["Off", "On"]], ["rumble", "Controller vibration", ["Off", "On"]]]:
 		var b := _button("", func() -> void: pass)
 		b.set_meta("row", row)
 		b.pressed.connect(func() -> void: _turn(b, 1, true))

@@ -297,18 +297,78 @@ func _load_level(first := false) -> void:
 	_worker.wait_to_finish()
 	_start(out)
 
+## Where the camera will be at up to five places spread along the level.
+func _outlook() -> Array[Transform3D]:
+	var out: Array[Transform3D] = []
+	if stage or not Worlds.is_level(course): return out
+	var here := Transform3D(Basis(Vector3.UP, path.yaw(player.pos.x)), path.to3(player.pos))
+	var away := here.affine_inverse() * cam.global_transform
+	var n := world.checkpoints.size()
+	for i in mini(n, 5):
+		var p: Vector2 = world.checkpoints[i * n / mini(n, 5)].pos
+		out.append(Transform3D(Basis(Vector3.UP, path.yaw(p.x)), path.to3(p)) * away)
+	return out
+
+var _shown_before := {}
+## Every effect is shown once, tiny, behind the curtain. The graphics card prepares a new one the first time it is
+## drawn, and that takes long enough to see.
+func _rehearse() -> void:
+	var eye := get_viewport().get_camera_3d()
+	if eye == null: return
+	var acts: Array[Node3D] = []
+	var at := func(n: Node3D) -> void:
+		eye.add_child(n)
+		n.position = Vector3(0.1 * (acts.size() % 12) - 0.55, 0.0, -3.0)
+		acts.append(n)
+	for n: Node in find_children("*", "GPUParticles3D", true, false):
+		var p := n as GPUParticles3D
+		var key := [p.process_material, p.draw_pass_1, p.material_override]
+		if p.process_material == null or _shown_before.has(key): continue
+		_shown_before[key] = true
+		var c := GPUParticles3D.new()
+		c.process_material = p.process_material; c.draw_pass_1 = p.draw_pass_1; c.material_override = p.material_override
+		c.amount = 4; c.lifetime = 0.5; c.local_coords = p.local_coords
+		c.trail_enabled = p.trail_enabled; c.trail_lifetime = p.trail_lifetime
+		c.visibility_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0)
+		at.call(c)
+	for n: Node in find_children("*", "GeometryInstance3D", true, false):      # and whatever is still hidden
+		var m := n as MeshInstance3D
+		if m == null or m.is_visible_in_tree() or m.mesh == null or m.skin != null: continue
+		var look := m.material_override if m.material_override else m.get_active_material(0) if m.mesh.get_surface_count() > 0 else null
+		if look == null or _shown_before.has(look): continue
+		_shown_before[look] = true
+		var c := MeshInstance3D.new()
+		c.mesh = m.mesh; c.material_override = m.material_override
+		c.scale = Vector3.ONE * 0.01
+		at.call(c)
+	if not fx.rehearse(eye.global_position - eye.global_basis.z * 4.0) and acts.is_empty(): return
+	for i in 5: await get_tree().process_frame
+	for n in acts: n.queue_free()
+
 ## Let the first few pictures, which prepare the graphics card, happen out of sight.
 func _settle() -> void:
 	loading = false
 	hud.busy = true
+	await _rehearse()
+	# nothing on the curtain moves until frames come quickly and evenly, so nothing can be seen to stutter
 	var good := 0
-	for i in 90:
+	var from := Time.get_ticks_msec()
+	while good < 12 and Time.get_ticks_msec() - from < 2500:
 		var t := Time.get_ticks_usec()
 		await get_tree().process_frame
-		good = good + 1 if Time.get_ticks_usec() - t < 30000 else 0
-		if i > 8 and good > 5: break
+		good = good + 1 if Time.get_ticks_usec() - t < 18000 else 0
+	await pace.fit(get_tree(), _outlook())
+	if await pace.let_go(get_tree()): for i in 6: await get_tree().process_frame
 
 func _make(which: int, door: int, out: Dictionary, first: bool) -> void:
+	out.world = _world(which)
+	Themes.use(out.world.theme)
+	out.path = CoursePath.new(out.world.bends, out.world.reach() + 60.0)
+	var second: Thread
+	if Atlas.is_map(which):
+		out.stage = Atlas.new()
+		second = Thread.new()      # beside the reading of files; the two share nothing
+		second.start(out.stage.make.bind(out.path, _home))
 	if first:
 		var all := Materials.wanted()
 		all.append_array(["res://art/models/hero.glb", "res://art/models/ride.glb"])
@@ -316,9 +376,7 @@ func _make(which: int, door: int, out: Dictionary, first: bool) -> void:
 		for i in all.size():
 			_keep.append(ResourceLoader.load_threaded_get(all[i]))
 			ahead = 0.6 * (i + 1) / all.size()
-	out.world = _world(which)
-	Themes.use(out.world.theme)
-	out.path = CoursePath.new(out.world.bends, out.world.reach() + 60.0)
+	if second: second.wait_to_finish()
 	out.view = CourseView.new()
 	out.view.setup(out.world, out.path)
 
@@ -350,12 +408,10 @@ func _settings() -> void:
 	var v := get_viewport()
 	pace.begin(v, q, quick)
 	v.mesh_lod_threshold = [3.0, 2.0, 1.0, 0.7][q]
-	_env.sdfgi_enabled = q >= 2
 	_env.ssil_enabled = q >= 2
 	_env.ssao_enabled = q >= 1
 	_env.ssr_enabled = q >= 3
 	_env.volumetric_fog_enabled = q >= 1
-	_env.sdfgi_cascades = 6 if q >= 3 else 4
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096, 8192][q], q < 3)
 	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_VERY_LOW, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
 	_sun.directional_shadow_max_distance = [60.0, 85.0, 110.0, 150.0][q]
@@ -418,7 +474,7 @@ func _start(ready := {}) -> void:
 	cam.snap(player)
 	secs = 0.0
 	joy.clear()
-	_play_ending()
+	_play_ending(ready.get("stage"))
 	_all = false
 	_before = world.seen
 	_counted = 0
@@ -439,7 +495,7 @@ func _start(ready := {}) -> void:
 	if _bench > 0.0: print("BENCH level built in %d ms" % (Time.get_ticks_msec() - began))
 
 ## If this is the end of a world, set its stage.
-func _play_ending() -> void:
+func _play_ending(made: Tale = null) -> void:
 	if stage:
 		stage.queue_free()
 		stage = null
@@ -451,7 +507,7 @@ func _play_ending() -> void:
 	if not Tale.is_tale(course) and not hud.in_map: return
 	for i in 240: player.step(PlayerInput.new(), 1.0 / 120.0)      # let him land
 	hero.remember()
-	stage = Atlas.new() if hud.in_map else Tale.new()
+	stage = made if made else Atlas.new() if hud.in_map else Tale.new()
 	add_child(stage)
 	stage.setup(path, _home if hud.in_map else Worlds.world(course), hero)
 	stage.sound = sfx
@@ -588,10 +644,7 @@ func _environment() -> void:
 	e.ssao_radius = 1.2
 	e.ssao_intensity = 2.4
 	e.ssil_enabled = true
-	e.sdfgi_enabled = true
-	e.sdfgi_use_occlusion = true
-	e.sdfgi_energy = 1.15
-	e.sdfgi_cascades = 4
+	# no SDFGI: it can't be told apart in these scenes, and costs a dropped frame whenever it moves along with him
 	e.fog_enabled = true
 	e.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	e.fog_light_color = Color(0.34, 0.37, 0.62)
@@ -816,6 +869,7 @@ func _starred() -> void:
 		_rumble(0.3, 0.5, 0.4)
 
 func _rumble(weak: float, strong: float, t: float) -> void:
+	if int(Save.data.settings.rumble) == 0: return
 	for id in Input.get_connected_joypads():
 		Input.start_joy_vibration(id, weak, strong, t)
 
@@ -878,7 +932,7 @@ func _process(dt: float) -> void:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	if loading or player == null:
 		return
-	pace.update(dt / maxf(Engine.time_scale, 0.01))
+	if not curtain.busy: pace.update(dt / maxf(Engine.time_scale, 0.01))
 	if world.dark: _env.tonemap_exposure = lerpf(_env.tonemap_exposure, float(Themes.now.exposure) * (1.0 - 0.72 * smoothstep(0.1, 1.7, player.gloom)), 1.0 - exp(-9.0 * dt))      # the dark closes in
 	var t0 := Time.get_ticks_usec()
 	var real := dt / maxf(Engine.time_scale, 0.01)

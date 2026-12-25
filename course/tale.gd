@@ -425,7 +425,7 @@ func _dust() -> GPUParticles3D:
 	p.visibility_aabb = AABB(Vector3(-90, -30, -40), Vector3(180, 60, 80))
 	p.emitting = false; p.visible = false
 	add_child(p)
-	p.global_basis = Basis(_right, Vector3.UP, _right.cross(Vector3.UP))
+	p.basis = Basis(_right, Vector3.UP, _right.cross(Vector3.UP))
 	m.direction = Vector3(-1, 0, 0)
 	return p
 
