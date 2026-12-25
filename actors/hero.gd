@@ -48,6 +48,7 @@ var seat_tilt := 0.0
 var _hang := 0.0               # 0 free, 1 holding a rope
 var _up := 0.0                 # 0 on foot, 1 in the saddle
 var _light: OmniLight3D
+var _moon := 1.0      # half his size as the Little Moon, half as big again as the Full Moon
 var _size := 0.82
 var second := false
 var _born := 1.0              # 0 to 1 as he forms out of stardust
@@ -148,7 +149,10 @@ func react(e: StringName) -> void:
 		&"splash": _squash_v = -3.0
 		&"rope": _squash_v = 2.5
 		&"land": _squash_v = -2.5; _land = 0.5
-		&"land_hard", &"slam": _squash_v = -5.5; _land = 1.0
+		&"land_hard", &"slam", &"smash": _squash_v = -5.5; _land = 1.0
+		&"shrink": _squash_v = -3.0
+		&"grow", &"fullmoon", &"fist": _squash_v = 5.0
+		&"fist_ready": _squash_v = 2.0
 		&"dash", &"airdash", &"boost": _squash_v = -2.0
 		&"lost": _trail.clear(); _trail_age.clear(); _tp.clear(); _prev = p.pos; _flip = 0.0; _born = 0.0; _squash_v = 5.0
 
@@ -364,6 +368,18 @@ func _hold() -> void:
 	if not p.carry.is_empty():
 		_both("arm", Vector3(-0.35, 0, 1.45))
 		_both("forearm", Vector3(-0.35, 0.3, 0.25))
+	elif not p.fist.is_empty():      # flung out after it, body behind the blow
+		var k := smoothstep(0.0, 0.05, p.fist.t) * (1.0 - smoothstep(0.35, 0.7, p.fist.t))
+		_want.spine = (_want.spine as Vector3).lerp(Vector3(0, 0.45, -0.18), k)
+		_want.arm_R = (_want.arm_R as Vector3).lerp(Vector3(0.05, 0, 1.62), k)
+		_want.forearm_R = (_want.forearm_R as Vector3).lerp(Vector3(0, 0, 0.05), k)
+		_want.arm_L = (_want.arm_L as Vector3).lerp(Vector3(-0.35, 0, -0.75), k)
+	elif p.wind > 0.10:      # wound right back
+		var k := smoothstep(0.10, PlayerSim.WIND_UP, p.wind)
+		_want.spine = (_want.spine as Vector3).lerp(Vector3(0, -0.55, 0.06), k)
+		_want.arm_R = (_want.arm_R as Vector3).lerp(Vector3(0.45, 0, -1.25), k)
+		_want.forearm_R = (_want.forearm_R as Vector3).lerp(Vector3(0, 0, 1.9), k)
+		_want.arm_L = (_want.arm_L as Vector3).lerp(Vector3(-0.15, 0, 1.15), k)
 	elif p.twirl > 0.0:
 		_pair("arm", Vector3(1.1, 0, 0), Vector3(-1.1, 0, 0))
 		_both("forearm", Vector3(0.3, 0, 0))
@@ -405,7 +421,8 @@ func update(f: float, dt: float) -> void:
 	if _change < 0.42 and p.power > 0: big = 0.80 if fmod(_change, 0.14) > 0.07 else 1.32      # flickers between the two as it takes hold
 	_size = lerpf(_size, big, 1.0 - exp(-(40.0 if _change < 0.42 else 14.0) * dt))
 	_born = minf(_born + dt / 0.25, 1.0)
-	var shown := _size * lerpf(0.05, 1.0, 1.0 - pow(1.0 - _born, 3.0))
+	_moon = lerpf(_moon, 0.50 if p.moon < 0 else 1.42 if p.full else 1.0, 1.0 - exp(-(22.0 if p.moon >= 0 else 30.0) * dt))
+	var shown := _size * _moon * lerpf(0.05, 1.0, 1.0 - pow(1.0 - _born, 3.0))
 	if p.mode == PlayerSim.WARP:
 		shown *= maxf(absf(p.warp_t * 2.0 - 1.0), 0.02)
 	for s2: Array in _suit:
@@ -462,6 +479,33 @@ func update(f: float, dt: float) -> void:
 	_eyes(s, dt)
 	_swing_tail(dt)
 	_draw_trail(dt)
+	_glow_fist(dt)
+
+## Light gathers in his fist while he winds up, and flares when it is ready.
+var _spark: MeshInstance3D
+var _spark_light: OmniLight3D
+func _glow_fist(dt: float) -> void:
+	if _spark == null:
+		_spark = MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2.ONE * 1.5
+		_spark.mesh = q
+		var m := ShaderMaterial.new()
+		m.shader = load("res://render/gather.gdshader")
+		_spark.material_override = m
+		_spark.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_spark)
+		_spark_light = OmniLight3D.new()
+		_spark_light.light_color = Color(0.45, 0.75, 1.0); _spark_light.omni_range = 3.5
+		add_child(_spark_light)
+	var k := smoothstep(0.08, PlayerSim.WIND_UP, p.wind) if p.fist.is_empty() else 0.0
+	_spark.visible = k > 0.01
+	_spark_light.light_energy = 3.0 * k
+	if not _spark.visible: return
+	_spark.global_position = sk.global_transform * sk.get_bone_global_pose(_bone.forearm_R) * Vector3(0, 0.16, 0)
+	_spark_light.global_position = _spark.global_position
+	(_spark.material_override as ShaderMaterial).set_shader_parameter("full", k)
+	(_spark.material_override as ShaderMaterial).set_shader_parameter("ready", 1.0 if p.wind >= PlayerSim.WIND_UP else 0.0)
 
 ## Where his fists want the rope to be.
 func grip() -> Vector3:

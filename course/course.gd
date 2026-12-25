@@ -38,7 +38,7 @@ func open_start(p: Vector2, depth := 16.0) -> void:
 		_c.pts[0].y = _c.base
 	flat(44)
 	hill(22, -13.5)
-	w.fences.append({x = p.x + 1.0, dir = -1.0, y0 = p.y - 20.0, y1 = p.y + 26.0})
+	w.fences.append({x = p.x + 1.0, dir = -1.0, y0 = p.y - 20.0, y1 = INF})
 	if p.x < -20.0: w.start = p + Vector2(12, 0.5)      # a long way in: he starts at the beginning of it, before the sign
 
 ## The way out, the other way round.
@@ -46,7 +46,7 @@ func open_end(depth := 16.0) -> void:
 	if cliff <= 0.0:
 		land(at, depth)
 		flat(6)
-	w.fences.append({x = at.x - 1.0, dir = 1.0, y0 = at.y - 20.0, y1 = at.y + 26.0})
+	w.fences.append({x = at.x - 1.0, dir = 1.0, y0 = at.y - 20.0, y1 = INF})
 	hill(22, 13.5)
 	flat(44)
 	end()
@@ -251,6 +251,54 @@ func block(p: Vector2, size: Vector2) -> void:
 	for q: Vector2 in [Vector2(0, size.y), size, Vector2(size.x, 0), Vector2.ZERO]:
 		c.pts.append(p + q); c.z.append(0.0); c.half.append(1.6)
 	w.terrain.add(c)
+
+## A flower at the foot of a climb: once a checkpoint above is lit, it carries him back to the last one.
+func way_back(p: Vector2, above := 12.0) -> void:
+	wormhole(p, p)
+	w.warps[-1].home = above
+	w.warps[-1].shut = true
+
+## Three small treasures, each for one of his gifts. p is the left end, on level ground.
+func nook_little(p: Vector2, width := 7.0) -> void:      # crawl through
+	burrow(p, width)
+	dust_line(p + Vector2(1.4, 0.55), p + Vector2(width - 1.4, 0.55), 6)
+	dust_line(p + Vector2(1.6, 3.6), p + Vector2(width - 1.6, 3.6), 3)
+	sign_at(p + Vector2(width * 0.5, 5.0), "Hold Orbit to become the Little Moon")
+
+func nook_full(p: Vector2) -> void:      # a jar with a lid
+	for x: float in [0.0, 4.4]: block(p + Vector2(x, 0), Vector2(1.2, 2.9))
+	crack(p + Vector2(1.2, 2.0), 3.2)
+	dust_line(p + Vector2(2.0, 0.6), p + Vector2(3.6, 0.6), 4)
+	dust_line(p + Vector2(2.0, 1.35), p + Vector2(3.6, 1.35), 4)
+	sign_at(p + Vector2(2.8, 5.2), "Hold Orbit and slam. The Full Moon breaks through")
+
+func nook_steps(p: Vector2, tall := 11.0) -> void:      # up, and round the top
+	starry(p + Vector2(0, -0.8), Vector2(3.0, tall + 0.8))
+	dust_line(p + Vector2(-1.0, 3.0), p + Vector2(-1.0, tall - 1.0), 5)
+	dust_line(p + Vector2(0.4, tall + 1.0), p + Vector2(2.6, tall + 1.0), 3)
+
+## Stone with a constellation in it: he can run up it, round it and along its underside.
+func starry(p: Vector2, size: Vector2, r := 0.9) -> void:
+	var c := Terrain.Chain.new()
+	c.closed = true
+	c.kind = "starry"
+	for q: Array in [[Vector2(r, size.y - r), PI], [size - Vector2(r, r), PI * 0.5], [Vector2(size.x - r, r), 0.0], [Vector2(r, r), -PI * 0.5]]:
+		for k in 9:
+			c.pts.append(p + q[0] + Vector2.from_angle(q[1] - PI * 0.5 * k / 8.0) * r); c.z.append(0.0); c.half.append(1.6)
+	w.terrain.add(c)
+
+const LOW := 1.05
+## A bank of rock with a way through at its foot that only the Little Moon fits.
+func burrow(p: Vector2, width: float, tall := 2.6) -> void:
+	block(p + Vector2(0, LOW), Vector2(width, tall - LOW))
+	for x: float in [0.0, width - 0.8]:
+		block(p + Vector2(x, 0), Vector2(0.8, LOW))
+		w.terrain.chains[-1].kind = "burrow"
+
+## A cracked slab. Only the Full Moon goes through it.
+func crack(p: Vector2, width: float) -> void:
+	block(p, Vector2(width, 0.7))
+	w.terrain.chains[-1].kind = "crack"
 
 func planet(p: Vector2, r: float, reach := 7.0) -> void:
 	var c := Terrain.Chain.new()

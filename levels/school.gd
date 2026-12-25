@@ -41,6 +41,11 @@ static func build() -> WorldSim:
 	for i in 3: c.target(Vector2(x + 11 + i * 5.0, 3.2))
 	_bay(c, "strike", 2, "Star strike", "Jump, then press X near a red orb to fly straight at it", "Jump, then press J near a red orb to fly straight at it", x)
 	x = c.at.x
+	c.checkpoint(Vector2(x + 2, 0)); c.flat(26)
+	c.creature("trundler", Vector2(x + 22, 0))
+	c.dust_line(Vector2(x + 9, 1.0), Vector2(x + 15, 1.0), 5)
+	_bay(c, "fist", 1, "Comet Fist", "Hold X until your fist lights up, then let go. It flies out and comes back", "Hold J until your fist lights up, then let go. It flies out and comes back", x)
+	x = c.at.x
 	c.checkpoint(Vector2(x + 2, 0)); c.flat(50)
 	_bay(c, "dash", 1, "Charge", "Stand still and hold Down. Tap B to build power, then let go of Down", "Stand still and hold ↓. Tap K to build power, then let go of ↓", x)
 	x = c.at.x
@@ -55,6 +60,22 @@ static func build() -> WorldSim:
 	c.anchor(Vector2(x + 22, 5.0), 10.0)
 	c.gap(17); c.flat(14)
 	_bay(c, "sling", 1, "Orbit", "Jump towards the blue ring and hold RT to swing round it. Let go to fly", "Jump towards the blue ring and hold L to swing round it. Let go to fly", x)
+	x = c.at.x
+	c.checkpoint(Vector2(x + 2, 0)); c.flat(26)
+	c.starry(Vector2(x + 13, -0.8), Vector2(4.0, 10.8))
+	c.dust_line(Vector2(x + 12, 2.5), Vector2(x + 12, 9.0), 5)
+	_bay(c, "starstep", 1, "Starlight steps", "Stone with stars in it holds you. Run straight up it and over the top", "Stone with stars in it holds you. Run straight up it and over the top", x)
+	x = c.at.x
+	c.checkpoint(Vector2(x + 2, 0)); c.flat(28)
+	c.burrow(Vector2(x + 11, 0), 7.0)
+	c.dust_line(Vector2(x + 12.4, 0.55), Vector2(x + 16.6, 0.55), 6)
+	_bay(c, "shrink", 1, "Little Moon", "Hold RT to curl up small, and run through the low way", "Hold L to curl up small, and run through the low way", x)
+	x = c.at.x
+	c.checkpoint(Vector2(x + 2, 0)); c.flat(12)
+	c.crack(Vector2(x + 12, -0.7), 5.0); c.block(Vector2(x + 12, -8.0), Vector2(5.0, 5.8))
+	c.dust_line(Vector2(x + 13.2, -1.5), Vector2(x + 15.8, -1.5), 5)
+	c.gap(5); c.flat(14)
+	_bay(c, "smash", 1, "Full Moon", "Jump over the cracked stone, hold RT, and press Down to slam", "Jump over the cracked stone, hold L, and press ↓ to slam", x)
 	c.moonlock(0)
 	c.flat(12)
 	c.medal(c.at + Vector2(-2, 3.0))

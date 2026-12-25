@@ -5,7 +5,7 @@ extends RefCounted
 
 const ROOM := 0.85      # from a star's middle to the nearest rock, once moved
 const CUT := 0.7        # nearer than this and it is moved
-const NOT_ROCK: Array[String] = ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span", "near"]
+const NOT_ROCK: Array[String] = ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span", "near", "bar"]
 
 ## The rock of a level: [outline, its bounds, whether it has an inside]
 static func rock(w: WorldSim) -> Array:

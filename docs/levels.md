@@ -8,6 +8,10 @@ Rules for every level:
 - Each idea is taught safely, then made harder, then turned on its head.
 - Five stars, all proven reachable. At least 100 small stars, so a careful player earns a life.
 - Harder from level to level, and from world to world.
+- Nobody gets out. `sim/bounds.gd` closes doors and outer walls upwards and puts a limit on the sky; `tests/test_bounds.gd` tries to climb past every one of them. One wall alone is good for two kicks, so a shaft needs two walls.
+- Nothing hangs between 0.7 m and 1.75 m over solid ground: he steps up on lower ledges and walks under higher ones.
+- After a level or its play-through changes, run `tools/trails.gd`. It writes `levels/trails.json`, which the checkpoint bar and the guide for lost players follow.
+- His three gifts have pieces of their own in `course/course.gd`: `starry` (stone he can run up), `burrow` (only the Little Moon fits), `crack` (only the Full Moon breaks it), and `nook_*` for small side treasures.
 
 ## 1 The Shattered Halo (moss and moonstone)
 | | Level | Shape | Rule |
@@ -43,8 +47,8 @@ Rules for every level:
 
 ## 4 The Dreaming Grove (a living forest)
 | 1 | Sporelight | a canopy climbed by bouncing | caps that throw you, higher each time |
-| 2 | The Long Vine | a stem that grows as you ride it | keep up with it, duck and leap |
-| 3 | Lanternless | caves in the dark | carry the light; the dark bites |
+| 2 | The Long Vine | a stem that grows as you ride it | keep up with it, duck and leap; a flower at the foot carries you back up |
+| 3 | Lanternless | one road through the dark, always onwards | keep up with the moth that lights it; lamps are the rests |
 | 4 | The Sleeping Giant | across a sleeper's body | move only while its eye is shut |
 | 5 | Thornmaze | a maze of flowers that lead elsewhere | find three keys and the way back |
 | 6 | Stampede | the ram at full charge | steer, jump and smash, no brakes |

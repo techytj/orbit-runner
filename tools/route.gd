@@ -103,7 +103,7 @@ func _step(g: Array, secs: float) -> Array:
 		"way":
 			var v: Dictionary = g[2]
 			for s in w.switches:      # that very key, not just any of them
-				if s.kind == "key" and s.id == v.id and (s.pos as Vector2).distance_to(v.pos) < 1.5: return look(v.pos, false, till, func() -> bool: return s_on(v.pos, v.id))
+				if s.kind == "key" and s.id == v.id and (s.pos as Vector2).distance_to(v.pos) < 1.5: return look(v.pos, false, till, func() -> bool: return s_on(v.pos, v.id) and p.mode != PlayerSim.AIR)      # caught in passing on the way down is no use
 			if v.id != "": return look(v.pos, false, till, func() -> bool: return int(w.dials[v.id]) >= v.need)
 			return look(v.pos, false, till, func() -> bool: return p.mode == PlayerSim.GROUND and p.seen_t <= 0.0 and absf(p.pos.x - v.pos.x) < 2.4 and absf(p.pos.y - v.pos.y) < 1.2)
 		"stone":

@@ -1,13 +1,13 @@
 class_name Voyage
 extends Node3D
 ## Travel between worlds. Each world's square has a rocket to the next, and the next world hangs in
-## the sky, locked. Every finished level shines a beam at it; the seventh breaks the lock and the
+## the sky, locked. Every finished level sends it a river of starlight; the seventh breaks the lock and the
 ## rocket takes you there. Only pictures: the doors themselves are the sim's.
 
 const HATCH := 3.1           # how high the way in is
 const PAD_Z := -3.2
 const SKY := Vector3(12.5, 6.4, -44.0)      # where the next world hangs, from the camera
-const UP := Vector3(17.0, 16.0, -44.0)      # and while the camera is on the beams
+const UP := Vector3(17.0, 16.0, -44.0)      # and while the camera is on the rivers
 const COLOURS := [Color(0.55, 0.85, 1.0), Color(0.55, 1.0, 0.80), Color(1.0, 0.82, 0.45), Color(0.85, 0.62, 1.0), Color(1.0, 0.50, 0.55), Color(0.70, 1.0, 0.45), Color(1.0, 0.66, 0.34)]
 const HUES := [Color(0.45, 0.85, 1.0), Color(1.0, 0.65, 0.28), Color(0.50, 1.0, 0.42), Color(0.70, 0.42, 1.0), Color(1.0, 0.95, 0.80)]      # of what hangs in the sky
 const LAST := Worlds.WORLDS - 1
@@ -271,22 +271,14 @@ func _lenses(q: Dictionary) -> void:
 	_mesh(cup, Vector3(0, -0.16, 0), brass, n)
 	var gem := _mesh(CourseView.gem_mesh(), Vector3(0, 0.22, 0), null, n)
 	gem.scale = Vector3.ONE * 0.85
-	var m := ShaderMaterial.new()
-	m.shader = load("res://render/beam.gdshader")
-	m.set_shader_parameter("tint", COLOURS[i])
-	m.set_shader_parameter("power", 1.0)
-	var tube := CylinderMesh.new()
-	tube.top_radius = 1.0; tube.bottom_radius = 1.0; tube.height = 1.0
-	tube.radial_segments = 20; tube.rings = 1
-	tube.cap_top = false; tube.cap_bottom = false
-	var beam := _mesh(tube, Vector3.ZERO, m, self)
-	beam.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	beam.custom_aabb = AABB(Vector3.ONE * -200.0, Vector3.ONE * 400.0)
+	var beam := Stream.new()
+	add_child(beam)
+	beam.setup(COLOURS[i], 0.85, 90)
 	var lamp := OmniLight3D.new()
 	lamp.light_color = COLOURS[i]
 	lamp.omni_range = 6.0
 	n.add_child(lamp)
-	var l := {i = i, node = n, gem = gem, beam = beam, mat = m, lamp = lamp, done = done, reach = 1.0 if seen else 0.0, heat = 0.0}
+	var l := {i = i, node = n, gem = gem, beam = beam, lamp = lamp, done = done, reach = 1.0 if seen else 0.0, heat = 0.0}
 	_lens.append(l)
 	_glow(l)
 
@@ -505,10 +497,10 @@ func _fire(l: Dictionary, quickly: bool) -> void:
 			l.heat = 0.01
 			_glow(l)
 			_play(&"charge"))
-	_step(0.40, func(x: float) -> void:
-			l.reach = minf(x, 0.999)
+	_step(0.9 if quickly else 1.5, func(x: float) -> void:
+			l.reach = clampf(smoothstep(0.0, 1.0, x), 0.01, 0.997)
 			_look_lens(l, x),
-		func() -> void: _play(&"laser"),
+		func() -> void: _play(&"veil"),
 		func() -> void:
 			l.reach = 1.0
 			l.heat = 0.0
@@ -744,10 +736,6 @@ func update(dt: float, cam: Camera3D, x: float, ground: Vector3) -> void:
 		l.gem.rotation.y = _t * 1.3
 		if l.reach <= 0.0: continue
 		var a: Vector3 = l.gem.global_position
-		var to: Vector3 = a.lerp(far + (a - far).normalized() * 3.3, l.reach)
-		var d := to - a
-		var up := d.normalized()
-		var side := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
-		var fat: float = 0.10 * (1.0 + l.heat * 1.4)
-		l.beam.global_transform = Transform3D(Basis(side * fat, d, side.cross(up) * fat), (a + to) * 0.5)
-		l.mat.set_shader_parameter("power", 1.1 + l.heat)
+		var rim := b * Vector3(-1.0, 0.25 - 0.18 * l.i, 0.35).normalized() * 3.0      # each comes in at its own place on the near side
+		var to := far + rim
+		l.beam.flow(a, to, l.i - 3.0, l.reach, 1.0 + l.heat * 0.8)

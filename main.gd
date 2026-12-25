@@ -7,6 +7,7 @@ extends Node3D
 ##   --at=X,Y,POWER,ride      start somewhere else, for pictures
 ##   --close             near camera, for looking at the hero
 ##   --burst=N           with --shot: N more pictures, three frames apart
+##   --press=orbit:1:3    press a button from one second to another (left, right, jump, strike, dash, orbit, down), comma between
 ##   --pose=NAME         hold one pose at the start
 ##   --screen=NAME       with --shot: title, pause, settings, results, stars or crown
 ##   --two               second player joins (bot plays both with --bot)
@@ -137,6 +138,8 @@ func _ready() -> void:
 			ChaseCamera.close = true
 		elif a.begins_with("--burst="):
 			_burst = int(a.trim_prefix("--burst="))
+		elif a.begins_with("--press="):
+			for q in a.trim_prefix("--press=").split(","): _press.append(q.split(":"))
 		elif a.begins_with("--pose="):
 			_pose = a.trim_prefix("--pose=")
 		elif a.begins_with("--shot="):
@@ -332,6 +335,18 @@ func _rehearse() -> void:
 		c.visibility_aabb = AABB(Vector3.ONE * -4.0, Vector3.ONE * 8.0)
 		at.call(c)
 	for n: Node in find_children("*", "GeometryInstance3D", true, false):      # and whatever is still hidden
+		var many := n as MultiMeshInstance3D
+		if many and not many.is_visible_in_tree() and many.multimesh and many.multimesh.mesh:
+			var one := MultiMesh.new()
+			one.transform_format = many.multimesh.transform_format
+			one.use_colors = many.multimesh.use_colors; one.use_custom_data = many.multimesh.use_custom_data
+			one.mesh = many.multimesh.mesh
+			one.instance_count = 1
+			var q := MultiMeshInstance3D.new()
+			q.multimesh = one; q.material_override = many.material_override
+			q.scale = Vector3.ONE * 0.01
+			at.call(q)
+			continue
 		var m := n as MeshInstance3D
 		if m == null or m.is_visible_in_tree() or m.mesh == null or m.skin != null: continue
 		var look := m.material_override if m.material_override else m.get_active_material(0) if m.mesh.get_surface_count() > 0 else null
@@ -700,8 +715,17 @@ func _light(theme: String) -> void:
 			["nebula", t.nebula], ["aurora", t.aurora], ["giant_dir", t.giant], ["giant_size", t.giant_size], ["giant_tint", t.giant_tint], ["hole", t.get("hole", 0.0)]]:
 		_sky.set_shader_parameter(k[0], k[1])
 
+var _press: Array = []      # for pictures: [button, from, to] in seconds
 func _read() -> PlayerInput:
 	var i := PlayerInput.new()
+	if not _press.is_empty():
+		for q: PackedStringArray in _press:
+			if _played < float(q[1]) or _played > float(q[2]): continue
+			match q[0]:
+				"left": i.x = -1.0
+				"right": i.x = 1.0
+				_: i.set(q[0], true)
+		return i
 	if hud.waiting or hud.closed:
 		_quiet = true
 		hud.closed = false
@@ -748,7 +772,7 @@ func _arrive(which: int) -> void:
 func _tick(dt: float) -> void:
 	hero.remember()
 	_played += dt
-	player.step(PlayerInput.new() if _pose != "" or _still or (bot and player.finished) else (bot.think(player, dt) if bot else _read()), dt)
+	player.step(PlayerInput.new() if _pose != "" or _still or (bot and player.finished) else (bot.think(player, dt) if bot and _press.is_empty() else _read()), dt)
 	if buddy:
 		friend.remember()
 		var i := PlayerInput.new()
@@ -759,6 +783,7 @@ func _tick(dt: float) -> void:
 		buddy.step(i, dt)
 		player.share(buddy)
 	world.step(dt)
+	if world.trail: world.trail.follow(player, dt)
 	if not player.finished:
 		secs += dt
 
@@ -801,6 +826,13 @@ func _react() -> void:
 			&"warp_out": cam.snap(player); fx.burst(path.to3(player.pos), &"warp")
 			&"hit": _stop = 0.045; cam.bump(0.45); _rumble(0.3, 0.6, 0.12)
 			&"slam": _stop = 0.05; cam.bump(0.8); _rumble(0.9, 0.6, 0.2)
+			&"fist_ready": _rumble(0.15, 0.35, 0.10)
+			&"fist": cam.bump(0.35); _rumble(0.5, 0.5, 0.14); fx.burst(hero.position, &"land")
+			&"fist_home": cam.bump(0.12); _rumble(0.2, 0.2, 0.06)
+			&"starstep": _rumble(0.15, 0.25, 0.10); fx.burst(hero.position, &"land")
+			&"shrink", &"grow": _rumble(0.12, 0.2, 0.07); fx.burst(hero.position, &"land")
+			&"fullmoon": cam.bump(0.35); _rumble(0.5, 0.6, 0.2)
+			&"smash": _stop = 0.05; cam.bump(1.0); _rumble(1.0, 0.9, 0.35); fx.burst(hero.position, &"power")
 			&"dash", &"boost", &"sling", &"spring": cam.bump(0.3); _rumble(0.2, 0.5, 0.14)
 			&"death":
 				_stop = 0.012     # in slow time, so about a tenth of a second
@@ -933,7 +965,7 @@ func _process(dt: float) -> void:
 	if loading or player == null:
 		return
 	if not curtain.busy: pace.update(dt / maxf(Engine.time_scale, 0.01))
-	if world.dark: _env.tonemap_exposure = lerpf(_env.tonemap_exposure, float(Themes.now.exposure) * (1.0 - 0.72 * smoothstep(0.1, 1.7, player.gloom)), 1.0 - exp(-9.0 * dt))      # the dark closes in
+	if world.dark: _env.tonemap_exposure = lerpf(_env.tonemap_exposure, float(Themes.now.exposure) * (1.0 - 0.55 * smoothstep(0.2, world.nerve, player.gloom)), 1.0 - exp(-9.0 * dt))      # the dark closes in
 	var t0 := Time.get_ticks_usec()
 	var real := dt / maxf(Engine.time_scale, 0.01)
 	Engine.time_scale = minf(Farewell.pace(player), joy.pace())
@@ -945,6 +977,8 @@ func _process(dt: float) -> void:
 	view.creatures(dt)
 	view.works.update(dt, hero.global_position + Vector3(0, 0.3, 0), player.power == 3)
 	view.works.follow(hero, dt)
+	view.clear_signs(cam, hero.global_position, dt)
+	view.gifts.update(dt, [player, buddy] if buddy else [player], hero.global_position + Vector3(0, 0.3, 0))
 	view.marvels.touch(player, hero, minf(dt, 0.05))
 	if friend: view.marvels.touch(buddy, friend, minf(dt, 0.05))
 	if trip:

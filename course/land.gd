@@ -124,7 +124,8 @@ static func build(c: Terrain.Chain, path: CoursePath) -> ArrayMesh:
 	return st.commit()
 
 ## A weathered block of living rock with a level, mossy top. size is what the game treats as solid.
-static func block(size: Vector2, deep: float, seed_v: float) -> ArrayMesh:
+## hung: there is room under it, so it ends where it should and has an underside.
+static func block(size: Vector2, deep: float, seed_v: float, hung := false) -> ArrayMesh:
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_smooth_group(0)
@@ -145,11 +146,16 @@ static func block(size: Vector2, deep: float, seed_v: float) -> ArrayMesh:
 			elif i == 5:
 				v.y = -0.07
 			else:
-				v.y = -0.07 - (size.y + 0.35) * down
+				v.y = -0.07 - (size.y + (-0.09 if hung else 0.35)) * down
 				var rough := noise(v.x * 0.8 + seed_v, v.y * 1.1, v.z * 0.8) * 0.42 + noise(v.x * 0.2, v.y * 2.6 + seed_v, v.z * 0.2) * 0.16
-				v += out * (rough + 0.16 * down) * smoothstep(0.0, 0.25, down)
+				v += Vector3(out.x * 0.35, 0, out.z) * (rough + 0.16 * down) * smoothstep(0.0, 0.25, down)      # rough to look at, true where he leans on it
 			ring.append(v)
 		g.append(ring)
+	if hung:
+		for k: float in [0.92, 0.6, 0.25, 0.0]:
+			var ring := PackedVector3Array()
+			for q: Vector3 in g[14]: ring.append(Vector3(q.x * k, q.y + noise(q.x * k * 0.7 + seed_v, 3.0, q.z * k * 0.7) * 0.10 * float(k < 0.9), q.z * k))
+			g.append(ring)
 	_grid(st, g, true)
 	st.generate_normals()
 	return st.commit()

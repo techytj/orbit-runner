@@ -46,6 +46,7 @@ static func broken_sky() -> WorldSim:
 static func echo() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_little(Vector2(-32.6, 0))
 	c.flat(182)
 	c.checkpoint(Vector2(-10, 0))
 	c.sign_at(Vector2(-12, 5.6), "Your past is following. Don't let it touch you")
@@ -63,7 +64,7 @@ static func echo() -> WorldSim:
 	# the ring: a lever at each end, three times across, with himself always coming the other way
 	c.hall(Vector2(86, 0), Vector2(44, 17), "stone"); c.lever(Vector2(94, 0), "c", 2, 1); c.span(Vector2(100, 4.6), 3.4, "c"); c.span(Vector2(107, 7.0), 3.4, "c"); c.block(Vector2(114, 7.6), Vector2(9, 1.4)); c.key(Vector2(120, 9.0), "d")
 	c.stamper(Vector2(104, 14.0), 5.6, 2.6); c.block(Vector2(100, 0), Vector2(1.8, 2.2)); c.block(Vector2(110, 0), Vector2(1.8, 2.2)); c.key(Vector2(90, 9.6), "d"); c.platform(Vector2(88, 9.6), 4.4); c.platform(Vector2(94, 7.0), 3.4); c.hazard_move(Vector2(106, 0.9), Vector2(106, 4.6), 1.9)
-	c.door(Vector2(126, 0), Vector2(1.6, 17), "d", 2); c.medal(Vector2(112, 14.4)); c.medal(Vector2(118, 3.0))
+	c.door(Vector2(126, 0), Vector2(1.6, 17), "d", 2); c.medal(Vector2(112, 14.4), Vector2(89, 0)); c.medal(Vector2(118, 3.0), Vector2(89, 0))
 	c.dust_line(Vector2(12, 0.9), Vector2(40, 0.9), 12); c.dust_line(Vector2(34, 8.4), Vector2(18, 8.4), 8); c.dust_line(Vector2(88, 0.9), Vector2(124, 0.9), 12); Halo.rings(c, [27, 14.6, 62, 20, 70, 17, 62, 10, 78, 8, 92, 12.4, 118.6, 11.4])
 	c.checkpoint(Vector2(134, 0))
 	c.via(Vector2(-10, 0.5)); c.via(Vector2(41, 0.6), "a", 1); c.via(Vector2(18, 8.0), "a", 2); c.via(Vector2(51, 19.5)); c.via(Vector2(77, 12.0), "b", 1); c.via(Vector2(60, 6.8), "b", 2); c.via(Vector2(70, 0.6), "b", 3); c.via(Vector2(89, 0.5)); c.via(Vector2(94, 0.6), "c", 1); c.via(Vector2(120, 9.6), "d", 1); c.via(Vector2(90, 10.2), "d", 2); c.via(Vector2(134, 0.5))
@@ -97,7 +98,7 @@ static func lances() -> WorldSim:
 	c.dust_line(Vector2(14, 1), Vector2(70, 1), 20); c.dust_line(Vector2(98, 6), Vector2(120, 13), 9); c.dust_line(Vector2(141, 30), Vector2(186, 30), 18); c.dust_line(Vector2(202, 26), Vector2(246, 26), 14)
 	c.land(Vector2(253, 28), 14.0); c.flat(38); c.checkpoint(Vector2(257, 28))
 	c.w.kill_y = -14.0
-	ways(c, [Vector2(4, 0), Vector2(76, 0), Vector2(118.8, 11.4), Vector2(134, 27), Vector2(163, 28.6), Vector2(194, 27.6), Vector2(257, 28)])
+	ways(c, [Vector2(4, 0), Vector2(76, 0), Vector2(118.8, 11.4), Vector2(134, 27), Vector2(163, 28.6), Vector2(194, 27.6), Vector2(217.3, 28), Vector2(232.3, 28), Vector2(247, 28), Vector2(257, 28)])
 	Grove.enough(c)
 	return Halo.finish(c, 12.0)
 
@@ -105,6 +106,7 @@ static func lances() -> WorldSim:
 static func folding() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_steps(Vector2(-32.6, 0))
 	c.flat(32)
 	c.checkpoint(Vector2(-10, 0))
 	c.sign_at(Vector2(-12, 5.6), "Fall long enough and you are back where you began")
@@ -159,7 +161,7 @@ static func heavy() -> WorldSim:
 	c.medal(Vector2(177.4, -9.0)); c.medal(Vector2(161.4, 2.4)); c.dust_line(Vector2(166, -24), Vector2(174, 0), 14)
 	c.land(Vector2(182, 0), 16.0); c.flat(38); c.checkpoint(Vector2(186, 0))
 	c.w.kill_y = -46.0
-	ways(c, [Vector2(8, 0), Vector2(37, 11.2), Vector2(52, 12.0), Vector2(82, 14.2), Vector2(96.4, 15.6), Vector2(114, 17), Vector2(125, -19.6), Vector2(159, -30), Vector2(166.5, -17), Vector2(186, 0)])
+	ways(c, [Vector2(8, 0), Vector2(37, 11.2), Vector2(52, 12.0), Vector2(82, 14.2), Vector2(96.4, 15.6), Vector2(114, 17), Vector2(126, 14), Vector2(125, -19.6), Vector2(159, -30), Vector2(166.5, -17), Vector2(174.5, -12), Vector2(166.5, -7), Vector2(186, 0)])
 	Grove.enough(c)
 	return Halo.finish(c, 12.0)
 
@@ -232,6 +234,7 @@ static func devourer() -> WorldSim:
 static func first_star() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_full(Vector2(-32.6, 0))
 	c.flat(56)
 	c.checkpoint(Vector2(-6, 0))
 	c.sign_at(Vector2(-8, 5.6), "All the way up")

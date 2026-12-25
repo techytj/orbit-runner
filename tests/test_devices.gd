@@ -48,6 +48,19 @@ func _initialize() -> void:
 	check("a raft carries him", absf(p.pos.x - 10.0) < 1.5 and absf(p.pos.y - 2.45) < 0.2, str(p.pos))
 	run(4.0)
 	check("round the corner and up", p.pos.distance_to(Vector2(20, 8.45)) < 0.6, str(p.pos))
+	put(Vector2(0, 0.5)); run(1.0)
+	var waits := w.terrain.chains[w.movers[0].chain].pts[0].y > 7.0
+	run(6.0)
+	check("left behind, it waits a moment and comes home for him", waits and w.terrain.chains[w.movers[0].chain].pts[0].distance_to(Vector2(-2.5, 2)) < 0.3, str(w.terrain.chains[w.movers[0].chain].pts[0]))
+
+	ground(func(c: Course) -> void: c.way_back(Vector2(3, 0)); c.platform(Vector2(18, 20), 8.0))
+	run(0.2); var shut: bool = w.warps[0].shut
+	p.spawn = Vector2(20, 20.5); put(Vector2(3, 0.5)); run(0.2)
+	var open: bool = not w.warps[0].shut
+	var i := PlayerInput.new(); i.down = true
+	for t in 30: p.step(i, DT); w.step(DT)
+	run(2.5)
+	check("the way-back flower opens once he has been higher, and takes him there", shut and open and p.pos.distance_to(Vector2(20, 20.45)) < 2.0, "%s %s %s" % [shut, open, p.pos])
 
 	ground(func(c: Course) -> void: c.scales(Vector2(0, 6), Vector2(8, 6), 3.0))
 	p.pos = Vector2(0, 6.6)
@@ -91,7 +104,7 @@ func _initialize() -> void:
 
 	ground(func(c: Course) -> void: c.w.dark = true; c.lamp(Vector2(0, 1), 4.0))
 	run(3.0); var lit := p.deaths == 0 and p.dead_t == 0.0
-	put(Vector2(15, 0.5)); run(2.6)
+	put(Vector2(15, 0.5)); run(3.4)
 	check("the dark bites", lit and p.deaths + int(p.dead_t > 0.0) > 0, "%s %d %s %.1f" % [lit, p.deaths, p.pos, p.gloom])
 
 	ground(func(c: Course) -> void: c.w.dark = true; c.moth([Vector2(0, 1), Vector2(30, 1)], 4.0, 4.0))

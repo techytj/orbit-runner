@@ -7,6 +7,7 @@ extends RefCounted
 const PRESS_FALL := 0.16
 const PRESS_HOLD := 0.55
 const PRESS_WARN := 0.55
+const LEFT := 1.6            # seconds a raft waits for him before it goes home
 
 # ---------------------------------------------------------------- the world's side
 
@@ -74,10 +75,11 @@ static func movers(w: WorldSim, dt: float) -> void:
 		match m.get("kind", ""):
 			"track":
 				if m.ridden: m.on = true
-				if m.on and m.s < m.len:
-					m.s = minf(m.s + m.speed * dt, m.len)
-				if m.on and not m.ridden and w.watch_at.distance_to(along(m.pts, m.s)) > 45.0:      # left behind: back to where it began
-					m.on = false; m.s = 0.0
+				var away := w.watch_at.distance_to(along(m.pts, m.s))
+				m.left = 0.0 if m.ridden or away < 9.0 else m.get("left", 0.0) + dt
+				if m.on and m.left > LEFT: m.on = false      # he fell off, or went on without it: it goes back for him
+				if m.on and m.s < m.len: m.s = minf(m.s + m.speed * dt, m.len)
+				elif not m.on and m.s > 0.0: m.s = maxf(m.s - maxf(m.speed * 4.0, m.len / 3.0) * dt, 0.0)
 			"scale":
 				var other: Dictionary = w.movers[m.other]
 				var load := (1.0 if m.ridden else 0.0) - (1.0 if other.ridden else 0.0)
@@ -110,7 +112,7 @@ static func reset(w: WorldSim) -> void:
 	for m in w.movers:
 		m.ridden = false
 		match m.get("kind", ""):
-			"track": m.on = false; m.s = 0.0
+			"track": m.on = false; m.s = 0.0; m.left = 0.0
 			"scale": m.off = 0.0
 	for l in w.lamps:
 		if l.has("pts"):      # it comes back to the last place he was safe
@@ -207,7 +209,7 @@ static func touch(p: PlayerSim, inp: PlayerInput, dt: float) -> void:
 		for l in w.lamps:
 			if p.pos.distance_to(l.pos) < l.r: safe = true
 		p.gloom = maxf(p.gloom - dt * 2.5, 0.0) if safe else p.gloom + dt
-		if p.gloom > 1.7:
+		if p.gloom > w.nerve:
 			p.gloom = 0.0
 			p._hurt(-p.facing)
 			return
@@ -255,11 +257,14 @@ static func touch(p: PlayerSim, inp: PlayerInput, dt: float) -> void:
 				return
 
 static func _switch(p: PlayerSim, s: Dictionary) -> void:
-	var w := p.world
 	var near := p.pos.distance_squared_to(s.pos) < 1.5
 	if not near:
 		s.near = false
 		return
+	use(p, s)
+
+static func use(p: PlayerSim, s: Dictionary) -> void:
+	var w := p.world
 	if s.near and s.kind != "timer": return
 	var fresh: bool = not s.near
 	s.near = true

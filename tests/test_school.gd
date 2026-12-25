@@ -73,6 +73,21 @@ func lesson(l: Dictionary, x: float) -> void:
 			to(x + 8.0)
 			for t in 60: tick(keys(0.3, t < 30, false, false, t > 24 and t < 30))
 			for t in 90: tick(keys())
+		"fist":
+			to(x + 8.0)
+			for t in 60: tick(keys(0.0, false, false, false, t < 46))
+			for t in 120: tick(keys())
+		"starstep":
+			to(x + 5.0)
+			for t in 200: tick(keys(1.0, false, true))
+			for t in 120: tick(keys(1.0))
+		"shrink":
+			to(x + 8.0)
+			for t in 420: tick(keys(1.0, false, false, false, false, t < 330))
+		"smash":
+			to(x + 10.0)
+			for t in 90: tick(keys(1.0 if t < 40 else 0.0, t < 30, false, t > 46 and t < 60, false, t > 36))
+			for t in 60: tick(keys())
 		"dash":
 			to(x + 4.0)
 			for t in 90: tick(keys(0.0, false, t % 24 < 8, true))
@@ -126,6 +141,6 @@ func _initialize() -> void:
 		p.mode = PlayerSim.AIR; p.chain = -1; p.pos = Vector2(l.x + 2.0, l.y + 1.0)
 		tick(keys())
 		n += 1
-	check("every lesson can be skipped", n == 11, str(n))
+	check("every lesson can be skipped", n == 15, str(n))
 	print("ALL PASS" if ok else "FAILED")
 	quit(0 if ok else 1)

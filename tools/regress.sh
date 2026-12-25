@@ -15,6 +15,7 @@ for t in tests/test_*.gd; do
   case $n in
     test_rewind) for k in 0 1 2 3 4; do jobs+=("$n.$k $t $k 5"); done ;;
     test_bosses) for k in 6 14 22 30 38; do jobs+=("$n.$k $t $k"); done ;;
+    test_bounds) for k in 0 1 2; do jobs+=("$n.$k $t $k 3"); done ;;
     *) jobs+=("$n $t") ;;
   esac
 done

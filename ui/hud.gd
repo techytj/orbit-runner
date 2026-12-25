@@ -45,6 +45,7 @@ var _title_sub: Label
 var _title_t := 9.0
 var _boss: Control
 var _air: AirBar
+var _trail: TrailBar           # how far the next checkpoint is
 var _boss_name: Label
 var _fps: Label
 var _fps_t := 0.0
@@ -126,7 +127,11 @@ func _ready() -> void:
 	_air = AirBar.new()
 	add_child(_air)
 	_air.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_air.offset_top = 118
+	_air.offset_top = 168
+	_trail = TrailBar.new()
+	add_child(_trail)
+	_trail.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	_trail.offset_top = 104
 	_time = _label(32, Control.PRESET_CENTER_TOP, Vector2(0, 42), C)
 	_where = _label(24, Control.PRESET_CENTER_TOP, Vector2(0, 10), C)
 	_where.modulate = Color(0.86, 0.92, 1.0, 0.85)
@@ -656,6 +661,7 @@ func _process(dt: float) -> void:
 	for l in [_lives, _stars, _chip, _card, _dust, _extra, _time, _where, _speed, _help, _hint]:
 		l.visible = not waiting and _done_t == 0.0 and not hush and not _pause.visible
 	_air.visible = _dust.visible and _air.full > 0.0 and _air.left < _air.full * 0.985
+	_trail.visible = _dust.visible and not in_hub and not teaching and not _boss.visible
 	_stars.visible = _stars.visible and not in_hub and not teaching
 	_lives.visible = _lives.visible and not teaching
 	if teaching: _help.visible = false
@@ -675,8 +681,10 @@ func _process(dt: float) -> void:
 		_done.hide()
 
 func update(p: PlayerSim, secs: float) -> void:
-	_dust.text = "✦ %d" % (p.dust + (int(Save.data.dust) if in_hub else 0))
-	_lives.put(int(Save.data.lives), int(Save.data.toward))
+	# the count towards the next life; in a lesson, just what was caught
+	_dust.text = "✦ %d" % p.dust if teaching else "✦ %d / %d" % [int(Save.data.toward), Save.PER_LIFE]
+	_lives.put(int(Save.data.lives))
+	if not in_hub: _trail.follow(p)
 	_speed.text = "" if in_hub else "%d m/s" % roundi(p.speed())
 	var got := 0
 	for i in p.world.medals.size(): got |= int(p.world.medals[i].taken) << i
@@ -687,8 +695,8 @@ func update(p: PlayerSim, secs: float) -> void:
 	_where.text = where
 	var riding := not p.ride.is_empty()
 	_help.text = ("A Jump, again in the air     X Charge     B or RB Gallop     Down + A Hop off" if pad else "Space Jump, again in the air     J Charge     K or Shift Gallop     ↓ + Space Hop off") if riding \
-		else "A Jump / Glide     X Strike / Carry     B or RB Run / Dash     RT Orbit     Down Roll / Slam / Enter     Menu Pause" if pad \
-		else "←→ or A D Run     Space Jump / Glide     J Strike / Carry     K or Shift Run / Dash     L Orbit     ↓ or S Roll / Slam / Enter     Esc Pause"
+		else "A Jump / Glide     X Strike / Carry, hold for Comet Fist     B or RB Run / Dash     RT Orbit, hold for Little Moon     Down Roll / Slam / Enter     Menu Pause" if pad \
+		else "←→ or A D Run     Space Jump / Glide     J Strike / Carry, hold for Comet Fist     K or Shift Run / Dash     L Orbit, hold for Little Moon     ↓ or S Roll / Slam / Enter     Esc Pause"
 	# the controls strip bows out once you're under way
 	_help.modulate.a = 0.75 * (1.0 if in_hub or riding else 1.0 - smoothstep(20.0, 24.0, secs))
 	_hint.text = ""

@@ -81,14 +81,27 @@ func load_state(s: Dictionary) -> void:
 func pick(old: Array) -> Array:
 	var x: float = old[0]
 	if rng.randf() < 0.3: x = [1.0, 1.0, 0.0, -1.0][rng.randi() % 4]
+	if p.mode == PlayerSim.GROUND and _ride_near() and rng.randf() < 0.30: return [0.0, 0, rng.randi_range(50, 200)]      # or to be carried
 	if rng.randf() < 0.14: return [1.0, 2, rng.randi_range(60, 190)]      # sometimes the answer is just to run
 	var b := 0
 	if rng.randf() < 0.55: b |= 1
 	if rng.randf() < 0.45: b |= 2
 	if rng.randf() < 0.15: b |= 4
-	if rng.randf() < 0.30 and w.find_anchor(p.pos) >= 0: b |= 8
+	if rng.randf() < 0.30 and (w.find_anchor(p.pos) >= 0 or _low_way()): b |= 8
 	if rng.randf() < 0.10: b |= 16
 	return [x, b, rng.randi_range(12, 54)]
+
+## Close to a way through that only the Little Moon fits, or a slab only the Full Moon breaks.
+func _low_way() -> bool:
+	for c in w.terrain.chains:
+		if c.kind in ["burrow", "crack"] and c.solid and c.pts[0].distance_to(p.pos) < 9.0: return true
+	return false
+
+## Something that would carry him is within reach.
+func _ride_near() -> bool:
+	for c in w.terrain.chains:
+		if c.kind == "mover" and c.pts[0].distance_to(p.pos) < 9.0: return true
+	return false
 
 func off(at: Vector2, goal: Vector2) -> float:
 	var d := at.distance_to(goal)
@@ -96,8 +109,9 @@ func off(at: Vector2, goal: Vector2) -> float:
 	return d
 
 func add(from: int, act: Array, goal: Vector2) -> void:
-	var key: Array = [floori(p.pos.x), floori(p.pos.y), p.mode, roundi(p.vel.x / 6.0), roundi(p.vel.y / 8.0), p.jump_count, not p.ride.is_empty(), p.power, p.rope] + extra.call()
+	var key: Array = [floori(p.pos.x), floori(p.pos.y), p.mode + p.moon * 10, roundi(p.vel.x / 6.0), roundi(p.vel.y / 8.0), p.jump_count, not p.ride.is_empty(), p.power, p.rope] + extra.call()
 	if not w.eye.is_empty() or not w.swell.is_empty(): key.append(int(w.time * 3.0) % 18)      # standing still is a move too
+	if p.mode == PlayerSim.GROUND and absf(p.vel.x) < 1.0 and _ride_near(): key.append(int(w.time * 2.0) % 24)      # and so is waiting for a ride
 	if cells.has(key): return
 	cells[key] = true
 	nodes.append({snap = save_state(), from = from, act = act, visits = 0, near = off(p.pos, goal)})
@@ -125,6 +139,19 @@ func look(goal: Vector2, landing: bool, until: int, done := Callable()) -> Array
 		var act := pick(nodes[best].act)
 		var lives := p.deaths
 		sims += 1
+		if rng.randf() < (0.35 if p.wall_t > 0.0 else 0.05):
+			var climb := _shaft(goal, done)
+			if climb.found:
+				var whole: Array = climb.acts
+				var n := best
+				while nodes[n].from >= 0:
+					whole = nodes[n].get("acts", [nodes[n].act]) + whole; n = nodes[n].from
+				return whole
+			if climb.alive and p.pos.x >= x0 and p.pos.x <= x1 and not p.finished:
+				var had := nodes.size()
+				add(best, climb.acts[-1], goal)
+				if nodes.size() > had: nodes[-1].acts = climb.acts
+			continue
 		for t in int(act[2]):
 			p.step(input(act), DT)
 			w.step(DT)
@@ -134,11 +161,35 @@ func look(goal: Vector2, landing: bool, until: int, done := Callable()) -> Array
 				var out := [[act[0], act[1], t + 1]]
 				var n := best
 				while nodes[n].from >= 0:
-					out.push_front(nodes[n].act); n = nodes[n].from
+					out = nodes[n].get("acts", [nodes[n].act]) + out; n = nodes[n].from
 				return out
 		if p.dead_t > 0.0 or p.deaths > lives or p.pos.x < x0 or p.pos.x > x1 or p.finished: continue
 		add(best, act, goal)
 	return []
+
+## Up between two walls, kicking off one and then the other, as a player would. {acts, found, alive}
+func _shaft(goal: Vector2, done: Callable) -> Dictionary:
+	var acts: Array = []
+	var way := 1.0 if rng.randf() < 0.5 else -1.0
+	var hold := 20 if p.mode == PlayerSim.GROUND else 0
+	var long := rng.randi_range(26, 38)
+	var wait := rng.randi_range(0, 8)
+	var on := 0
+	var lives := p.deaths
+	for t in rng.randi_range(60, 420):
+		on = on + 1 if p.wall_t > 0.0 else 0
+		if on > wait and hold <= -2:
+			hold = long; way = -way
+		var bits := 1 if hold > 0 else 0
+		hold -= 1
+		if not acts.is_empty() and acts[-1][0] == way and acts[-1][1] == bits: acts[-1][2] += 1
+		else: acts.append([way, bits, 1])
+		p.step(input(acts[-1]), DT); w.step(DT)
+		p.events.clear(); w.events.clear()
+		if p.dead_t > 0.0 or p.deaths > lives: return {acts = acts, found = false, alive = false}
+		if done.is_valid() and done.call() or not done.is_valid() and p.pos.distance_to(goal) < CLOSE and p.mode != PlayerSim.WARP: return {acts = acts, found = true, alive = true}
+		if t > 40 and p.mode == PlayerSim.GROUND: break
+	return {acts = acts, found = false, alive = true}
 
 func begin(level: int, n: int) -> void:
 	w = Worlds.build(level)

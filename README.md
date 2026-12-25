@@ -22,7 +22,7 @@ Five worlds, forty levels. Each world has seven levels, the last one a boss, and
 
 No two levels work the same way. One is climbed on ropes, one is a tower you flood and drain yourself, one is played on the back of a swimming ray, and in one an echo of you follows a second behind. You can't just run through them.
 
-There are five stars to find in each level, times to beat, power-ups, a creature you can ride, and two-player co-op. You start with three lives, and every 100 small stars earns another. Lose them all and the level starts over. New to it? The tutorial teaches every move.
+There are five stars to find in each level, times to beat, power-ups, a creature you can ride, and two-player co-op. You start with three lives, and every 100 small stars earns another. Lose them all and the level starts over. A bar at the top shows how far the next checkpoint is, and if you're stuck for a while, a trail of light shows you which way to go. New to it? The tutorial teaches every move.
 
 ## Controls
 
@@ -34,6 +34,10 @@ There are five stars to find in each level, times to beat, power-ups, a creature
 | Carry a shell (hold), throw it (let go) | X | J |
 | Run faster (hold); hold when still to charge a dash | B or RB | K or Shift |
 | Orbit (hold near a planet or anchor, let go to sling away) | RT or Y | L or E |
+| Comet Fist: hold until it lights up, let go to throw it | X | J |
+| Little Moon: hold to curl up small and fit through low gaps | RT or Y | L or E |
+| Full Moon: slam while holding orbit, to break cracked stone | RT + Down | L + ↓ |
+| Starlight steps: run at stone with stars in it and it holds you, even upside down | Left stick | Arrows or A D |
 | Roll, slam, enter a door | Down | Down or S |
 | Riding: second leap in the air | A | Space |
 | Riding: charge | X | J |

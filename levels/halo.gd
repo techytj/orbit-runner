@@ -35,6 +35,7 @@ static func first_light() -> WorldSim:
 	c.row(Vector2(-19, 3.0), "b?b")
 	c.creature("trundler", Vector2(-10, 0))
 	c.checkpoint(Vector2(-1, 0)); c.checkpoint(Vector2(44, 0))
+	c.nook_little(Vector2(104, 0))
 	c.sign_at(Vector2(-3, 5.6), "Light the three beacons to build the bridge")
 	c.dust_line(Vector2(-6, 0.9), Vector2(34, 0.9), 14)
 	c.creature("trundler", Vector2(30, 0)); c.creature("trundler", Vector2(74, 0)); c.creature("shellback", Vector2(82, 0))
@@ -307,6 +308,7 @@ static func starfall() -> WorldSim:
 static func observatory() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_little(Vector2(-32.6, 0))
 	c.flat(32.8)
 	c.block(Vector2(-1.2, -7), Vector2(90.4, 7))      # the house stands on its own floor
 	c.checkpoint(Vector2(-12, 0))
@@ -347,7 +349,7 @@ static func observatory() -> WorldSim:
 	c.dust_line(Vector2(36, 2), Vector2(36, 13), 7); c.dust_line(Vector2(34, 19), Vector2(40, 28), 6)
 	# ground floor, right: three stones to stand on the right heights, sent by three levers
 	c.lever(Vector2(60, 0), "a"); c.lever(Vector2(66, 0), "b"); c.lever(Vector2(72, 0), "d")
-	c.lift(Vector2(64, 3.0), Vector2(64, 8.6), "a", 1, 1.2, 3.4); c.lift(Vector2(71, 9.0), Vector2(71, 5.4), "b", 1, 1.2, 3.4); c.lift(Vector2(78, 1.0), Vector2(78, 8.0), "d", 1, 1.2, 3.4)
+	c.lift(Vector2(64, 3.0), Vector2(64, 8.6), "a", 1, 1.2, 3.4); c.lift(Vector2(71, 9.0), Vector2(71, 5.4), "b", 1, 1.2, 3.4); c.lift(Vector2(78, 0.5), Vector2(78, 8.0), "d", 1, 1.2, 3.4)
 	c.hazard(Vector2(67.5, 10.6)); c.hazard(Vector2(74.5, 3.0)); c.hazard(Vector2(74.5, 11.4))
 	c.platform(Vector2(82, 8.4), 5.4); c.key(Vector2(85, 8.4), "lens")
 	c.medal(Vector2(85.6, 1.6)); c.creature("shellback", Vector2(82, 0))

@@ -78,6 +78,8 @@ static func build(i: int) -> WorldSim:
 		_: w = Brink.build(i % PER)
 	w.theme = THEMES[i]
 	Tidy.stars(w)
+	Bounds.close(w)
+	w.trail = Trail.of(i)
 	if not w.swell.is_empty(): w.pull = w.swell.low      # as it is at the first moment
 	return w
 

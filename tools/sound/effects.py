@@ -271,6 +271,25 @@ def boss_spit(r): return verb(mix((boom(.6, 260, 45, .05, .16, 3.), 0, 1), (_air
 @fx(-18)
 def boss_blink(r): return verb(mix((_air(r, .5, 7000, 300, .6), 0, .7), (boom(.7, 90, 34, .05, .2, 2.2), .42, 1), (ring(hz(61), 1.4, r, PLATE, .5, .5), .42, .35)), "hall", .3)
 
+# ---- his three gifts
+@fx(-25)
+def fist_ready(r): return verb(mix(*[(ring(hz(m), .6, r, GLASS, .5, .22), i * .035, .30) for i, m in enumerate((74, 81, 86))], (whoosh(.3, r, [(0, 1200), (1, 7000)], [(0, 0), (.8, 1), (1, 0)], 1.), 0, .35)), "plate", .2)
+@fx(-18, 2)
+def fist(r): k = u(r, .96, 1.05); return verb(mix((boom(.42, 300*k, 52, .035, .11, 2.6), 0, 1.), (whoosh(.6, r, [(0, 1400), (.12, 7600*k), (1, 1100)], [(0, 0), (.05, 1), (.3, .5), (1, 0)], .75), 0, 1.), (_streak(r, .5, 130*k, 560*k, .12), 0, .32), (ring(hz(81), .7, r, BAR, .5, .2), .01, .15)), "open", .24)
+@fx(-23, 2)
+def fist_home(r): k = u(r, .97, 1.04); return verb(mix((boom(.16, 260*k, 95, .02, .05), 0, .9), (whoosh(.22, r, [(0, 6000), (1, 1400)], [(0, .2), (.5, 1), (1, 0)], .8), 0, .5), (ring(hz(74)*k, .5, r, GLASS, .5, .18), .02, .22)), "plate", .18)
+@fx(-24, 3)
+def starstep(r): b = (69, 74, 76)[int(r.integers(3))]; return verb(mix((boom(.10, 230, 110, .015, .03), 0, .4), *[(ring(hz(b + m), .9, r, GLASS, .5, .32), i * .045, .30) for i, m in enumerate((0, 7, 12))]), "plate", .26)
+@fx(-23)
+def shrink(r):
+    n = S(.32); t = T(n); f = 340 + 900 * (t / .32) ** .7; return verb(mix((pan((sine(f, n) + .35*sine(f*2, n)) * np.exp(-t * 7), 0) * fade(n, .004), 0, .5), (ring(hz(86), .8, r, GLASS, .5, .3), .16, .25), (whoosh(.3, r, [(0, 1200), (1, 6000)], [(0, 0), (.4, 1), (1, 0)], .9), 0, .35)), "plate", .22)
+@fx(-23)
+def grow(r):
+    n = S(.34); t = T(n); f = 1050 - 760 * (t / .34) ** .7; return verb(mix((pan((sine(f, n) + .35*sine(f*2, n)) * np.exp(-t * 6), 0) * fade(n, .004), 0, .5), (boom(.25, 190, 80, .03, .08), .08, .5), (whoosh(.3, r, [(0, 5000), (1, 900)], [(0, 0), (.4, 1), (1, 0)], .9), 0, .35)), "plate", .22)
+@fx(-18)
+def fullmoon(r): return verb(mix((boom(1.0, 105, 34, .07, .34, 2.2), 0, 1.), (_chord(r, (38, 45, 50, 57), 1.1, 2600, .03), 0, .45), *[(ring(hz(m), 1.5, r, BOWL, .45, .5), i * .05, .22) for i, m in enumerate((62, 69, 74))]), "open", .3)
+@fx(-15, 2)
+def smash(r): return verb(mix((boom(1.2, 150, 30, .04, .4, 3.), 0, 1.), (crackle(1.1, r, 240, 500, 6500, .010, [(0, 1), (.2, .6), (1, 0)]), .01, .75), (drive(whoosh(.3, r, [(0, 4200), (1, 500)], [(0, 1), (.3, .6), (1, 0)], .6, "lp"), 2.2), 0, .6), *[(ring(r.uniform(700, 3000), .9, r, GLASS, .7, .3), .02 + i * .05, .09) for i in range(7)]), "open", .3)
 def make(job):
     name, take = job; f, lufs, takes = F[name]; rng = np.random.default_rng(zlib.crc32(f"{name}{take}".encode())); x = trim(balance(hp(f(rng), 28))); x = np.pad(x, ((0, 0), (0, max(0, S(.08) - x.shape[-1]))))
     x = x / np.abs(x).max(); x = limit(x * 10 ** ((lufs + 3 - loudness(x)) / 20), .93); save(x, f"sfx/{name}{'_%d' % (take + 1) if takes > 1 else ''}.ogg", 7); return report(f"{name} {take + 1}", x)

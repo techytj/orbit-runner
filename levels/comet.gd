@@ -16,6 +16,7 @@ static func ways(c: Course, list: Array) -> void:
 static func frostfall() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_full(Vector2(-32.6, 0))
 	c.flat(78)
 	c.checkpoint(Vector2(-12, 0))
 	c.sign_at(Vector2(-14, 5.4), "The only way out is up")
@@ -37,7 +38,7 @@ static func frostfall() -> WorldSim:
 	c.medal(Vector2(42.4, 41.6))
 	c.block(Vector2(24, 34.4), Vector2(10, 1.6)); c.checkpoint(Vector2(27, 36))
 	for i in 4: c.crumble(Vector2(18.4 - i * 5.8, 37.4 + i * 2.2), 3.0)
-	c.hazard_move(Vector2(10.8, 46.4), Vector2(10.8, 41.4), 2.2)
+	c.hazard_move(Vector2(10.8, 44.8), Vector2(10.8, 41.4), 2.2)
 	c.block(Vector2(5, 45.4), Vector2(9, 1.6)); c.checkpoint(Vector2(9, 47))
 	# a chimney of ice
 	c.block(Vector2(16.6, 45.4), Vector2(15.4, 1.6))
@@ -74,6 +75,7 @@ static func bell_reef() -> WorldSim:
 	c.block(Vector2(10, -17), Vector2(16, 3)); c.block(Vector2(23, -28), Vector2(3, 11)); c.block(Vector2(34, y), Vector2(3, 17)); c.block(Vector2(34, -14), Vector2(3, 10))
 	c.block(Vector2(37, -29.6), Vector2(14, 3)); c.block(Vector2(48, -22), Vector2(3, 14)); c.block(Vector2(60, y), Vector2(3, 20)); c.block(Vector2(51, -12), Vector2(20, 3))
 	c.block(Vector2(72, -36), Vector2(3, 18)); c.block(Vector2(75, -21), Vector2(16, 3)); c.block(Vector2(88, y), Vector2(3, 14)); c.block(Vector2(98, -34), Vector2(3, 22)); c.block(Vector2(101, -15), Vector2(12, 3)); c.block(Vector2(110, -30), Vector2(12, 3))
+	for q: Vector2 in [Vector2(23, y), Vector2(77.4, -18), Vector2(49.4, y), Vector2(112, -27)]: c.checkpoint(q)      # one by every bell
 	c.bell(Vector2(18, y), "tune", 0, 4); c.bell(Vector2(82, -18), "tune", 1, 4); c.bell(Vector2(44, y), "tune", 2, 4); c.bell(Vector2(115, -27), "tune", 3, 4)
 	for v: Vector2 in [Vector2(29, y), Vector2(18, -14), Vector2(54, y), Vector2(60, -9), Vector2(67, y), Vector2(80, y), Vector2(94, y), Vector2(107, -12), Vector2(118, y), Vector2(42, -26.6)]: c.vent(v)
 	for q: Array in [[30, -34, 30, -20, 4.0], [43, -20, 43, -10, 3.4], [56, -36, 56, -18, 4.4], [68, -30, 68, -16, 3.8], [82, -40, 82, -28, 3.6], [94, -30, 94, -14, 4.2], [105, -38, 105, -22, 3.8], [22, -36, 12, -30, 4.0]]:
@@ -93,6 +95,7 @@ static func bell_reef() -> WorldSim:
 static func choir() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_little(Vector2(-32.6, 0))
 	c.flat(33)
 	c.checkpoint(Vector2(-12, 0))
 	c.sign_at(Vector2(-14, 5.6), "The levers set the water. Three voices open the choir")
@@ -133,6 +136,7 @@ static func choir() -> WorldSim:
 static func ironvein() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_steps(Vector2(-32.6, 0))
 	c.flat(38)
 	c.checkpoint(Vector2(-12, 0))
 	c.sign_at(Vector2(-10, 5.6), "With the Magnet, jump up to the iron and walk on it")
@@ -154,7 +158,7 @@ static func ironvein() -> WorldSim:
 	c.block(Vector2(36, -21), Vector2(12, 1.6)); c.checkpoint(Vector2(45, -19.4)); c.row(Vector2(40, -16.4), "?M?")
 	c.iron(Vector2(14, -13.4), Vector2(22, 1.6)); c.lance(Vector2(25, -17.4), 3.0, 4.4, 2)
 	c.block(Vector2(4, -21), Vector2(10, 1.6)); c.key(Vector2(9, -19.4), "ore"); c.checkpoint(Vector2(11.4, -19.4))
-	c.medal(Vector2(5.4, -14.6)); c.block(Vector2(-5, -42), Vector2(9, 36))
+	c.medal(Vector2(5.4, -14.6)); c.block(Vector2(-5, -42), Vector2(9, 39.4))
 	for i in 9: c.hazard(Vector2(15.4 + i * 2.5, -23.4), 0.6)      # thorns in the pits: no dropping past a storey
 	for i in 11: c.hazard(Vector2(49.4 + i * 2.5, -23.8), 0.6)
 	# storey three: the magnet and the floor take turns
@@ -179,10 +183,11 @@ static func ironvein() -> WorldSim:
 static func thaw() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_full(Vector2(-32.6, 0))
 	c.flat(66)
 	c.checkpoint(Vector2(-10, 0))
 	c.sign_at(Vector2(-12, 5.6), "It is melting. Climb!")
-	c.block(Vector2(-9, 8), Vector2(9, 112)); c.block(Vector2(28, 0), Vector2(9, 114))
+	c.block(Vector2(-9, 8), Vector2(9, 112)); c.block(Vector2(28, 0), Vector2(9, 113))
 	c.hall(Vector2(-5, -2), Vector2(38, 104), "ice", -6.5)
 	c.checkpoint(Vector2(5, 0))
 	c.steps(Vector2.ZERO, [9, 2.8, 4, 16, 5.6, 4, 22.6, 8.4, 4, 15, 11.2, 3.6, 8, 14.0, 3.6, 1, 16.8, 4])      # a stair
@@ -217,22 +222,24 @@ static func ray_road() -> WorldSim:
 	c.flat(26)
 	c.checkpoint(Vector2(4, 0))
 	c.sign_at(Vector2(3, 5.6), "Step onto its back, and stay there")
-	c.raft([Vector2(16, 0), Vector2(40, 2), Vector2(62, -3), Vector2(86, 3), Vector2(108, 0)] as Array[Vector2], 7.4, 6.0, "ray")
+	c.raft([Vector2(15.5, 0), Vector2(40, 2), Vector2(62, -3), Vector2(86, 3), Vector2(108, 0)] as Array[Vector2], 7.4, 7.0, "ray")
 	for i in 6: c.hazard(Vector2(30 + i * 12.0, [2.6, 3.4, 1.0, 0.6, 5.0, 3.6][i]))
 	c.hazard_move(Vector2(48, 6.6), Vector2(48, 1.4), 2.0); c.hazard_move(Vector2(98, 7.0), Vector2(98, 2.4), 2.0)
 	c.block(Vector2(70, 2.4), Vector2(3, 8))                          # swim under this, or go round over it
 	c.medal(Vector2(37, 5.4)); c.dust_line(Vector2(22, 2.4), Vector2(104, 3.4), 26, 0.6)
 	c.block(Vector2(114, -2), Vector2(13, 2)); c.checkpoint(Vector2(119, 0)); c.row(Vector2(120, 3.0), "?P?")
 	# two rays: change from one to the other in the middle
-	c.raft([Vector2(131, 0), Vector2(156, 5), Vector2(176, 1), Vector2(200, -12)] as Array[Vector2], 7.8, 5.6, "ray")
-	c.raft([Vector2(168, 8), Vector2(188, 10), Vector2(212, 6), Vector2(234, 9)] as Array[Vector2], 7.4, 5.6, "ray")
+	c.raft([Vector2(130.5, 0), Vector2(156, 5), Vector2(176, 1), Vector2(200, -12)] as Array[Vector2], 7.8, 7.0, "ray")
+	c.raft([Vector2(168, 8), Vector2(188, 10), Vector2(212, 6), Vector2(234, 9)] as Array[Vector2], 7.4, 7.0, "ray")
 	c.steps(Vector2(0, 0), [171.4, 5.0, 3.0])
 	for q: Vector2 in [Vector2(143, 5.4), Vector2(150, 7.4), Vector2(160, 7.0), Vector2(182, 12.6), Vector2(190, 13.0), Vector2(199, 11.0), Vector2(207, 9.8), Vector2(222, 10.4)]: c.hazard(q)
 	c.hazard_move(Vector2(214, 13.4), Vector2(214, 8.0), 2.1); c.creature("flutter", Vector2(195, 15))
 	c.medal(Vector2(165.5, 7.0), Vector2(119, 0)); c.medal(Vector2(237, 13.4)); c.crumble(Vector2(235.6, 10.6), 3.0); c.dust_line(Vector2(135, 3), Vector2(166, 8), 12, 0.5); c.dust_line(Vector2(174, 11), Vector2(232, 11.4), 18, -0.3)
 	c.block(Vector2(240, 6), Vector2(13, 2)); c.checkpoint(Vector2(245, 8)); c.row(Vector2(246, 11), "?P?")
 	# the last ray dives through a wreck of broken rock, and turns back on itself
-	c.raft([Vector2(257, 8), Vector2(280, 0), Vector2(306, 0), Vector2(318, 9), Vector2(300, 17), Vector2(280, 17), Vector2(270, 25), Vector2(296, 30), Vector2(330, 28)] as Array[Vector2], 8.0, 5.6, "ray")
+	c.raft([Vector2(256.5, 8), Vector2(280, 0), Vector2(306, 0), Vector2(318, 9)] as Array[Vector2], 8.0, 7.0, "ray")
+	c.block(Vector2(322.4, 6.4), Vector2(7, 2.6)); c.checkpoint(Vector2(324.6, 9))      # a rock to catch his breath on; the next ray waits beyond it
+	c.raft([Vector2(334.7, 9), Vector2(331.6, 14), Vector2(318, 15.4), Vector2(300, 17), Vector2(280, 17), Vector2(270, 25), Vector2(296, 30), Vector2(330, 28)] as Array[Vector2], 8.0, 7.0, "ray")
 	c.block(Vector2(284, 4.4), Vector2(12, 7.4)); c.hazard(Vector2(290, 0.8)); c.hazard(Vector2(301, 1.0)); c.hazard_move(Vector2(311, 11), Vector2(311, 4.6), 2.2)
 	c.hazard(Vector2(292, 17.8)); c.hazard_move(Vector2(285, 23), Vector2(285, 18), 1.9); c.hazard(Vector2(276, 21.6)); c.hazard(Vector2(286, 28.8)); c.hazard_move(Vector2(302, 36), Vector2(302, 30.6), 2.0); c.hazard(Vector2(314, 29.8)); c.hazard(Vector2(322, 29.4))
 	c.medal(Vector2(268, 8.0), Vector2(245, 8)); c.medal(Vector2(334, 21.8)); c.block(Vector2(329.8, 18.6), Vector2(5.8, 1.6)); c.cap(Vector2(331.2, 21.6), 34.0, 2.2)
@@ -240,13 +247,14 @@ static func ray_road() -> WorldSim:
 	c.land(Vector2(336, 28), 16.0); c.flat(38); c.checkpoint(Vector2(341, 28))
 	Halo.rings(c, [119, 5.6, 245, 13.6])
 	c.w.kill_y = -26.0
-	ways(c, [Vector2(4, 0), Vector2(40, 2), Vector2(62, -3), Vector2(86, 3), Vector2(119, 0), Vector2(156, 5), Vector2(188, 10), Vector2(212, 6), Vector2(245, 8), Vector2(280, 0), Vector2(306, 0), Vector2(300, 17), Vector2(270, 25), Vector2(341, 28)])
+	ways(c, [Vector2(4, 0), Vector2(40, 2), Vector2(62, -3), Vector2(86, 3), Vector2(119, 0), Vector2(156, 5), Vector2(188, 10), Vector2(212, 6), Vector2(245, 8), Vector2(280, 0), Vector2(306, 0), Vector2(324.6, 9), Vector2(300, 17), Vector2(270, 25), Vector2(341, 28)])
 	return Halo.finish(c, 13.0)
 
 ## 7. Down through the shells of the core, each with its lock on the clock, to what sleeps in it.
 static func cold_heart() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_full(Vector2(-32.6, 0))
 	c.flat(40)
 	c.checkpoint(Vector2(-8, 0))
 	c.shaft(6, 46, -66, -7, 9.0); c.block(Vector2(-3, -7.2), Vector2(9, 6.5)); c.block(Vector2(46, -8), Vector2(9, 20))
@@ -271,7 +279,7 @@ static func cold_heart() -> WorldSim:
 	c.boss(c.at, 40.0, 1, 5, "The Cold Heart")
 	Halo.rings(c, [74, -62, 84, -62]); c.medal(Vector2(66, -61.4)); c.platform(Vector2(63.6, -65.4), 4.4)
 	c.flat(40); c.flat(40)
-	c.medal(c.at + Vector2(-24, 4.8))
+	c.medal(Vector2(84, -61.4)); c.platform(Vector2(81.6, -65.4), 4.4)
 	c.w.kill_y = -86.0
 	c.via(Vector2(10, -11.9)); c.via(Vector2(33, -27.9)); c.via(Vector2(43.6, -19.4), "h2", 1); c.via(Vector2(9, -45.9)); c.via(Vector2(8, -36.4), "h3", 1); c.via(Vector2(44, -36.4), "h3", 2); c.via(Vector2(40, -69.5))
 	return Halo.finish(c, 12.0)

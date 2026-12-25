@@ -60,9 +60,10 @@ static func sporelight() -> WorldSim:
 static func long_vine() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_little(Vector2(-32.6, 0))
 	c.flat(80)
 	c.checkpoint(Vector2(-6, 0))
-	c.sign_at(Vector2(-8, 5.6), "Step on a bud and it grows. Change vines before the thorns")
+	c.sign_at(Vector2(-8, 5.6), "Step on a leaf and it climbs. Change vines before the thorns")
 	c.hall(Vector2(6, -2), Vector2(30, 112), "bark", -7.0)
 	var a: Array[Vector2] = [Vector2(12, 0.6), Vector2(12, 12), Vector2(20, 18), Vector2(12, 26), Vector2(4, 34)]
 	c.raft(a, 3.6, 3.6, "leaf")
@@ -80,45 +81,59 @@ static func long_vine() -> WorldSim:
 	c.medal(Vector2(18.6, 102.8)); c.medal(Vector2(22.4, 6.0)); c.platform(Vector2(20.8, 2.8), 3.0)
 	c.dust_line(Vector2(12, 3), Vector2(12, 12), 6); c.dust_line(Vector2(20, 20), Vector2(6, 34), 9); c.dust_line(Vector2(20, 34), Vector2(34, 44), 8); c.dust_line(Vector2(27, 52), Vector2(33, 57), 5); c.dust_line(Vector2(19, 58), Vector2(7, 67), 8); c.dust_line(Vector2(9, 82), Vector2(20, 87), 6); c.dust_line(Vector2(24, 94), Vector2(29, 99), 5); c.dust_line(Vector2(20, 102), Vector2(29, 108), 6)
 	c.land(Vector2(36, 105), 20.0); c.flat(36); c.checkpoint(Vector2(40, 105))
+	c.way_back(Vector2(-1.6, 0))
 	c.w.kill_y = -20.0
 	ways(c, [Vector2(-6, 0), Vector2(20, 18), Vector2(18, 30.2), Vector2(26, 50), Vector2(15, 49), Vector2(12, 58), Vector2(6, 66), Vector2(16, 72), Vector2(20, 84), Vector2(29, 84), Vector2(40, 105)])
 	enough(c)
 	return Halo.finish(c, 12.0)
 
-## 3. No light but what flies. The moth waits for him, but the dark does not.
+## 3. No light but what flies. One road, always onwards: a moth lights each stretch and waits for him; lamps mark the rests.
+## Everything he can stand on has a thread of glowing moss along its edge, so a way is never lost, only dangerous.
 static func lanternless() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-14, 0))
-	c.flat(30)
-	c.checkpoint(Vector2(4, 0)); c.lamp(Vector2(4, 3.0), 8.0); c.lamp(Vector2(-8, 3.0), 9.0)
-	c.sign_at(Vector2(3, 6.0), "Stay in the light")
+	c.flat(32)
+	c.checkpoint(Vector2(4, 0)); c.lamp(Vector2(4, 3.4), 8.0); c.lamp(Vector2(-8, 3.4), 9.0)
+	c.sign_at(Vector2(3, 6.0), "Follow the moth. Stay in its light")
 	c.w.dark = true
-	c.block(Vector2(-14, 22), Vector2(150, 4)); c.hall(Vector2(-14, -26), Vector2(176, 50), "bark", -7.0)
-	# the moth's road: along, down, back underneath, and up again
-	var road: Array[Vector2] = [Vector2(12, 2.6), Vector2(26, 3.0), Vector2(38, 7.0), Vector2(52, 7.4), Vector2(60, 2.0), Vector2(60, -14.0), Vector2(44, -17.4), Vector2(24, -17.4), Vector2(16, -13.0)]
-	c.moth(road, 5.0, 5.2)
-	c.steps(Vector2.ZERO, [19, 0.6, 4, 27, 1.6, 4, 34, 4.4, 4, 42, 5.0, 4, 49.6, 4.6, 5]); c.hazard(Vector2(31.6, 7.4)); c.hazard_move(Vector2(47.6, 11), Vector2(47.6, 5.6), 2.4); c.hazard_move(Vector2(24.6, 5.4), Vector2(24.6, 1.4), 2.2)
-	c.block(Vector2(64, -24), Vector2(4, 28)); c.steps(Vector2.ZERO, [57, -1.6, 4, 60, -6.4, 4, 56, -11.0, 4]); c.hazard(Vector2(58.4, -4.6)); c.hazard(Vector2(63.0, -10.0))
-	c.block(Vector2(0, -21.6), Vector2(64, 1.6))
-	for x: float in [50.0, 41.0, 32.0]: c.hazard(Vector2(x, -19.4), 0.7)
-	c.hazard_move(Vector2(36.6, -15), Vector2(36.6, -19.6), 2.0); c.hazard_move(Vector2(27.6, -19.6), Vector2(27.6, -15), 2.0); c.creature("shellback", Vector2(45.6, -20))
-	c.block(Vector2(0, -26), Vector2(4, 24)); c.checkpoint(Vector2(16, -20)); c.lamp(Vector2(14, -17.4), 6.4); c.key(Vector2(7, -20), "spark")
-	# lamps a breath apart: no moth here
-	c.steps(Vector2.ZERO, [5, -17.0, 3.6, 9.4, -14.2, 3.4, 15, -11.4, 3.6, 22, -9.4, 3.6, 30, -9.0, 3.6, 38, -8.0, 3.6, 45.6, -6.6, 3.6]); c.lamp(Vector2(12, -10.4), 5.4); c.lamp(Vector2(32, -6.0), 4.8); c.lamp(Vector2(48, -3.4), 4.8)
-	c.hazard_move(Vector2(27.6, -4.4), Vector2(27.6, -9.0), 1.9); c.hazard_move(Vector2(43, -8), Vector2(43, -3), 2.1)
-	c.steps(Vector2.ZERO, [51.4, -3.6, 3.4])
-	# the second moth flies faster than is comfortable
-	c.block(Vector2(64, 1.6), Vector2(12, 2.4)); c.checkpoint(Vector2(72, 4)); c.lamp(Vector2(71, 7.0), 6.4); c.door(Vector2(75.6, 4), Vector2(1.2, 18), "spark")
-	c.moth([Vector2(80, 6.6), Vector2(94, 9.0), Vector2(106, 4.0), Vector2(118, 10.0), Vector2(130, 14.0), Vector2(142, 10.6)] as Array[Vector2], 8.6, 4.6)
-	for i in 8: c.crumble(Vector2(78.4 + i * 7.6, [4.4, 6.0, 6.6, 3.0, 2.4, 5.4, 8.0, 10.4][i]), 3.2)
-	for i in 4: c.hazard_move(Vector2(91.4 + i * 15.2, [12.0, 9.0, 11.6, 17.0][i]), Vector2(91.4 + i * 15.2, [6.0, 2.6, 6.0, 10.4][i]), 2.0)
-	c.medal(Vector2(28.6, 5.2), Vector2(4, 0)); c.medal(Vector2(8.4, -6.0), Vector2(16, -20)); c.medal(Vector2(57.6, -18.4), Vector2(16, -20)); c.lamp(Vector2(57.6, -17.4), 4.0); c.medal(Vector2(66.0, 13.6)); c.platform(Vector2(64.4, 7.4), 3.0); c.platform(Vector2(64.4, 10.2), 3.0); c.medal(Vector2(112, 0.4)); c.lamp(Vector2(112, 0.4), 4.0)
-	c.block(Vector2(109.4, -3.4), Vector2(5.2, 1.6)); c.cap(Vector2(113.4, -0.4), 30.0, 2.0)
-	for i in road.size() - 1: c.dust_line(road[i] - Vector2(0, 0.6), road[i + 1] - Vector2(0, 0.6), 6)
-	c.dust_line(Vector2(80, 7.4), Vector2(138, 13), 18)
-	c.land(Vector2(141, 9), 14.0); c.flat(42); c.checkpoint(Vector2(146, 9)); c.lamp(Vector2(146, 12), 9.0); c.lamp(Vector2(160, 12), 11.0); c.lamp(Vector2(178, 12), 14.0)
-	c.w.kill_y = -36.0
-	c.via(Vector2(4, 0.5)); c.via(Vector2(52, 5.1)); c.via(Vector2(58, -10.5)); c.via(Vector2(16, -19.5)); c.via(Vector2(7, -19.4), "spark", 1); ways(c, [Vector2(16.8, -11.4), Vector2(47.4, -6.6), Vector2(72, 4), Vector2(146, 9)])
+	c.hall(Vector2(-14, -26), Vector2(262, 60), "bark", -7.0)
+	# the first moth: level going, small gaps, nothing to hurt him but the dark
+	c.moth([Vector2(14, 2.8), Vector2(30, 3.0), Vector2(47, 4.6), Vector2(62, 6.0)] as Array[Vector2], 6.4, 6.4)
+	c.gap(4, 0); c.flat(14); c.gap(4, 1.6); c.flat(13); c.gap(4.4, 1.4); c.flat(22)      # 22..36, 40..53, 57.4..79.4
+	c.creature("trundler", Vector2(48, 1.6))
+	c.checkpoint(Vector2(64, 3)); c.lamp(Vector2(64, 6.4), 7.0)
+	c.dust_line(Vector2(12, 1.0), Vector2(35, 1.0), 10); c.dust_line(Vector2(41, 2.6), Vector2(52, 2.6), 5); c.dust_line(Vector2(58.4, 4.0), Vector2(72, 4.0), 6)
+	c.medal(Vector2(38, 5.6), Vector2(4, 0))
+	# a low way through the roots: the Little Moon's, or up over the back of them in the dark
+	c.burrow(Vector2(70.4, 3), 7.0, 5.4); c.lamp(Vector2(73.9, 3.6), 5.4); c.sign_at(Vector2(67.4, 8.6), "Hold Orbit to become the Little Moon")
+	# the second moth goes down by terraces, with thorns between
+	c.moth([Vector2(80, 5.4), Vector2(94, 2.0), Vector2(109, -1.6), Vector2(125, -4.8)] as Array[Vector2], 6.6, 6.0)
+	c.gap(4.6, -3.6); c.flat(12); c.gap(4.6, -3.4); c.flat(12); c.gap(4.6, -3.4); c.flat(26)      # 84..96 at -0.6, 100.6..112.6 at -4, 117.2..143.2 at -7.4
+	c.hazard_move(Vector2(90.4, 4.8), Vector2(90.4, 0.2), 2.6); c.hazard_move(Vector2(106.6, 1.6), Vector2(106.6, -3.2), 2.4)
+	c.creature("shellback", Vector2(122, -7.4))
+	c.dust_line(Vector2(85, 0.4), Vector2(95, 0.4), 5); c.dust_line(Vector2(101.6, -3.0), Vector2(111.6, -3.0), 5); c.dust_line(Vector2(118, -6.4), Vector2(127, -6.4), 4)
+	c.checkpoint(Vector2(129, -7.4)); c.lamp(Vector2(129, -4.0), 7.0)
+	c.medal(Vector2(114.9, -9.6), Vector2(129, -7.4)); c.platform(Vector2(113.6, -11.4), 2.8); c.lamp(Vector2(115, -8.4), 4.6)
+	# no moth here: a wall of starlight to climb, and lamps a breath apart
+	c.starry(Vector2(140, -8.4), Vector2(5, 13.4)); c.lamp(Vector2(138.4, -1.6), 6.2); c.lamp(Vector2(142.6, 8.0), 6.0); c.sign_at(Vector2(134.6, -1.0), "These stars hold him. Run up them")
+	c.dust_line(Vector2(139.0, -5.0), Vector2(139.0, 4.0), 7)
+	c.medal(Vector2(142.6, 9.4), Vector2(129, -7.4))
+	c.steps(Vector2.ZERO, [149, 4.0, 4.4, 157, 5.0, 4.4, 165, 4.0, 4.4]); c.lamp(Vector2(151, 7.0), 5.2); c.lamp(Vector2(163.4, 7.4), 5.2)
+	c.hazard_move(Vector2(155.2, 9.0), Vector2(155.2, 4.4), 2.4)
+	c.dust_line(Vector2(147, 7.0), Vector2(168, 6.4), 9)
+	# the spark that opens the last door is on the way to it
+	c.land(Vector2(172, 4), 14.0); c.flat(24); c.checkpoint(Vector2(176, 4)); c.lamp(Vector2(177, 7.4), 8.0); c.lamp(Vector2(189, 7.4), 6.0)
+	c.key(Vector2(184, 4), "spark"); c.door(Vector2(192, 4), Vector2(1.2, 9), "spark")
+	c.medal(Vector2(174.0, 10.4), Vector2(176, 4)); c.row(Vector2(178.4, 7.2), "?P?")
+	# the last moth flies faster than is comfortable
+	c.moth([Vector2(196, 6.8), Vector2(208, 8.4), Vector2(220, 6.4), Vector2(232, 10.0), Vector2(244, 13.4)] as Array[Vector2], 8.0, 6.0)
+	for i in 6: c.crumble(Vector2(198.4 + i * 7.6, [4.4, 5.6, 4.4, 5.2, 7.2, 9.0][i]), 4.0)
+	for i in 3: c.hazard_move(Vector2(211.8 + i * 15.2, [10.6, 10.2, 14.4][i]), Vector2(211.8 + i * 15.2, [5.4, 5.8, 9.4][i]), 2.4)
+	c.dust_line(Vector2(199, 6.0), Vector2(243, 11.4), 16)
+	c.medal(Vector2(224.4, 10.6))
+	c.land(Vector2(245, 10), 14.0); c.flat(42); c.checkpoint(Vector2(250, 10)); c.lamp(Vector2(250, 13.4), 9.0); c.lamp(Vector2(264, 13.4), 11.0); c.lamp(Vector2(282, 13.4), 14.0)
+	c.w.kill_y = -26.0
+	ways(c, [Vector2(4, 0), Vector2(30, 0), Vector2(47, 1.6), Vector2(64, 3), Vector2(90, -0.6), Vector2(108, -4.0), Vector2(129, -7.4), Vector2(142.6, 5.0), Vector2(159, 5.0), Vector2(176, 4)]); c.via(Vector2(184, 4.6), "spark", 1); ways(c, [Vector2(250, 10)])
 	enough(c)
 	return Halo.finish(c, 14.0)
 
@@ -132,7 +147,7 @@ static func giant() -> WorldSim:
 	c.w.eye = {pos = Vector2(92, 34), secs = 5.2, shut = 3.2, x0 = 22.0, x1 = 166.0, r = 4.2}
 	# up its arm
 	c.block(Vector2(24, 0), Vector2(5, 2.6)); c.hill(24, 8); c.flat(8); c.checkpoint(Vector2(46, 8)); c.shade(Vector2(43, 8), Vector2(6, 4))
-	c.creature("trundler", Vector2(38, 5.4))
+	c.creature("trundler", Vector2(38, 7.0))
 	# the ribs: thorns between, and nowhere to hide on them
 	c.gap(38, 3)
 	for i in 5: c.block(Vector2(55 + i * 7.4, 6 + i * 1.0), Vector2(3.4, 1.8))
@@ -159,6 +174,7 @@ static func for_arc(c: Course, n: int, o: Vector2, step: Vector2) -> void:
 static func thornmaze() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_steps(Vector2(-32.6, 0))
 	c.flat(42)
 	c.checkpoint(Vector2(-8, 0))
 	c.sign_at(Vector2(-10, 5.6), "Every flower leads somewhere. Bring back three seeds")
@@ -196,7 +212,7 @@ static func thornmaze() -> WorldSim:
 	r = o.call(3); c.seat(r + Vector2(12, 6), 4.0, 6.0, 0.0, 3.0); c.seat(r + Vector2(12, 6), 4.0, 6.0, 0.5, 3.0); c.platform(r + Vector2(18.4, 9.0), 6.0); go.call(3, Vector2(22.6, 9.0), 4, Vector2(12, 0)); c.hazard(r + Vector2(12, 6), 0.7)
 	# 0: out, if he has what the door wants
 	r = o.call(0); c.door(r + Vector2(12, 0), Vector2(1.6, H), "seed", 3); c.wormhole(r + Vector2(20, 0), Vector2(124, 31.6)); go.call(0, Vector2(8.4, 0), 4, Vector2(12, 0))
-	c.medal((o.call(4) as Vector2) + Vector2(3.6, 11.6)); c.platform((o.call(4) as Vector2) + Vector2(4.4, 9.0), 3.0); c.medal((o.call(5) as Vector2) + Vector2(9, 9.6)); c.medal((o.call(1) as Vector2) + Vector2(18, 3.0)); c.medal((o.call(7) as Vector2) + Vector2(16.4, 11.6)); c.medal((o.call(3) as Vector2) + Vector2(4, 9.6))
+	c.medal((o.call(4) as Vector2) + Vector2(3.6, 11.6)); c.platform((o.call(4) as Vector2) + Vector2(4.4, 9.0), 3.0); c.medal((o.call(5) as Vector2) + Vector2(9, 9.6)); c.medal((o.call(1) as Vector2) + Vector2(18, 3.0)); c.medal((o.call(7) as Vector2) + Vector2(24.0, 7.8), (o.call(7) as Vector2) + Vector2(4, 0)); c.platform((o.call(7) as Vector2) + Vector2(22.4, 3.4), 3.4); c.medal((o.call(3) as Vector2) + Vector2(4, 9.6))
 	for k in 9: Halo.rings(c, [(o.call(k) as Vector2).x + 16.0, (o.call(k) as Vector2).y + 5.6])
 	c.dust_line(Vector2(-30, 0.9), Vector2(-2, 0.9), 12)
 	c.land(Vector2(118, 31), 14.0); c.flat(42); c.checkpoint(Vector2(124, 31))
@@ -256,6 +272,7 @@ static func stampede() -> WorldSim:
 static func rootmother() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_full(Vector2(-32.6, 0))
 	c.flat(96)
 	c.checkpoint(Vector2(-10, 0)); c.row(Vector2(-4, 3.0), "bPb")
 	c.sign_at(Vector2(-12, 5.8), "Wake the three hollows")
@@ -300,7 +317,7 @@ static func upside() -> WorldSim:
 	for q: Array in [[-126, 20], [-99, 8], [-84, 7], [-70, 10], [-54, 6], [-41, 8], [-27, 7], [-13, 9]]: c.ceiling(Vector2(q[0], 14.0 + absf(sin(q[0] * 0.21)) * 2.0), Vector2(q[1], 1.6))
 	for q: Vector2 in [Vector2(-95, 13.4), Vector2(-66, 13.4), Vector2(-60.6, 13.2), Vector2(-37, 14.4), Vector2(-23.6, 14.4)]: c.hazard(q, 0.6)
 	for i in 5: c.hazard_move(Vector2(-88.4 + i * 14.4, 14.4), Vector2(-88.4 + i * 14.4, 9.6), 1.9 + i * 0.1)
-	c.w.kill_top = 27.0
+	c.w.kill_top = 20.4
 	c.ceiling(Vector2(-2, 14.0), Vector2(14, 1.6))
 	c.medal(Vector2(-25, 7.6)); c.medal(Vector2(-51, 10.0), Vector2(-33, 1.2)); c.medal(Vector2(-74, 7.4)); c.medal(Vector2(-91, 5.2), Vector2(-112, 0)); c.medal(Vector2(-102.6, 10.6), Vector2(-112, 0))
 	c.dust_line(Vector2(-10, 2), Vector2(-60, 7), 20); c.dust_line(Vector2(-64, 4), Vector2(-108, 2), 16); c.dust_line(Vector2(-122, 12.4), Vector2(-64, 12.4), 24); c.dust_line(Vector2(-58, 12.4), Vector2(8, 12.4), 24)

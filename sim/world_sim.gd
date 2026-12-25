@@ -39,6 +39,7 @@ var vents: Array[Dictionary] = []     # {pos, r}: air under water
 var flood := {}                       # {y, y0, speed, to, on, wake, behind, x0, x1, kind}: rises under him
 var vista := INF                      # a stage: where he stands, with the sky behind him kept clear
 var dark := false                     # out of the light he can't stay long
+var nerve := 2.6                      # how many seconds he can bear it
 var lamps: Array[Dictionary] = []     # {pos, r} and, for one that travels, {pts, s, speed, len}
 var eye := {}                         # {pos, secs, shut, x0, x1}: don't be seen moving
 var echo := {}                        # {delay, x0, x1, trail}
@@ -50,6 +51,8 @@ var orbiters: Array[Dictionary] = []  # {planet, a, r, secs, lag, base}: planets
 var frames: Array[Dictionary] = []    # {rect, dist}: rooms the camera shows whole
 var halls: Array[Dictionary] = []     # {rect, style, z}: a wall behind a room
 var way: Array[Dictionary] = []       # {pos, id, need}: one way through, in order, for the proof
+var trail: Trail = null               # the way through as a line, for the guide and the checkpoint bar
+var steps: Array[int] = []            # thin platforms so low over the ground that he steps up on them
 var watch_at := Vector2.ZERO
 var back_at := Vector2.ZERO           # where he starts again
 var seen := 0                         # stars of this level caught on an earlier visit, one bit each; they show dim
@@ -63,6 +66,9 @@ var chase := {}                       # {x, from, speed, to}: a wall of light th
 var boss := {}                        # see _boss
 const FENCE_DEEP := 9.0
 var fences: Array[Dictionary] = []    # {x, dir, y0, y1}: where a level gently ends, see PlayerSim._edges
+var bars: Array[Dictionary] = []      # {chain, of}: the unseen part of a door or wall, over the top of it
+var sky := PackedFloat32Array()       # the height he can reach over each stretch, see Bounds
+var sky_from := 0
 var bpm := 120.0
 var name := ""
 var theme := "dawn"
@@ -114,6 +120,7 @@ func step(dt: float) -> void:
 	time += dt
 	goal_bar = goal_y + 3.4 - 2.6 * cos(time * 1.9)
 	Devices.step(self, dt)
+	for b in bars: terrain.chains[b.chain].solid = terrain.chains[b.of].solid
 	for b in blocks:
 		b.bump = maxf(b.bump - dt * 5.0, 0.0)
 	_timed(dt)

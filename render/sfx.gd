@@ -3,7 +3,7 @@ extends Node
 ## Plays the game's effects (made by tools/sound/effects.py). His own sounds fill the
 ## stereo picture; everything else comes from where it is in the level.
 
-const NAMES: Array[String] = ["switch", "switch_off", "lever", "key", "wrong", "bell0", "bell1", "bell2", "bell3", "bell4", "gate", "cap", "breath", "flood", "glare", "near", "wrapped", "root", "boss_inhale", "boss_spit", "boss_blink",
+const NAMES: Array[String] = ["fist_ready", "fist", "fist_home", "starstep", "shrink", "grow", "fullmoon", "smash", "switch", "switch_off", "lever", "key", "wrong", "bell0", "bell1", "bell2", "bell3", "bell4", "gate", "cap", "breath", "flood", "glare", "near", "wrapped", "root", "boss_inhale", "boss_spit", "boss_blink",
 	"step", "step_stone", "jump", "jump3", "walljump", "land", "land_hard", "slam", "wallrun", "glide", "dash", "airdash", "boost",
 	"spring", "charge", "homing", "hit", "orbit", "sling", "twirl", "stomp", "pop", "kick", "grab", "throw", "mount", "ram", "leap", "clack", "crack", "crumble",
 	"spark", "fire", "dust", "pod_dust", "pod_item", "power", "medal", "moonstone", "veil", "allstars", "life", "over", "checkpoint", "finish", "warp", "warp_out", "hurt", "death", "burst", "reborn", "comet",

@@ -1,13 +1,11 @@
 class_name LifeRow
 extends Control
-## The lives left: a little star-tailed hood for each, and how far the next one is.
+## The lives left: a little star-tailed hood for each.
 
 const SHOWN := 5            # more than this and it becomes a number
 const BLUE := Color(0.36, 0.60, 1.0)
 const GOLD := Color(1.0, 0.80, 0.42)
 var lives := 3
-var part := 0.0              # 0 to 1 towards the next life
-var _show := 0.0
 var _gain := 0.0
 var _loss := 0.0
 var _font: Font
@@ -16,14 +14,12 @@ func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
 	_font = get_theme_default_font()
 
-func put(n: int, toward: int) -> void:
+func put(n: int) -> void:
 	if n > lives: _gain = 1.0
 	elif n < lives: _loss = 1.0
 	lives = n
-	part = toward / 100.0
 
 func _process(dt: float) -> void:
-	_show = lerpf(_show, part, 1.0 - exp(-10.0 * dt)) if part >= _show else part
 	_gain = move_toward(_gain, 0.0, dt * 1.1)
 	_loss = move_toward(_loss, 0.0, dt * 1.3)
 	queue_redraw()
@@ -52,6 +48,3 @@ func _draw() -> void:
 	if _loss > 0.0 and not many:      # the one just lost lifts away
 		_hood(at + Vector2(n * STEP, -26.0 * (1.0 - _loss)), S * (1.0 + 0.4 * (1.0 - _loss)), Color(BLUE, _loss), Color(GOLD, _loss))
 	if many: draw_string(_font, at + Vector2(24, 9), "× %d" % lives, HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Color.WHITE)
-	# a fine line fills as small stars are caught
-	draw_line(Vector2(6, 44), Vector2(146, 44), Color(1, 1, 1, 0.18), 3.0, true)
-	if _show > 0.01: draw_line(Vector2(6, 44), Vector2(6 + 140.0 * _show, 44), GOLD, 3.0, true)

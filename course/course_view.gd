@@ -2,12 +2,14 @@ class_name CourseView
 extends Node3D
 ## Draws a level: track, springs, drones, rings, dust.
 
+var _signs: Array = []      # [label, where it belongs, half its height, how far it has stepped down]
 var w: WorldSim
 var path: CoursePath
 var scenery: Scenery
 var extras: Extras
 var marvels: Marvels
 var works: Works
+var gifts: Gifts
 var hero: Hero
 var friend: Hero
 var _dust: Array[MeshInstance3D] = []
@@ -47,7 +49,7 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	for c in [] if w.bare else w.terrain.chains:
 		some += 1
 		built = 0.05 + 0.25 * some / w.terrain.chains.size()
-		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span", "near"]:
+		if c.block < 0 and not c.kind in ["mover", "rail", "crumble", "pulse", "gate", "veil", "gear", "iron", "door", "span", "near", "bar", "burrow", "crack"]:
 			if c.base < INF:
 				_mesh(Land.build(c, path), Vector3.ZERO).material_override = Materials.ground()
 				for l in c.loops: _chain(_hoop(c, l))
@@ -67,6 +69,9 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	works = Works.new()
 	add_child(works)
 	works.setup(w, path)
+	gifts = Gifts.new()
+	add_child(gifts)
+	gifts.setup(w, path)
 	built = 0.5
 	scenery = Scenery.new()
 	add_child(scenery)
@@ -126,13 +131,17 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		l.font = Hud.font(600)
 		l.font_size = 96
 		l.pixel_size = 0.0062
-		l.outline_size = 18
+		l.outline_size = 30
 		l.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS
-		l.outline_modulate = Color(0.02, 0.04, 0.12, 0.75)
-		l.modulate = Color(0.86, 0.93, 1.0, 0.92)
+		l.outline_modulate = Color(0.01, 0.02, 0.07, 0.92)
+		l.modulate = Color(1.35, 1.45, 1.6)
 		add_child(l)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD      # long ones take two lines, so they fit on the screen
+		l.width = 1650.0
+		l.line_spacing = -8.0
 		l.position = path.to3(s.pos + Vector2(3, 0), -3.2)
 		l.rotation.y = path.yaw(s.pos.x + 3.0)
+		_signs.append([l, l.position, 0.6 if s.text.length() < 36 else 1.1, 0.0])
 	if w.goal_x < INF:
 		var gate := TorusMesh.new()
 		gate.inner_radius = 2.65; gate.outer_radius = 3.35
@@ -316,6 +325,7 @@ func _platforming() -> void:
 		n.add_child(r)
 		_medals.append(n)
 	for v in w.warps:
+		if v.has("home"): continue      # Gifts draws that one
 		for at: Vector2 in [v.pos - Vector2(0, 0.40), v.to + Vector2(0, 0.05)]:
 			var n := Node3D.new()
 			add_child(n)
@@ -361,6 +371,32 @@ func _hoop(c: Terrain.Chain, l: Dictionary) -> Terrain.Chain:
 		h.pts.append(c.pts[i]); h.z.append(c.z[i]); h.half.append(1.5)
 	h.finish()
 	return h
+
+## Is there room for him under this block?
+func _hung(c: Terrain.Chain) -> bool:
+	for k: float in [0.15, 0.5, 0.85]:
+		var q := Vector2(lerpf(c.pts[0].x, c.pts[1].x, k), c.pts[2].y - 0.3)
+		var held := false
+		for o in w.terrain.chains:
+			if o == c or o.one_way or o.kind in ["bar", "burrow", "mover", "crack"]: continue
+			if o.closed: held = Geometry2D.is_point_in_polygon(q, o.pts)
+			elif o.base < INF and q.x >= o.pts[0].x and q.x <= o.pts[-1].x:
+				for i in o.seg_count():
+					if o.pts[i].x <= q.x and o.pts[i + 1].x >= q.x and lerpf(o.pts[i].y, o.pts[i + 1].y, (q.x - o.pts[i].x) / maxf(o.pts[i + 1].x - o.pts[i].x, 0.01)) >= q.y: held = true; break
+			if held: break
+		if not held: return true
+	return false
+
+## Words in the world stay clear of the numbers along the top of the screen.
+func clear_signs(cam: Camera3D, at: Vector3, dt: float) -> void:
+	var tall := cam.get_viewport().get_visible_rect().size.y
+	for s in _signs:
+		var home: Vector3 = s[1]
+		if absf(home.x - at.x) + absf(home.z - at.z) > 60.0 or cam.is_position_behind(home): continue
+		var top := cam.unproject_position(home + Vector3(0, s[2], 0)).y
+		var metre := maxf(cam.unproject_position(home).y - cam.unproject_position(home + Vector3.UP).y, 1.0)
+		s[3] = lerpf(s[3], clampf((tall * 0.165 - top) / metre, 0.0, 3.2), 1.0 - exp(-6.0 * dt))
+		(s[0] as Label3D).position = home - Vector3(0, s[3], 0)
 
 func _chain(c: Terrain.Chain) -> void:
 	var st := SurfaceTool.new()
@@ -421,11 +457,12 @@ func _chain(c: Terrain.Chain) -> void:
 		m.material_override = Materials.stone("rock_tile_floor", 0.42, Color(0.82, 0.82, 0.94), false, true)
 	elif c.kind in ["block", "slab"]:      # weathered rock
 		var size := Vector2(c.pts[1].x - c.pts[0].x, c.pts[1].y - c.pts[2].y)
-		m.mesh = Land.block(size, 3.6, c.pts[0].x)
+		m.mesh = Land.block(size, 3.6, c.pts[0].x, _hung(c))
 		var mid := Vector2((c.pts[0].x + c.pts[1].x) * 0.5, c.pts[0].y)
 		m.position = path.to3(mid)
 		m.rotation.y = path.yaw(mid.x)
 		m.material_override = Materials.ground()
+	elif c.kind == "starry": m.material_override = Gifts.starstone()
 	elif c.kind == "iron":
 		m.material_override = Materials.stone("metal_plate_02", 0.45, Color(0.80, 0.66, 1.05), true, true)
 	else:

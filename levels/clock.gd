@@ -35,7 +35,7 @@ static func brass_dawn() -> WorldSim:
 	c.land(Vector2(63, 30), 20.0); c.flat(44); c.checkpoint(Vector2(67, 30))
 	c.door(Vector2(80, 30), Vector2(1.6, 18), "hour", 3)
 	c.w.kill_y = -12.0
-	c.via(Vector2(6, 13.5)); c.via(Vector2(38, 9.0), "hour", 1); c.via(o + Vector2(15, 0.5)); c.via(o + Vector2(0, 0.8), "hour", 2); c.via(o + Vector2(0, 16.9)); c.via(Vector2(42, 52.0), "hour", 3); c.via(Vector2(67, 30.5))
+	c.via(Vector2(6, 13.5)); c.via(Vector2(38, 9.0), "hour", 1); c.via(Vector2(58, 21.5)); c.via(o + Vector2(15, 0.5)); c.via(o + Vector2(0, 0.8), "hour", 2); c.via(o + Vector2(0, 16.9)); c.via(Vector2(42, 52.0), "hour", 3); c.via(Vector2(67, 30.5))
 	return Halo.finish(c, 14.0)
 
 ## 2. A sky of crossing winds, with hardly anywhere to land. Four seeds of light drift in it.
@@ -79,6 +79,7 @@ static func solar_wind() -> WorldSim:
 static func loom() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_steps(Vector2(-32.6, 0))
 	c.flat(33)
 	c.checkpoint(Vector2(-10, 0))
 	c.sign_at(Vector2(-12, 5.6), "The levers turn gravity over")
@@ -121,6 +122,7 @@ static func for_thorns(c: Course, a: float, b: float, y: float) -> void:
 static func engine() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 40))
+	c.nook_little(Vector2(-32.6, 40))
 	c.w.start = Vector2(-20, 40.5)
 	c.flat(34)
 	c.checkpoint(Vector2(-10, 40))
@@ -129,7 +131,7 @@ static func engine() -> WorldSim:
 	# the outer turn: along the top
 	c.block(Vector2(0, 33), Vector2(10, 7)); c.block(Vector2(0, 49.6), Vector2(86, 1.4)); c.block(Vector2(84.6, 0), Vector2(1.4, 49.6)); c.block(Vector2(0, -1.4), Vector2(86, 1.4)); c.block(Vector2(-1.4, 0), Vector2(1.4, 33))
 	c.ceiling(Vector2(10, 37.0), Vector2(64, 1.4))
-	for i in 5: c.belt(Vector2(12 + i * 12.0, 39.4), 10.0, -5.0 if i % 2 == 0 else 6.0)
+	for i in 5: c.belt(Vector2(12 + i * 12.0, 39.4), 10.0, -5.0 if i % 2 == 0 else 6.0); c.block(Vector2(12.2 + i * 12.0, 38.4), Vector2(9.6, 0.8))
 	for i in 5: c.hazard(Vector2(11.0 + i * 12.0, 38.9), 0.45)
 	for i in 5: c.stamper(Vector2(17 + i * 12.0, 46.4), 6.4, 2.4, (i % 2) * 1.2)
 	c.checkpoint(Vector2(72.6, 38.4))
@@ -168,6 +170,7 @@ static func ways(c: Course, list: Array) -> void:
 static func balance() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_full(Vector2(-32.6, 0))
 	c.flat(100)
 	c.checkpoint(Vector2(-8, 0))
 	c.sign_at(Vector2(-10, 5.6), "One pan sinks, the other climbs. Bring back both weights")
@@ -224,6 +227,7 @@ static func orrery() -> WorldSim:
 static func regulator() -> WorldSim:
 	var c := Course.new()
 	c.open_start(Vector2(-34, 0))
+	c.nook_steps(Vector2(-32.6, 0))
 	c.flat(60)
 	c.checkpoint(Vector2(-6, 0)); c.row(Vector2(2, 3.0), "bPb")
 	c.sign_at(Vector2(4, 5.8), "Touch the glass, then run: it only lasts so long")

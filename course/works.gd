@@ -694,8 +694,8 @@ func _ray(m: Dictionary) -> void:
 	st.set_smooth_group(0)
 	const NX := 44
 	const NZ := 40
-	var nose := half + 1.5
-	var rear := -half - 0.9
+	var nose := half + 0.45      # he can stand on all of it, so no more than that is drawn
+	var rear := -half - 0.15
 	for side: float in [1.0, -1.0]:      # his back, then his belly
 		for i in NX + 1:
 			var u := float(i) / NX
@@ -749,7 +749,10 @@ func _ray(m: Dictionary) -> void:
 		var horn := _add(_tube(0.24, 1.7, 0.05, 14), Vector3(nose + 0.35, -0.22, z * 0.85), mat, g)
 		horn.rotation = Vector3(0, z * 0.22, -PI / 2.0 - 0.12)
 	_lamp_light(g, Vector3(0, -1.6, 2.2), Color(0.35, 0.9, 1.0), 1.1, 7.0)
-	_rays.append({m = m, node = g, was = Vector2.INF, tilt = 0.0})
+	var start := 0.0      # it waits facing the way it will go
+	for q: Vector2 in m.pts:
+		if absf(q.x - m.pts[0].x) > 6.0: start = 0.0 if q.x > m.pts[0].x else PI; break
+	_rays.append({m = m, node = g, was = Vector2.INF, tilt = 0.0, face = start, start = start})
 
 func _swim(dt: float) -> void:
 	for r in _rays:
@@ -760,8 +763,9 @@ func _swim(dt: float) -> void:
 		var way: Vector2 = c.vel
 		if way.length() > 0.5:
 			r.tilt = lerpf(r.tilt, clampf(way.y / maxf(absf(way.x), 2.0), -0.5, 0.5) * 0.22 * signf(way.x), 1.0 - exp(-3.0 * dt))
-			r.face = lerpf(r.get("face", 0.0), 0.0 if way.x > 0.0 else PI, 1.0 - exp(-3.5 * dt))
-		n.rotation = Vector3(0, path.yaw(at.x) + r.get("face", 0.0), r.tilt)
+			if absf(way.x) > 0.3: r.face = lerpf(r.face, 0.0 if way.x > 0.0 else PI, 1.0 - exp(-3.5 * dt))
+		elif at.distance_to(r.m.pts[0]) < 0.5: r.face = lerpf(r.face, r.start, 1.0 - exp(-2.0 * dt))
+		n.rotation = Vector3(0, path.yaw(at.x) + r.face, r.tilt)
 
 # ---------------------------------------------------------------- ground that gathers
 
@@ -862,7 +866,7 @@ func _vine(m: Dictionary) -> void:
 	var pad := _group(Devices.spot(w, m))
 	var half: float = m.half
 	for q: Array in [[0.0, 1.0, 0.0], [0.5, 0.62, -0.10], [-0.5, 0.62, -0.10]]:
-		var l := _add(leaf_mesh(half * 2.0 + 1.3, 3.1 * q[1], 0.16), Vector3(0.1, q[2] + 0.03, q[0] * 1.2), skin, pad)
+		var l := _add(leaf_mesh(half * 2.0 + 0.5, 3.1 * q[1], 0.16), Vector3(0.1, q[2] + 0.03, q[0] * 1.2), skin, pad)
 		l.rotation.y = q[0] * 0.7
 	_lamp_light(pad, Vector3(0, -0.6, 0.8), tint, 1.4, 6.0)
 	_tick.append(func(dt: float, _h: Vector3) -> void:
