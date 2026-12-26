@@ -56,6 +56,7 @@ var _at: PackedStringArray
 var secs := 0.0
 var _all := false          # all five stars have been celebrated
 var _counted := 0          # small stars already counted towards a life
+var _packed := [0, 0]      # the power-up and the spare he takes with him from the square into a level
 var _over := false         # starting over after the last life
 var _before := 0           # stars caught on earlier visits
 var _played := 0.0
@@ -426,6 +427,9 @@ func _start(ready := {}) -> void:
 		for q in world.portals:
 			if q.level == _from: world.start = q.pos + Vector2(-3.0, 0.3)
 	player = PlayerSim.new(world)
+	player.power = _packed[0]
+	player.reserve = _packed[1]
+	_packed = [0, 0]
 	if _at.size() >= 2:
 		player.pos = Vector2(float(_at[0]), float(_at[1]))
 		player.spawn = player.pos
@@ -768,11 +772,11 @@ func _tick(dt: float) -> void:
 	if not player.finished:
 		secs += dt
 
-## Small stars add up to lives, on every level.
+## Small stars add up to lives, on every level and on the first world's square.
 func _earn() -> void:
 	var got := player.dust - _counted
 	_counted = player.dust
-	if got <= 0 or not Worlds.is_level(course): return
+	if got <= 0 or not (Worlds.is_level(course) or course == -1): return
 	if Save.earn(got) > 0:
 		sfx.play(&"life")
 		hud.life()
@@ -797,7 +801,9 @@ func _react() -> void:
 			&"moonstone": fx.burst(hero.position, &"moonstone"); cam.bump(0.2); _rumble(0.2, 0.4, 0.12)
 			&"kick": cam.bump(0.2)
 			&"switch", &"lever": cam.bump(0.2); _rumble(0.3, 0.3, 0.1); fx.burst(hero.position, &"land")
-			&"key": fx.burst(hero.position, &"moonstone"); _rumble(0.3, 0.4, 0.2)
+			&"key":
+				fx.burst(hero.position, &"moonstone"); _rumble(0.3, 0.4, 0.2)
+				if world.dials.has("dawn"): hud.beacon(int(world.dials.dawn), 3)
 			&"wrong": cam.bump(0.15); _rumble(0.5, 0.1, 0.15)
 			&"cap": _rumble(0.2, 0.4, 0.12); fx.burst(hero.position - Vector3(0, 0.4, 0), &"land")
 			&"wrapped": fx.burst(hero.position, &"warp")
@@ -937,6 +943,7 @@ func _advance(dt: float) -> void:
 	if _leaving > 0.0:
 		_leaving -= dt
 		if _leaving <= 0.0:
+			_packed = [player.power, player.reserve] if course < 0 and Worlds.is_level(_to) else [0, 0]
 			course = _to
 			if quick:
 				_start()

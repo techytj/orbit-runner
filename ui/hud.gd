@@ -347,6 +347,10 @@ func _hold(p: PlayerSim) -> String:
 func freed(n: int, of: int, where: String) -> void:
 	_tell(1, "Moonling set free", "%d of %d in %s. %s" % [n, of, where, "They are all home, and have left you a life" if n == of else "You can meet them on the square"])
 
+## A beacon is lit: which of how many, and what they are for.
+func beacon(n: int, of: int) -> void:
+	_tell(1, "Beacon %d of %d" % [n, of], "Light them all to build the bridge" if n < of else "The bridge is built. It is at the far end of the valley")
+
 func _powers(p: PlayerSim) -> void:
 	if p.power != _power and p.power > 0:
 		var words: String = POWERS[p.power][1]
@@ -435,6 +439,10 @@ func _make_pause() -> void:
 	_set_box.add_child(_pad_button)
 	news = Updates.new()
 	add_child(news)
+	news.leaving.connect(func(run: String) -> void:
+		Save.store()
+		if run != "": OS.create_process(run, [])
+		get_tree().quit())
 	_news = _button(news.text, news.press)
 	_set_box.add_child(_news)
 	_set_box.add_child(_button("Back", func() -> void: _show(_home())))

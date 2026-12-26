@@ -8,6 +8,8 @@ A 2.5D space platformer about a small star-born runner who puts five broken worl
 
 Get it for Windows, Fedora, Debian/Ubuntu or Arch from the [Releases page](https://github.com/techytj/orbit-runner/releases/latest). The install steps are there too.
 
+To update later, open Settings and press "Check for updates". The game downloads the new version, checks it and installs it; Linux asks for your password first. It only looks when you press the button. The portable zip opens the download page instead.
+
 You need about 1 GB of space and a graphics card with Vulkan; [what PC you need](#what-pc-you-need) has the details. A controller is best, but the keyboard works for everything.
 
 ## What's in it

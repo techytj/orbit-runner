@@ -7,6 +7,7 @@ var sim: PlayerSim
 var first: Hero
 var friend: Hero      # the second player, when there is one
 var _sk: Skeleton3D
+const PACE := 6.6            # how far its legs turn for each metre at a walk, so a hoof on the ground stays put
 var _bn := {}
 var _rs := {}
 var _pose := {}
@@ -79,10 +80,11 @@ func update(path: CoursePath, dt: float) -> void:
 		visible = hero._model.visible
 	else:
 		visible = c.alive
-		fast = 11.0 if c.state == "flee" else 0.0
+		fast = minf(absf(c.pos.x - _last.x) / maxf(dt, 0.001), 14.0)      # its legs go as fast as it really does
 		position = position.lerp(path.to3(c.pos), 1.0 - exp(-40.0 * dt)) if position.distance_to(path.to3(c.pos)) < 3.0 else path.to3(c.pos)
 		_yaw = lerp_angle(_yaw, path.yaw(c.pos.x) + (-0.42 if c.dir > 0.0 else PI + 0.42), 1.0 - exp(-12.0 * dt))
 		rotation = Vector3(0, _yaw, 0)
+	_last = c.pos
 	_speed = lerpf(_speed, fast, 1.0 - exp(-12.0 * dt))
 	var ram := ridden and sim.ram > 0.0
 	_power = move_toward(_power, 1.0 if ram else 0.0, dt * (12.0 if ram else 3.5))
@@ -90,12 +92,14 @@ func update(path: CoursePath, dt: float) -> void:
 	Fur.tell(_coat, "drag", Vector3(-clampf(_speed / 14.0, 0.0, 1.3), clampf(-vy * 0.03, -0.3, 0.6), 0))
 	_wave_mat.set_shader_parameter("power", _power)
 	_wave.visible = _power > 0.01
-	_ph = fmod(_ph + _speed * (1.55 if _speed > 7.0 else 2.4) * dt, TAU)
+	_ph = fmod(_ph + minf(_speed * PACE, maxf(_speed * lerpf(2.4, 1.55, smoothstep(6.5, 9.5, _speed)), 11.0)) * dt, TAU)
 
 	var w := {}
 	for b: String in _pose: w[b] = Vector3.ZERO
 	var k := clampf(_speed / 6.0, 0.0, 1.0)
 	var run := smoothstep(6.5, 9.5, _speed)
+	var go := smoothstep(0.03, 0.25, _speed)      # however slow, it steps
+	var trot := smoothstep(2.0, 5.0, _speed)
 	var br := sin(_clock * 1.9)
 	if ground:
 		for i in 4:
@@ -103,9 +107,12 @@ func update(path: CoursePath, dt: float) -> void:
 			var tag: String = "_L" if i % 2 == 0 else "_R"
 			var off := lerpf([0.0, PI, PI, 0.0][i], [0.0, 0.75, 2.75, 3.50][i], run)      # trot, then gallop
 			var a := _ph - off
-			var amp := (0.42 + 0.34 * run) * k
-			var lift := maxf(cos(a), 0.0) * k
-			var sw := sin(a) * amp
+			var amp := (0.42 + 0.34 * run) * go
+			# at a walk each hoof is down for six tenths of the time and goes back as steadily as the ground
+			var u := fposmod(a - PI * 0.5, TAU) / TAU
+			var up := clampf((u - 0.6) / 0.4, 0.0, 1.0)
+			var lift := lerpf(sin(up * PI) * 0.55, maxf(cos(a), 0.0) * k, trot) * go
+			var sw := lerpf(1.0 - u / 0.3 if u < 0.6 else -cos(up * PI), sin(a), trot) * amp
 			if hind:
 				w["hind_a" + tag] = Vector3(0, 0, sw + 0.10 * run + lift * 0.35)
 				w["hind_k" + tag] = Vector3(0, 0, -lift * 0.95 - 0.15 * run * maxf(-sin(a), 0.0))
@@ -120,7 +127,7 @@ func update(path: CoursePath, dt: float) -> void:
 		w.chest = Vector3(0, 0, roll * 0.07)
 		w.neck = Vector3(0, 0, -0.20 * run - roll * 0.14 + br * 0.015 * (1.0 - k) + sin(_ph * 2.0) * 0.05 * k * (1.0 - run))
 		w.head = Vector3(0, 0, 0.16 * run + roll * 0.08)
-		if k < 0.1:      # waiting: looks about, paws the ground
+		if go < 0.1:      # waiting: looks about, paws the ground
 			w.head = Vector3(0, sin(_clock * 0.6) * 0.35 - 0.25, sin(_clock * 0.9) * 0.05)
 			w.neck.y = sin(_clock * 0.6) * 0.15
 			var paw := maxf(sin(_clock * 6.0), 0.0) if fmod(_clock, 7.0) > 5.6 else 0.0
@@ -146,7 +153,7 @@ func update(path: CoursePath, dt: float) -> void:
 	w.tail2 = Vector3(0, sin(_clock * 2.3 - 0.8) * 0.3 * (1.0 - k), -0.55 * k + sin(_ph - 0.9) * 0.15 * k)
 	var ear := 0.35 * k + (0.35 if fmod(_clock, 4.3) < 0.12 else 0.0)
 	w.ear_L = Vector3(0, ear, 0); w.ear_R = Vector3(0, -ear, 0)
-	var quick := 1.0 - exp(-(30.0 if k > 0.1 else 10.0) * dt)
+	var quick := 1.0 - exp(-(30.0 if go > 0.1 else 10.0) * dt)
 	for b: String in _pose:
 		_pose[b] = (_pose[b] as Vector3).lerp(w[b], quick)
 		_turn(b, _pose[b])

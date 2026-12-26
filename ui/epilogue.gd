@@ -15,9 +15,10 @@ const SHOTS := [
 	[["watch", 6.5, "The Devourer has eaten every light but one.", ""], ["close", 9.5, "And that one, it cannot keep.", ""],
 		["by0", 8.2, "The Shattered Halo", "Whole again"], ["by1", 8.2, "The Sunken Comet", "On its way, with the tide in"], ["by2", 8.2, "The Clockwork Sun", "Keeping its own time"],
 		["by3", 8.2, "The Grove", "Awake all night, on purpose"], ["by4", 8.2, "The First Star", "Where all of it began"],
-		["home", 26.0, "", ""]]]
+		["home", 32.0, "", ""]]]
 ## Shown one after the other over the last picture.
 const CREDITS := [["Five worlds, still turning, because one small star kept running.", ""], ["ORBIT RUNNER", "A game by techytj"],
+	["Special thanks to my son, Gavin", "For all his ideas for the game, and all his help testing it"],
 	["Rocks, plants and cloth scanned by Poly Haven", "Typeface: Inter, by Rasmus Andersson     Engine: Godot     Models: Blender"], ["Thank you for playing", "-"]]
 
 signal over
