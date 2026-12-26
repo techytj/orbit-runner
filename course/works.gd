@@ -295,7 +295,8 @@ func _stamper(q: Dictionary) -> void:
 	_add(CourseView.bevel(Vector3(q.w, q.h * 0.55, deep), 0.14), Vector3(0, q.h * 0.36, 0), _steel, head)
 	_add(CourseView.bevel(Vector3(q.w * 0.78, q.h * 0.40, deep * 0.8), 0.12), Vector3(0, q.h * 0.78, 0), _dark, head)
 	_add(CourseView.bevel(Vector3(q.w + 0.16, 0.22, deep + 0.16), 0.05), Vector3(0, q.h * 0.58, 0), _brass, head)
-	_add(_tube(0.34, 16.0), Vector3(0, q.h + 7.8, 0), _brass, head)
+	var top: float = float(q.get("top", q.pos.y + q.h + 15.8)) - q.pos.y      # the pole ends at what it hangs from, however far down the head is
+	var pole := _add(_tube(Devices.POLE, 1.0), Vector3.ZERO, _brass, n)
 	_add(_tube(0.52, 0.5), Vector3(0, q.h * 1.02, 0), _dark, head)
 	var strip := _add(CourseView.bevel(Vector3(q.w - 0.4, 0.13, deep + 0.06), 0.03), Vector3(0, q.h * 0.30, 0), warn, head)
 	strip.position.z = 0.0
@@ -308,6 +309,9 @@ func _stamper(q: Dictionary) -> void:
 	_tick.append(func(_dt: float, _h: Vector3) -> void:
 		var s := Devices.press(w, q)
 		head.position = Vector3(sin(_t * 80.0) * 0.03 * s.y * float(s.x == 0.0), -s.x, 0)
+		var from: float = q.h - 0.2 - s.x
+		pole.position.y = (top + from) * 0.5
+		pole.scale.y = maxf(top - from, 0.01)
 		warn.set_shader_parameter("lit", 0.08 + s.y * 1.6))
 
 func _lance(q: Dictionary) -> void:

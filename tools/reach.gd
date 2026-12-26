@@ -39,7 +39,7 @@ static func setting_off(world: WorldSim, at: Vector2) -> Vector2:
 	return best
 
 func save_state() -> Dictionary:
-	var s := {v = {}, w = {}, phase = w.phase, t = w.time, pull = w.pull, watch = w.watch, chase = w.chase.duplicate(), boss = w.boss.duplicate(), solid = PackedByteArray(), ref = {}}
+	var s := {slow = [w.slow, w.slow_wait], captive = w.captive.duplicate(), v = {}, w = {}, phase = w.phase, t = w.time, pull = w.pull, watch = w.watch, chase = w.chase.duplicate(), boss = w.boss.duplicate(true), solid = PackedByteArray(), ref = {}}
 	for k in vars:
 		var x: Variant = p.get(k)
 		if x is Dictionary and not x.is_empty() and k in ["ride", "carry", "target"]:
@@ -47,7 +47,7 @@ func save_state() -> Dictionary:
 				for i in (w.get(from) as Array).size():
 					if is_same(w.get(from)[i], x): s.ref[k] = [from, i]
 			continue
-		s.v[k] = x.duplicate() if x is Dictionary or x is Array or x is PackedInt32Array else x
+		s.v[k] = x.duplicate(true) if x is Dictionary or x is Array else x.duplicate() if x is PackedInt32Array else x
 	var q := p._was
 	s.was = [q.x, int(q.jump) | int(q.dash) << 1 | int(q.strike) << 2 | int(q.orbit) << 3 | int(q.down) << 4]
 	for k in ALIKE: s.w[k] = (w.get(k) as Array).duplicate(true)
@@ -58,7 +58,8 @@ func save_state() -> Dictionary:
 	return s
 
 func load_state(s: Dictionary) -> void:
-	w.phase = s.phase; w.time = s.t; w.pull = s.pull; w.watch = s.watch; w.chase = s.chase.duplicate(); w.boss = s.boss.duplicate()
+	w.slow = s.slow[0]; w.slow_wait = s.slow[1]; w.captive = s.captive.duplicate()
+	w.phase = s.phase; w.time = s.t; w.pull = s.pull; w.watch = s.watch; w.chase = s.chase.duplicate(); w.boss = s.boss.duplicate(true)
 	for k in ALIKE: (w.get(k) as Array).assign((s.w[k] as Array).duplicate(true))
 	for k in BOOKS: w.set(k, (s.w[k] as Dictionary).duplicate(true))
 	w.back_at = s.back
@@ -70,7 +71,7 @@ func load_state(s: Dictionary) -> void:
 	for i in s.vel.size(): w.terrain.chains[i].vel = s.vel[i]      # not the jump back in time
 	for k: String in s.v:
 		var x: Variant = s.v[k]
-		p.set(k, x.duplicate() if x is Dictionary or x is Array or x is PackedInt32Array else x)
+		p.set(k, x.duplicate(true) if x is Dictionary or x is Array else x.duplicate() if x is PackedInt32Array else x)
 	for k: String in ["ride", "carry", "target"]:
 		if s.ref.has(k): p.set(k, w.get(s.ref[k][0])[s.ref[k][1]])
 		elif not s.v.has(k): p.set(k, {})

@@ -12,6 +12,9 @@ Rules for every level:
 - Nothing hangs between 0.7 m and 1.75 m over solid ground: he steps up on lower ledges and walks under higher ones.
 - A checkpoint at least every 170 m along the way, or what he has collected must be kept after a fall. The start of a ride never sits closer than a step, or further than an easy jump, from the ground.
 - After a level or its play-through changes, run `tools/trails.gd`. It writes `levels/trails.json`, which the checkpoint bar and the guide for lost players follow.
+- Stampers come all the way down: `Tidy.stampers` measures the drop. Only the falling face kills; the sides, the head and the pole are solid, and he can't stand on them (`tests/test_stampers.gd`, `tests/test_devices.gd`).
+- One Moonling waits in every level. `Tidy.captive` finds it a firm spot on the way through.
+- The Time Core (`T` in `course.row`) belongs to World 3. It slows everything but him, so nothing may need it.
 - His three gifts have pieces of their own in `course/course.gd`: `starry` (stone he can run up), `burrow` (only the Little Moon fits), `crack` (only the Full Moon breaks it), and `nook_*` for small side treasures.
 
 ## 1 The Shattered Halo (moss and moonstone)
@@ -65,6 +68,19 @@ Rules for every level:
 | 6 | The Long Memory | one trial from each world, joined | everything you have learnt |
 | 7 | The Devourer | arena, then a flight out | last boss |
 | S | The First Star | silence | everything at once |
+
+## Bosses
+Each has its own answer, in `sim/duel.gd`, and what beats one does nothing to the next. The hint shows after two losses.
+
+| | Boss | How it is beaten | Hits |
+|---|---|---|---|
+| 1 | The Magnetar | stomp it while it lies open | 5 |
+| 2 | The Cold Heart | knock its fallen icicles into it while it rests; two for each of the last hits | 5 |
+| 3 | The Regulator | lure it down onto the live coil, which changes while it takes aim | 6 |
+| 4 | The Rootmother | cut all three lifelines before the first grows back; they only open after her slam | 4 |
+| 5 | The Devourer | catch falling stars and throw them in while it breathes in; it needs more each time | 7 |
+
+`tests/test_bosses.gd` plays each one 24 times and checks that only the right answer hurts it.
 
 ## Secret levels
 Catching every star in a world opens its secret level. The player is told at once, and on the next visit

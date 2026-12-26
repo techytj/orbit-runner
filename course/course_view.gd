@@ -10,6 +10,8 @@ var extras: Extras
 var marvels: Marvels
 var works: Works
 var gifts: Gifts
+var folk := 0                   # which world's Moonlings live here
+var _moonlings: Array[Moonling] = []
 var hero: Hero
 var friend: Hero
 var _dust: Array[MeshInstance3D] = []
@@ -72,6 +74,9 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 	gifts = Gifts.new()
 	add_child(gifts)
 	gifts.setup(w, path)
+	var tint: Color = Moonling.TINTS[clampi(folk, 0, 4)]
+	if not w.captive.is_empty() and not w.captive.free: _folk(tint, true, 0)
+	for i in w.guests: _folk(tint, false, i)
 	built = 0.5
 	scenery = Scenery.new()
 	add_child(scenery)
@@ -127,7 +132,8 @@ func setup(world: WorldSim, p: CoursePath) -> void:
 		_flags.append(_mesh(gem, path.to3(c.pos + Vector2(0, 1.95), -1.9)))
 	for s in w.signs:
 		var l := Label3D.new()
-		l.text = s.text
+		l.text = Pads.say(s.text)
+		l.set_meta("text", s.text)
 		l.font = Hud.font(600)
 		l.font_size = 96
 		l.pixel_size = 0.0062
@@ -388,6 +394,10 @@ func _hung(c: Terrain.Chain) -> bool:
 	return false
 
 ## Words in the world stay clear of the numbers along the top of the screen.
+## The buttons were changed: the signs name the new ones.
+func reword() -> void:
+	for s: Array in _signs: s[0].text = Pads.say(s[0].get_meta("text"))
+
 func clear_signs(cam: Camera3D, at: Vector3, dt: float) -> void:
 	var tall := cam.get_viewport().get_visible_rect().size.y
 	for s in _signs:
@@ -521,7 +531,23 @@ func _process(dt: float) -> void:
 		_flags[i].rotation.y = w.time * (2.6 if lit else 0.6)
 
 ## Drawn right after the hero, so a ride stays glued under him.
+func _folk(tint: Color, caged: bool, n: int) -> void:
+	var m := Moonling.new()
+	add_child(m)
+	m.setup(tint, caged, n)
+	_moonlings.append(m)
+
+func _update_folk(dt: float) -> void:
+	for i in _moonlings.size():
+		if w.guests == 0:
+			_moonlings[i].caged(w.captive, path.to3(w.captive.pos), hero.global_position, dt)
+			continue
+		var x: float = [22.0, 38.0, 61.0, 82.0, 98.0, 110.0, 126.0, 142.0][i]
+		var y := w.terrain.floor_below(Vector2(x, 9.0), 30.0)
+		_moonlings[i].home(path.to3(Vector2(x, y), 1.5), (path.to3(Vector2(x + 1.0, y)) - path.to3(Vector2(x, y))).normalized(), hero.global_position, dt)
+
 func creatures(dt: float) -> void:
+	_update_folk(dt)
 	extras.update(dt, hero)
 	marvels.update(dt)
 	while _creatures.size() < w.creatures.size():

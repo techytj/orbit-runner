@@ -72,10 +72,7 @@ func _run() -> void:
 	await press(JOY_BUTTON_DPAD_LEFT)
 	check("and off again", setting("fps") == 0.0 and not game.hud._fps.visible)
 	await press(JOY_BUTTON_DPAD_DOWN)
-	await press(JOY_BUTTON_DPAD_LEFT)
-	check("Controller vibration turns off", setting("rumble") == 0.0, on())
-	await press(JOY_BUTTON_DPAD_RIGHT)
-	check("and on again", setting("rumble") == 1.0)
+	check("then the controller's own page", on() == "Controller", on())
 	await press(JOY_BUTTON_DPAD_DOWN)
 	check("then a way to look for updates, which does nothing until pressed", on() == "Check for updates" and not game.hud.news.asking)
 	await press(JOY_BUTTON_DPAD_DOWN)
@@ -124,7 +121,7 @@ func _run() -> void:
 	for title: bool in [false, true]:
 		if title: game.hud.intro()
 		else: game.hud._pause.show()
-		for box: VBoxContainer in [game.hud._main_box, game.hud._set_box, game.hud._play_box, game.hud._ask_box]:
+		for box: VBoxContainer in [game.hud._main_box, game.hud._set_box, game.hud._pad_box, game.hud._play_box, game.hud._ask_box]:
 			if title and box == game.hud._main_box or not title and box in [game.hud._play_box, game.hud._ask_box]: continue
 			game.hud._show(box)
 			for i in 4: await process_frame

@@ -80,41 +80,12 @@ var _worker: Thread
 var ahead := 0.0           # share of the opening spent reading files
 var _keep: Array = []      # things loaded early, held so they stay ready
 
-static func bind(name: String, keys: Array, buttons: Array, axes: Array = []) -> void:
-	if InputMap.has_action(name):
-		InputMap.erase_action(name)
-	InputMap.add_action(name, 0.3)
-	for k in keys:
-		var e := InputEventKey.new()
-		e.physical_keycode = k
-		InputMap.action_add_event(name, e)
-	for b in buttons:
-		var e := InputEventJoypadButton.new()
-		e.button_index = b
-		e.device = -1
-		InputMap.action_add_event(name, e)
-	for a in axes:
-		var e := InputEventJoypadMotion.new()
-		e.axis = a[0]
-		e.axis_value = a[1]
-		e.device = -1
-		InputMap.action_add_event(name, e)
-
 func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--bot") or a.begins_with("--shot") or a.begins_with("--bench"):
 			Save.live = false
 	Save.load_all()
-	bind("left", [KEY_A, KEY_LEFT], [JOY_BUTTON_DPAD_LEFT], [[JOY_AXIS_LEFT_X, -1.0]])
-	bind("right", [KEY_D, KEY_RIGHT], [JOY_BUTTON_DPAD_RIGHT], [[JOY_AXIS_LEFT_X, 1.0]])
-	bind("down", [KEY_S, KEY_DOWN], [JOY_BUTTON_DPAD_DOWN])
-	bind("jump", [KEY_SPACE], [JOY_BUTTON_A])
-	bind("strike", [KEY_J, KEY_X], [JOY_BUTTON_X])
-	bind("dash", [KEY_K, KEY_SHIFT], [JOY_BUTTON_B, JOY_BUTTON_RIGHT_SHOULDER])
-	bind("orbit", [KEY_L, KEY_E], [JOY_BUTTON_Y], [[JOY_AXIS_TRIGGER_RIGHT, 1.0]])
-	bind("pause", [KEY_ESCAPE], [JOY_BUTTON_START])
-	bind("respawn", [KEY_R], [JOY_BUTTON_BACK])
-	bind("fullscreen", [KEY_F11], [])
+	Pads.apply()
 	# the engine's own menu actions have no gamepad buttons for choose and back
 	for a: Array in [["ui_accept", JOY_BUTTON_A], ["ui_cancel", JOY_BUTTON_B]]:
 		var e := InputEventJoypadButton.new()
@@ -162,6 +133,8 @@ func _ready() -> void:
 				for i in (3 if _screen == "lit" else Worlds.LEVELS): Save.data.levels[str(base + i)] = {time = 99.0}
 				Save.data.beams = (0b1111110 if _screen == "beams3" else 0 if _screen == "beams" else 7) << (base / Worlds.PER * Worlds.LEVELS)
 				if _screen == "beams3": _screen = "beams"
+			if not Save.live and _screen == "folk":
+				for i in 5: Save.data.moonlings[str(base + i)] = 1
 			if not Save.live and _screen in ["crown", "results"]: Save.data.stars = {"0": 31, "1": 5}      # pictures only, never saved
 		elif a.begins_with("--bench="):
 			_bench = float(a.trim_prefix("--bench="))
@@ -231,9 +204,9 @@ func _ready() -> void:
 	if _screen == "titleset":      # settings, opened from the title
 		hud.intro()
 		hud._show(hud._set_box)
-	if _screen in ["pause", "settings"]:
+	if _screen in ["pause", "settings", "controller"]:
 		hud._pause.show()
-		hud._show(hud._main_box if _screen == "pause" else hud._set_box)
+		hud._show({pause = hud._main_box, settings = hud._set_box, controller = hud._pad_box}[_screen])
 	if _screen == "launch": trip.launch(trip._rockets.keys()[0], hero.global_position)
 	if _screen == "arrive": trip.arrive(trip._rockets.keys()[-1])
 	if _screen.begins_with("ending"):
@@ -394,6 +367,8 @@ func _make(which: int, door: int, out: Dictionary, first: bool) -> void:
 			ahead = 0.6 * (i + 1) / all.size()
 	if second: second.wait_to_finish()
 	out.view = CourseView.new()
+	out.view.folk = Worlds.world(which)
+	if Save.data.moonlings.has(str(which)): out.world.captive = {}
 	out.view.setup(out.world, out.path)
 
 static func _world(which: int) -> WorldSim:
@@ -415,6 +390,8 @@ func _next() -> void:
 
 func _settings() -> void:
 	var set: Dictionary = Save.data.settings
+	Pads.apply()
+	if view: view.reword()
 	Mixer.volume("Music", set.music)
 	Mixer.volume("Effects", set.sound)
 	Mixer.volume("Menu", set.sound)
@@ -458,7 +435,10 @@ func _start(ready := {}) -> void:
 			player._mount(world.creatures[-1])
 	view = ready.view if ready else CourseView.new()
 	add_child(view)
-	if not ready: view.setup(world, path)
+	if not ready:
+		view.folk = Worlds.world(course)
+		if Save.data.moonlings.has(str(course)): world.captive = {}
+		view.setup(world, path)
 	view.scenery.motes()
 	if trip:
 		trip.queue_free()
@@ -502,7 +482,7 @@ func _start(ready := {}) -> void:
 		Save.data.tutorial = 1
 		Save.store()
 	var best := Save.level(course)
-	hud.title(world.name if world.name != "" else "Practice", "Best  %s" % Hud.clock(best.time) if best.has("time") else Worlds.place(course))
+	hud.title(world.name if world.name != "" else Worlds.name(course), "Best  %s" % Hud.clock(best.time) if best.has("time") else Worlds.place(course))
 	if not quick and course >= 0 or stage: hud._title_t = 9.0      # the curtain has already said where this is
 	music.play(Worlds.track(course))
 	if course >= 0: music.restart()
@@ -604,7 +584,7 @@ func _input(e: InputEvent) -> void:
 		var pads := Input.get_connected_joypads()
 		if pads.size() > 1 and e.device == pads[1]:
 			_join(true, e.device)
-	elif e is InputEventJoypadButton and e.device == _pad_two and two and e.pressed and e.button_index == JOY_BUTTON_BACK:
+	elif (e is InputEventJoypadButton or e is InputEventJoypadMotion) and e.device == _pad_two and two and e.is_action_pressed("respawn"):
 		_join(false, -1)
 
 ## How far an action is pressed on one person's own controls (pad -1 = none).
@@ -617,12 +597,12 @@ static func _own(action: String, pad: int, keys: bool) -> float:
 			most = 1.0
 		elif e is InputEventJoypadMotion and pad >= 0:
 			var v := Input.get_joy_axis(pad, e.axis) * signf(e.axis_value)
-			if v > 0.3: most = maxf(most, v)
+			if v > (Pads.dead() if e.axis == Pads.across() else 0.3): most = maxf(most, v)
 	return most
 
 func _stick_down() -> bool:
 	for id in 8:
-		if Input.get_joy_axis(id, JOY_AXIS_LEFT_Y) > 0.7:
+		if Input.get_joy_axis(id, Pads.along()) > 0.7:
 			return true
 	return false
 
@@ -631,7 +611,7 @@ func _controls(pad: int, keys: bool) -> PlayerInput:
 	i.x = _own("right", pad, keys) - _own("left", pad, keys)
 	if absf(i.x) > 0.85:
 		i.x = signf(i.x)
-	i.down = _own("down", pad, keys) > 0.5 or (pad >= 0 and Input.get_joy_axis(pad, JOY_AXIS_LEFT_Y) > 0.7)
+	i.down = _own("down", pad, keys) > 0.5 or (pad >= 0 and Input.get_joy_axis(pad, Pads.along()) > 0.7)
 	i.jump = _own("jump", pad, keys) > 0.5
 	i.strike = _own("strike", pad, keys) > 0.5
 	i.dash = _own("dash", pad, keys) > 0.5
@@ -808,6 +788,9 @@ func _react() -> void:
 			&"stomp": _stop = 0.03; cam.bump(0.25); _rumble(0.3, 0.3, 0.08)
 			&"power": _stop = 0.16; cam.bump(0.35); _rumble(0.4, 0.6, 0.3); fx.burst(hero.position, &"power")
 			&"medal": fx.burst(hero.position, &"medal"); _starred()
+			&"nova": cam.bump(0.45); _rumble(0.5, 0.7, 0.2); fx.burst(hero.position, &"power")
+			&"timehold": cam.bump(0.3); _rumble(0.6, 0.3, 0.4); fx.burst(hero.position, &"medal")
+			&"rescue": _freed()
 			&"splash", &"surface":
 				view.marvels.splash(player.pos, player.vel)
 				_rumble(0.25, 0.2, 0.12)
@@ -864,6 +847,7 @@ func _react() -> void:
 				&"moonstone": fx.burst(friend.position, &"moonstone")
 				&"hit", &"slam", &"stomp": cam.bump(0.3)
 			if e == &"medal": _starred()
+			elif e == &"rescue": _freed()
 		buddy.events.clear()
 	for e: Array in world.events:
 		sfx.play(e[0], 0, path.to3(e[1]))
@@ -887,6 +871,19 @@ func _caught() -> int:
 	for m in world.medals.size():
 		if world.medals[m].taken: got |= 1 << m
 	return got
+
+## A Moonling is out of its crystal. The last of a world's eight brings a life.
+func _freed() -> void:
+	_rumble(0.4, 0.7, 0.3)
+	if not Worlds.is_level(course): return
+	Save.rescue(course)
+	var which := Worlds.world(course)
+	var n := Save.moonlings(which)
+	hud.freed(n, Worlds.PER, Worlds.SHORT[which])
+	if n == Worlds.PER:
+		Save.earn(Save.PER_LIFE)
+		sfx.play(&"life")
+		hud.life()
 
 ## A star was caught. It is kept at once, and the fifth is an occasion.
 func _starred() -> void:
@@ -919,7 +916,7 @@ func _advance(dt: float) -> void:
 		hero.remember()
 		return
 	# View on the second pad means "leave", not "send player one back"
-	if Input.is_action_just_pressed("respawn") and not (trip and trip.busy) and not (_pad_two >= 0 and Input.is_joy_button_pressed(_pad_two, JOY_BUTTON_BACK)):
+	if Input.is_action_just_pressed("respawn") and not (trip and trip.busy) and not (_pad_two >= 0 and _own("respawn", _pad_two, false) > 0.5):
 		player.respawn()
 	if stage or trip and trip.busy:
 		_played += dt
@@ -953,7 +950,7 @@ func _advance(dt: float) -> void:
 		if _done == 0.0:
 			var got := _caught()
 			var best := Save.finish(course, secs, got, player.dust, player.secret) if Worlds.is_level(course) else {}
-			hud.results(player, secs, best, "%s to continue" % ("A" if hud.pad else "Space"))
+			hud.results(player, secs, best, "%s to continue" % (Pads.named("jump") if hud.pad else "Space"))
 		_done += dt
 		if _done > 1.6 and Input.is_action_just_pressed("jump") and _leaving <= 0.0:
 			if Worlds.is_last(course): _go(Tale.FIRST + Worlds.world(course))      # the end of a world

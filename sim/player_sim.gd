@@ -95,6 +95,9 @@ var reserve := 0               # spare power-up, drops in when you are hit
 var carry := {}
 var hurt_t := 0.0              # safe for a moment after a hit
 var twirl := 0.0               # spin attack
+var combo := 0                 # which blow of three this is; the third reaches far
+var _combo_t := 0.0
+var _again := false            # pressed again before the last blow was over
 var chain_stomps := 0
 var medals := 0
 var bonus := 0
@@ -337,7 +340,10 @@ func _step(inp: PlayerInput, dt: float) -> void:
 	if lead == null:
 		world.watch = pos.x
 	hurt_t = maxf(hurt_t - dt, 0.0)
-	twirl = maxf(twirl - dt, 0.0)
+	_combo_t = maxf(_combo_t - dt, 0.0)
+	if twirl > 0.0:
+		twirl = maxf(twirl - dt, 0.0)
+		if twirl == 0.0 and _again and carry.is_empty() and ride.is_empty() and mode in [GROUND, AIR]: _punch()
 	sprint = inp.dash
 	if not ride.is_empty() and mode != WARP:
 		if _riding(inp, jump_down, strike_down, dt):
@@ -1154,6 +1160,8 @@ func _fly_fist(dt: float) -> void:
 		if c.alive and c.state != "held" and not c.kind in WorldSim.FRIENDLY and c.pos.distance_squared_to(at) < 1.5:
 			world.defeat(c)
 			events.append(&"hit")
+	_rescue(at, 0.8)
+	if not world.boss.is_empty(): Duel.blow(world, at, 1.0, signf((fist.dir as Vector2).x))
 	for t: Dictionary in world.targets:
 		if t.alive and at.distance_squared_to(t.pos) < 1.6:
 			t.alive = false; t.back = 3.0
@@ -1171,6 +1179,11 @@ func _fly_fist(dt: float) -> void:
 		Devices.use(self, s)
 		s.near = pos.distance_squared_to(s.pos) < 1.5
 
+func _rescue(at: Vector2, near: float) -> void:
+	if world.set_free(at, near):
+		dust += 25
+		events.append(&"rescue")
+
 ## Carrying, throwing, fire and the spin attack. True if the press was used up.
 func _hands(inp: PlayerInput, pressed: bool) -> bool:
 	if not carry.is_empty():
@@ -1187,6 +1200,7 @@ func _hands(inp: PlayerInput, pressed: bool) -> bool:
 		return true
 	if not pressed or charging:
 		return false
+	if Duel.toss(self): return true
 	for c in world.creatures:
 		if c.alive and c.kind == "shellback" and c.state == "shell" and c.pos.distance_squared_to(pos) < 2.6:
 			carry = c
@@ -1201,21 +1215,34 @@ func _hands(inp: PlayerInput, pressed: bool) -> bool:
 				world.shots.append({pos = pos + right() * facing * 0.6 + up * 0.2, vel = right() * facing * maxf(17.0, vel.dot(right()) * facing + 8.0) + up * -2.0, t = 0.0})
 				events.append(&"fire")
 			return true
+		if power == 4 and world.hold_back(): events.append(&"timehold")
 		if twirl > 0.0:
+			_again = combo < 3
 			return true
-		twirl = 0.32
-		events.append(&"twirl")
+		_punch()
 		return true
 	return false
+
+## One, two, and a burst of starlight. Each has to follow close on the last.
+func _punch() -> void:
+	combo = combo + 1 if _combo_t > 0.0 and combo < 3 else 1
+	twirl = 0.32
+	_combo_t = 0.62
+	_again = false
+	events.append(&"nova" if combo == 3 else &"twirl")
 
 func _meet(inp: PlayerInput) -> void:
 	if mode == GROUND:
 		chain_stomps = 0
+	if not world.boss.is_empty():
+		Duel.touch(self)
+		if twirl > 0.0 or mode == POUND or ram > 0.0: Duel.blow(world, pos, 2.3 if twirl > 0.0 and combo == 3 else 1.3, facing)
+	if not world.captive.is_empty() and (twirl > 0.0 or mode == POUND or rolling or ram > 0.0 or mode == AIR and vel.dot(up) < 0.0): _rescue(pos, 1.0)
 	for c in world.creatures:
 		if not c.alive or c.state == "held":
 			continue
 		var gap: Vector2 = pos - c.pos
-		var reach := 1.5 if twirl > 0.0 else 0.92
+		var reach := (2.7 if combo == 3 else 1.5) if twirl > 0.0 else 0.92
 		if gap.length_squared() > reach * reach:
 			continue
 		if c.kind == "ride":
@@ -1227,7 +1254,7 @@ func _meet(inp: PlayerInput) -> void:
 				continue
 			c.alive = false
 			c.back = INF
-			var worth := 1 if c.kind == "core" else 2 if c.kind == "solar" else 3
+			var worth: int = {"core": 1, "solar": 2, "magnet": 3, "chrono": 4}[c.kind]
 			if power == 0 or worth > power:
 				if power > 0:
 					reserve = maxi(reserve, power)
@@ -1297,7 +1324,7 @@ func _hurt(away: float) -> void:
 	hurt_t = 1.8
 	events.append(&"hurt")
 	if reserve > 0:      # the spare one floats down to you
-		var it := world.spawn(["", "core", "solar", "magnet"][reserve], pos + up * 5.0, facing, false)
+		var it := world.spawn(["", "core", "solar", "magnet", "chrono"][reserve], pos + up * 5.0, facing, false)
 		it.vel = Vector2.ZERO
 		reserve = 0
 	_leave(right() * (away if away != 0.0 else -facing) * 7.0 + up * 9.0)
@@ -1438,7 +1465,7 @@ func _danger() -> void:
 		_leave(Vector2(signf(pos.x - b.pos.x + 0.01) * 5.0, 21.0))
 		hurt_t = maxf(hurt_t, 0.7)
 		events.append(&"stomp")
-	elif b.state == "open":      # its sides are safe while it lies open, just solid
+	elif b.state == "open" or b.state == "rest" and pos.y < b.pos.y + b.r * 0.5:      # its sides are safe while it lies there, just solid
 		var side := signf(pos.x - b.pos.x + 0.001)
 		if mode == GROUND: gs = side * 4.0
 		else: vel.x = side * maxf(absf(vel.x) * 0.4, 3.0)

@@ -16,6 +16,7 @@ var _crowns: Array[Node3D] = []
 var _boss: Node3D
 var _maw: ShaderMaterial
 var _roots: Array[Node3D] = []
+var _gear: Array[Node3D] = []
 var _core: MeshInstance3D
 var _core_mat: ShaderMaterial
 var _plates: Array[Node3D] = []
@@ -437,6 +438,101 @@ static func _briar(i: int, r: float) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
+## What the fight is won with, see Duel: fallen ice, coils, lifelines or stars. The last ones circle him once caught.
+func _make_gear(kind: int) -> Node3D:
+	var n := Node3D.new()
+	add_child(n)
+	match kind:
+		1:
+			var ice := _mesh(Growth.spires(_gear.size() % 5), Vector3(0, -0.6, 0), Growth.ice(), n)
+			ice.scale = Vector3(0.42, 0.40, 0.42)
+			var ring := TorusMesh.new()
+			ring.inner_radius = 0.72; ring.outer_radius = 0.80; ring.rings = 40; ring.ring_segments = 6
+			_mesh(ring, Vector3(0, -0.54, 0), CourseView.glow(Color(0.45, 0.85, 1.0), 2.2), n)
+		2:
+			for k in 4:
+				var t := TorusMesh.new()
+				t.inner_radius = 0.95 - k * 0.14; t.outer_radius = t.inner_radius + 0.16; t.rings = 44; t.ring_segments = 8
+				_mesh(t, Vector3(0, 0.08 + k * 0.10, -0.9), Growth.brass(), n)
+			var orb := SphereMesh.new()
+			orb.radius = 0.34; orb.height = 0.68
+			_mesh(orb, Vector3(0, 0.62, -0.9), Materials.crystal(Color(1.0, 0.78, 0.25), 1.0).duplicate(), n)
+			var ray := CylinderMesh.new()      # the light over the live one
+			ray.top_radius = 0.9; ray.bottom_radius = 0.6; ray.height = 7.0
+			var air := CourseView.glow(Color(1.0, 0.72, 0.22), 1.2)
+			air.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			air.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			air.albedo_color.a = 0.10
+			_mesh(ray, Vector3(0, 3.6, -0.9), air, n).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		3:
+			var heart := SphereMesh.new()
+			heart.radius = 0.42; heart.height = 0.84
+			_mesh(heart, Vector3.ZERO, Materials.crystal(Color(0.62, 1.0, 0.30), 1.6).duplicate(), n)
+			var petal := SphereMesh.new()
+			petal.radius = 0.42; petal.height = 0.24
+			for k in 6:
+				var hinge := Node3D.new()
+				n.add_child(hinge)
+				hinge.rotation.z = k * TAU / 6.0
+				_mesh(petal, Vector3(0, 0.45, 0.16), Growth.life(Color(0.95, 0.34, 0.56), 0.03, 0.6), hinge).scale = Vector3(0.75, 1.0, 1.5)
+			var line := CylinderMesh.new()
+			line.top_radius = 0.07; line.bottom_radius = 0.07; line.height = 1.0; line.radial_segments = 8
+			var l := _mesh(line, Vector3.ZERO, CourseView.glow(Color(0.62, 1.0, 0.30), 1.6))
+			n.set_meta("line", l)
+		_:
+			_mesh(CourseView._star_mesh(0.5, Color(1.0, 0.86, 0.45)), Vector3.ZERO, null, n)
+	return n
+
+func _update_gear(dt: float, hero: Node3D) -> void:
+	var b := w.boss
+	var held: int = b.held if b.kind == 4 and b.state != "dead" else 0
+	var count: int = 0 if b.state == "dead" else b.gear.size()
+	while _gear.size() < count + held: _gear.append(_make_gear(b.kind))
+	for i in _gear.size():
+		var n := _gear[i]
+		n.visible = i < count + held
+		if n.has_meta("line"): (n.get_meta("line") as Node3D).visible = false
+		if not n.visible: continue
+		if i >= count:      # his to throw
+			var a := _clock * 3.4 + (i - count) * TAU / held
+			n.position = hero.global_position + Vector3(cos(a) * 1.0, 0.75 + sin(a * 2.0) * 0.12, sin(a) * 1.0)
+			n.scale = Vector3.ONE * 0.62
+			n.rotate_y(dt * 4.0)
+			continue
+		var g: Dictionary = b.gear[i]
+		n.position = path.to3(g.pos)
+		match int(b.kind):
+			1:
+				n.rotation = Vector3(0, path.yaw(g.pos.x), 0)
+				if g.fly: n.rotate_object_local(Vector3.BACK, -g.dir * PI * 0.5)
+				(n.get_child(1) as Node3D).visible = not g.fly
+				n.scale = Vector3.ONE * (smoothstep(0.0, 0.12, g.t) if g.t < 0.12 else 1.0 - 0.6 * smoothstep(8.0, 9.0, g.t) * float(not g.fly))
+			2:
+				n.rotation.y = path.yaw(g.pos.x)
+				((n.get_child(4) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("glow", 5.0 + 2.0 * sin(_clock * 22.0) if g.on else 0.25)
+				(n.get_child(5) as Node3D).visible = g.on
+				(n.get_child(4) as Node3D).scale = Vector3.ONE * (1.25 if g.on else 0.85)
+			3:
+				var out := 1.0 if b.ripe and not g.cut else 0.0
+				n.rotation.y = path.yaw(g.pos.x)
+				var was: float = n.get_meta("out", 0.0)
+				was = lerpf(was, out, 1.0 - exp(-9.0 * dt))
+				n.set_meta("out", was)
+				for k in range(1, 7): (n.get_child(k) as Node3D).scale = Vector3.ONE * lerpf(0.55, 1.15, was)
+				n.scale = Vector3.ONE * (0.35 if g.cut else 0.85 + 0.25 * was + 0.05 * was * sin(_clock * 9.0))
+				((n.get_child(0) as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("glow", 0.1 if g.cut else 0.5 + 4.0 * was)
+				var line: Node3D = n.get_meta("line")
+				line.visible = not g.cut
+				var from := n.position
+				var to := path.to3(b.pos)
+				var long := from.distance_to(to)
+				if long > 0.1:
+					line.position = (from + to) * 0.5
+					line.basis = Basis(Quaternion(Vector3.UP, (to - from) / long)) * Basis.from_scale(Vector3(1.0 + 0.4 * sin(_clock * 6.0 + i), long, 1.0 + 0.4 * sin(_clock * 6.0 + i)))
+			4:
+				n.rotate_y(dt * (9.0 if g.state == "fly" else 2.6))
+				n.scale = Vector3.ONE * (1.0 if g.state != "lie" or g.t < 3.0 or fmod(_clock * 8.0, 1.0) > 0.4 else 0.6)
+
 ## Thorns that come up through the floor: a glow and a trembling first, then the thing itself.
 func _update_roots() -> void:
 	while _roots.size() < w.roots.size():
@@ -457,7 +553,7 @@ func _update_roots() -> void:
 		(n.get_child(0) as Node3D).position = Vector3(sin(_clock * 70.0) * 0.04 * float(q.t < 0.0), -2.7 + 2.7 * up + 0.25 * float(q.t < 0.0), 0)
 		(n.get_child(1) as Node3D).scale = Vector3.ONE * (0.75 + 0.35 * sin(_clock * 18.0)) * (1.0 if q.t < 0.0 else maxf(1.0 - q.t * 3.0, 0.001))
 
-func update(dt: float, _hero: Node3D) -> void:
+func update(dt: float, hero: Node3D) -> void:
 	_clock += dt
 	for i in _crumbles.size():
 		var t: float = w.crumbles[i].t
@@ -517,6 +613,7 @@ func update(dt: float, _hero: Node3D) -> void:
 		_wall.rotation.y = path.yaw(w.chase.x)
 		_wall.visible = w.watch > w.chase.from and w.watch - w.chase.x < 60.0
 	if not w.boss.is_empty() and w.boss.kind == 3: _update_roots()
+	if not w.boss.is_empty() and w.boss.kind > 0: _update_gear(dt, hero)
 	if _boss:
 		_update_boss(dt)
 

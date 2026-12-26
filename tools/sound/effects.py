@@ -290,6 +290,13 @@ def grow(r):
 def fullmoon(r): return verb(mix((boom(1.0, 105, 34, .07, .34, 2.2), 0, 1.), (_chord(r, (38, 45, 50, 57), 1.1, 2600, .03), 0, .45), *[(ring(hz(m), 1.5, r, BOWL, .45, .5), i * .05, .22) for i, m in enumerate((62, 69, 74))]), "open", .3)
 @fx(-15, 2)
 def smash(r): return verb(mix((boom(1.2, 150, 30, .04, .4, 3.), 0, 1.), (crackle(1.1, r, 240, 500, 6500, .010, [(0, 1), (.2, .6), (1, 0)]), .01, .75), (drive(whoosh(.3, r, [(0, 4200), (1, 500)], [(0, 1), (.3, .6), (1, 0)], .6, "lp"), 2.2), 0, .6), *[(ring(r.uniform(700, 3000), .9, r, GLASS, .7, .3), .02 + i * .05, .09) for i in range(7)]), "open", .3)
+# ---- the third blow, time held back, a Moonling set free
+@fx(-18, 2)
+def nova(r): k = u(r, .97, 1.04); return verb(mix((boom(.7, 170*k, 46, .03, .2, 2.6), 0, 1.), (whoosh(.5, r, [(0, 900), (.15, 8200*k), (1, 1500)], [(0, 0), (.06, 1), (1, 0)], .8), 0, .9), *[(ring(hz(m)*k, 1.1, r, GLASS, .5, .4), .03 + i * .03, .26) for i, m in enumerate((69, 76, 81, 88))]), "plate", .26)
+@fx(-19)
+def timehold(r): n = S(1.5); t = T(n); f = 520 * np.exp(-t * 1.5) + 70; return verb(mix((pan((sine(f, n) + .3*sine(f*2, n)) * np.exp(-t * 2.2), 0) * fade(n, .01), 0, .55), *[(ring(hz(m), .5, r, GLASS, .5, .3), .05 + .10 * i * (1 + i * .22), .30 * .86 ** i) for i, m in enumerate((86, 81, 86, 81, 86, 81))], (whoosh(1.2, r, [(0, 6000), (1, 260)], [(0, 0), (.08, 1), (1, 0)], .7), 0, .6)), "hall", .32)
+@fx(-19)
+def rescue(r): return verb(mix(*[(ring(hz(m), 1.3, r, GLASS, .5, .5), i * .085, .32) for i, m in enumerate((74, 78, 81, 86, 90))], (crackle(.35, r, 160, 1200, 9000, .006, [(0, 1), (1, 0)]), 0, .4), (whoosh(.6, r, [(0, 1800), (1, 8000)], [(0, 0), (.5, 1), (1, 0)], 1.), .1, .3)), "hall", .28)
 def make(job):
     name, take = job; f, lufs, takes = F[name]; rng = np.random.default_rng(zlib.crc32(f"{name}{take}".encode())); x = trim(balance(hp(f(rng), 28))); x = np.pad(x, ((0, 0), (0, max(0, S(.08) - x.shape[-1]))))
     x = x / np.abs(x).max(); x = limit(x * 10 ** ((lufs + 3 - loudness(x)) / 20), .93); save(x, f"sfx/{name}{'_%d' % (take + 1) if takes > 1 else ''}.ogg", 7); return report(f"{name} {take + 1}", x)

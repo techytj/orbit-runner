@@ -252,7 +252,8 @@ func fresh(before: int) -> void:
 const POWERS := [["", "", Color.WHITE],
 	["Star core", "You are bigger, can take one hit, and smash bricks with your head", Color(0.42, 0.76, 1.0)],
 	["Solar", "Press %s to throw fire. You can still take one hit and smash bricks", Color(1.0, 0.52, 0.20)],
-	["Magnet", "Jump up to dark iron and walk along it upside down. You can take one hit", Color(0.80, 0.45, 1.0)]]
+	["Magnet", "Jump up to dark iron and walk along it upside down. You can take one hit", Color(0.80, 0.45, 1.0)],
+	["Time Core", "Press %s to hold time back for a moment, for everything but you", Color(1.0, 0.86, 0.42)]]
 
 func _make_card() -> void:
 	_card = PanelContainer.new()
@@ -324,7 +325,7 @@ func _lessons(p: PlayerSim) -> void:
 	_lesson_text[0].text = "LESSON %d OF %d" % [all.find(l) + 1, all.size()]
 	_lesson_text[1].text = "✓  %s" % l.title if done else l.title
 	_lesson_text[1].add_theme_color_override("font_color", Color(0.60, 1.0, 0.80) if done else Color.WHITE)
-	_lesson_text[2].text = "Well done! Carry on through the veil" if done else (l.pad if pad else l.keys) + ("     %d of %d" % [l.count, l.need] if l.need > 1 else "")
+	_lesson_text[2].text = "Well done! Carry on through the veil" if done else (Pads.say(l.pad) if pad else l.keys) + ("     %d of %d" % [l.count, l.need] if l.need > 1 else "")
 	if l.what == "jump3" and not done:      # say how far along he is
 		var at := 0
 		if p.mode == PlayerSim.AIR or p._since_land < PlayerSim.TRIPLE_WINDOW: at = p.jump_count + 1 if absf(p.vel.x) > 6.0 else 0
@@ -337,15 +338,24 @@ func _tell(kind: int, title: String, words: String) -> void:
 	(_card_orb.material as ShaderMaterial).set_shader_parameter("tint", POWERS[kind][2])
 	_card_t = 0.0
 
+func _hold(p: PlayerSim) -> String:
+	if p.world.slow > 0.0: return "time is holding its breath"
+	if p.world.slow_wait > 0.0: return "ready in %d" % ceili(p.world.slow_wait)
+	return "%s to hold time back" % (Pads.named("strike") if pad else "J")
+
+## A Moonling is free: which of how many.
+func freed(n: int, of: int, where: String) -> void:
+	_tell(1, "Moonling set free", "%d of %d in %s. %s" % [n, of, where, "They are all home, and have left you a life" if n == of else "You can meet them on the square"])
+
 func _powers(p: PlayerSim) -> void:
 	if p.power != _power and p.power > 0:
 		var words: String = POWERS[p.power][1]
-		_tell(p.power, POWERS[p.power][0], words % ("X" if pad else "J") if "%s" in words else words)
+		_tell(p.power, POWERS[p.power][0], words % (Pads.named("strike") if pad else "J") if "%s" in words else words)
 	elif p.reserve > _spare:
 		_tell(p.reserve, "Spare %s" % (POWERS[p.reserve][0] as String).to_lower(), "Kept safe. It floats down to you the next time you are hit")
 	_power = p.power
 	_spare = p.reserve
-	_chip.text = "" if p.power == 0 else "● %s   %s" % [POWERS[p.power][0], ["takes one hit", "%s to throw fire" % ("X" if pad else "J"), "walks on iron ceilings"][p.power - 1]]
+	_chip.text = "" if p.power == 0 else "● %s   %s" % [POWERS[p.power][0], ["takes one hit", "%s to throw fire" % (Pads.named("strike") if pad else "J"), "walks on iron ceilings", _hold(p)][p.power - 1]]
 	_chip.add_theme_color_override("font_color", POWERS[p.power][2])
 
 func _button(text: String, act: Callable) -> Button:
@@ -376,6 +386,13 @@ func _box() -> VBoxContainer:
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.grow_vertical = Control.GROW_DIRECTION_BOTH
 	return box
+
+var _pad_box: VBoxContainer
+var _pad_button: Button
+var _wanted: Button       # waiting to hear which button this move should have
+var _wanted_t := 0.0
+var _got := -1
+var _pause_down := false
 
 func _make_pause() -> void:
 	_pause = ColorRect.new()
@@ -408,18 +425,39 @@ func _make_pause() -> void:
 	_ask_note = _label(32, Control.PRESET_CENTER, Vector2(0, 66), HORIZONTAL_ALIGNMENT_CENTER, _pause, 600)
 	_ask_note.text = "New here? A short lesson teaches every move"
 	_set_box = _box()
-	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []], ["fps", "Show FPS", ["Off", "On"]], ["rumble", "Controller vibration", ["Off", "On"]]]:
+	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []], ["fps", "Show FPS", ["Off", "On"]]]:
 		var b := _button("", func() -> void: pass)
 		b.set_meta("row", row)
 		b.pressed.connect(func() -> void: _turn(b, 1, true))
 		_set_box.add_child(b)
 		_name(b)
+	_pad_button = _button("Controller", func() -> void: _show(_pad_box))
+	_set_box.add_child(_pad_button)
 	news = Updates.new()
 	add_child(news)
 	_news = _button(news.text, news.press)
 	_set_box.add_child(_news)
 	_set_box.add_child(_button("Back", func() -> void: _show(_home())))
 	_set_box.hide()
+	_pad_box = _box()
+	_pad_box.add_theme_constant_override("separation", 10)
+	for m: Array in Pads.MOVES:
+		var b := _button("", func() -> void: pass)
+		b.set_meta("move", m)
+		b.pressed.connect(func() -> void: _listen(b))
+		_pad_box.add_child(b)
+	for row: Array in [["hand", "Move with", ["Left stick", "Right stick"]], ["stick", "Stick response", ["Quick", "Standard", "Steady"]], ["rumble", "Controller vibration", ["Off", "On"]]]:
+		var b := _button("", func() -> void: pass)
+		b.set_meta("row", row)
+		b.pressed.connect(func() -> void: _turn(b, 1, true))
+		_pad_box.add_child(b)
+	_pad_box.add_child(_button("Standard controls", func() -> void:
+		Pads.reset()
+		_kept()))
+	_pad_box.add_child(_button("Back", back))
+	for b: Button in _pad_box.get_children(): b.custom_minimum_size.y = 60
+	_relabel()
+	_pad_box.hide()
 	_foot = Label.new()
 	_foot.add_theme_font_override("font", font(500))
 	_foot.add_theme_font_size_override("font_size", 22)
@@ -430,6 +468,26 @@ func _make_pause() -> void:
 	_foot.offset_top = -80.0
 	_foot.offset_bottom = -44.0
 	_pause.hide()
+
+## The next button pressed is the one for this move.
+func _listen(b: Button) -> void:
+	_wanted = b
+	_wanted_t = 6.0
+	_got = -1
+	_relabel()
+
+func _relabel() -> void:
+	for b: Button in _pad_box.get_children():
+		if b.has_meta("row"): _name(b)
+		elif b.has_meta("move"):
+			var m: Array = b.get_meta("move")
+			b.text = "%s     %s" % [m[1], "Press a button" if b == _wanted else Pads.named(m[0])]
+
+func _kept() -> void:
+	_wanted = null
+	_relabel()
+	Save.store()
+	changed.emit()
 
 func _name(b: Button) -> void:
 	var row: Array = b.get_meta("row")
@@ -448,7 +506,8 @@ func _turn(b: Button, by: int, wrap: bool) -> void:
 	changed.emit()
 
 func _show(box: VBoxContainer) -> void:
-	for b in [_main_box, _set_box, _play_box, _ask_box]:
+	_wanted = null
+	for b in [_main_box, _set_box, _pad_box, _play_box, _ask_box]:
 		b.visible = b == box
 	_ask_note.visible = box == _ask_box
 	(box.get_child(0) as Button).grab_focus()
@@ -456,6 +515,10 @@ func _show(box: VBoxContainer) -> void:
 ## The menu that settings goes back to.
 func _home() -> VBoxContainer:
 	return _play_box if waiting else _main_box
+
+## In the settings, or a page of them.
+func _deep() -> bool:
+	return _set_box.visible or _pad_box.visible
 
 func _play(sure := false) -> void:
 	if not sure and Save.data.tutorial == 0 and Save.data.levels.is_empty():
@@ -483,9 +546,13 @@ func back() -> void:
 		tick.emit(&"menu_back")
 		_show(_play_box)
 		return
-	if waiting and not _set_box.visible:
+	if waiting and not _deep():
 		return
 	tick.emit(&"menu_back")
+	if _pad_box.visible:
+		_show(_set_box)
+		_pad_button.grab_focus()
+		return
 	if _set_box.visible:
 		_show(_home())
 		(_home().get_child(2 if waiting else 5) as Button).grab_focus()
@@ -555,6 +622,18 @@ func _input(e: InputEvent) -> void:
 		pad = false
 	if busy:
 		return
+	if _wanted and _pause.visible:      # all that matters now is which button it is
+		var code := Pads.heard(e)
+		if code >= 0 and _got < 0: _got = code
+		elif _got >= 0 and Pads.let_go(e, _got):      # taken as it comes up, so nothing is held when the buttons change
+			Pads.give(_wanted.get_meta("move")[0], _got)
+			tick.emit(&"menu_pick")
+			_kept()
+		elif e is InputEventKey and e.pressed and not e.is_echo() and e.physical_keycode == KEY_ESCAPE:
+			_wanted = null
+			_relabel()
+		get_viewport().set_input_as_handled()
+		return
 	if _pause.visible:
 		if e.is_action_pressed("ui_cancel"):      # B or Esc
 			back()
@@ -567,7 +646,10 @@ func _input(e: InputEvent) -> void:
 					_tap = {"ui_up": Vector2i.UP, "ui_down": Vector2i.DOWN, "ui_left": Vector2i.LEFT, "ui_right": Vector2i.RIGHT}[a]
 				get_viewport().set_input_as_handled()
 				return
-	if e.is_action_pressed("pause") and not waiting:
+	if not e.is_action("pause"): return
+	var fresh := e.is_action_pressed("pause") and not _pause_down      # a trigger sends many readings on its way down
+	_pause_down = e.is_action_pressed("pause", true)
+	if fresh and not waiting and not (_pause.visible and e.is_action("ui_accept")):
 		tick.emit(&"menu_back" if _pause.visible else &"menu_pick")
 		toggle_pause()
 		get_viewport().set_input_as_handled()
@@ -628,12 +710,18 @@ func _process(dt: float) -> void:
 	_wait_t += dt
 	if _pause.visible:
 		if not waiting: Mixer.muffle(0.75, dt)      # the world goes on behind a door
-		else: _pause.color.a = move_toward(_pause.color.a, 0.72 if _set_box.visible else 0.0, dt * 4.0)
+		else: _pause.color.a = move_toward(_pause.color.a, 0.72 if _deep() else 0.0, dt * 4.0)
 		if _news.text != news.text: _news.text = news.text
-		_foot.text = ("A  Choose" if pad else "Enter  Choose") + ("" if _play_box.visible else "      B  Back" if pad else "      Esc  Back") + ("      ‹ ›  Change" if _set_box.visible else "")
-		_steer(dt)
+		if _wanted:
+			_wanted_t -= dt
+			if _wanted_t <= 0.0:
+				_wanted = null
+				_relabel()
+		var lit := get_viewport().gui_get_focus_owner()
+		_foot.text = "Press the button you want for this     Any button already in use swaps over     Esc  Cancel" if _wanted else ("A  Choose" if pad else "Enter  Choose") + ("" if _play_box.visible else "      B  Back" if pad else "      Esc  Back") + ("      ‹ ›  Change" if lit and lit.has_meta("row") else "")
+		if not _wanted: _steer(dt)
 	if _intro.visible:
-		_logo.visible = not _set_box.visible
+		_logo.visible = not _deep()
 		_under.visible = _logo.visible
 		var at := Curtain.logo_box(_intro.size)
 		_logo.position = at.position
@@ -694,8 +782,8 @@ func update(p: PlayerSim, secs: float) -> void:
 	_time.text = "" if in_hub else clock(secs)
 	_where.text = where
 	var riding := not p.ride.is_empty()
-	_help.text = ("A Jump, again in the air     X Charge     B or RB Gallop     Down + A Hop off" if pad else "Space Jump, again in the air     J Charge     K or Shift Gallop     ↓ + Space Hop off") if riding \
-		else "A Jump / Glide     X Strike / Carry, hold for Comet Fist     B or RB Run / Dash     RT Orbit, hold for Little Moon     Down Roll / Slam / Enter     Menu Pause" if pad \
+	_help.text = (Pads.say("{jump} Jump, again in the air     {strike} Charge     {dash} Gallop     Down + {jump} Hop off") if pad else "Space Jump, again in the air     J Charge     K or Shift Gallop     ↓ + Space Hop off") if riding \
+		else Pads.say("{jump} Jump / Glide     {strike} Strike / Carry, hold for Comet Fist     {dash} Run / Dash     {orbit} Orbit, hold for Little Moon     Down Roll / Slam / Enter     {pause} Pause") if pad \
 		else "←→ or A D Run     Space Jump / Glide     J Strike / Carry, hold for Comet Fist     K or Shift Run / Dash     L Orbit, hold for Little Moon     ↓ or S Roll / Slam / Enter     Esc Pause"
 	# the controls strip bows out once you're under way
 	_help.modulate.a = 0.75 * (1.0 if in_hub or riding else 1.0 - smoothstep(20.0, 24.0, secs))
@@ -727,6 +815,7 @@ func update(p: PlayerSim, secs: float) -> void:
 			elif not g.span: _hint.text = "Locked. Something nearby opens it"
 			break
 	var b := p.world.boss
+	if _hint.text == "" and not b.is_empty(): _hint.text = Duel.hint(b)
 	_boss.visible = not b.is_empty() and not b.state in ["sleep", "dead"]
 	if _boss.visible:
 		_boss_name.text = String(b.name).to_upper()

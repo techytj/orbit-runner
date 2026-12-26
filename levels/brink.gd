@@ -63,7 +63,7 @@ static func echo() -> WorldSim:
 	c.door(Vector2(84, 0), Vector2(1.6, 5.0), "b", 3); c.checkpoint(Vector2(89, 0))
 	# the ring: a lever at each end, three times across, with himself always coming the other way
 	c.hall(Vector2(86, 0), Vector2(44, 17), "stone"); c.lever(Vector2(94, 0), "c", 2, 1); c.span(Vector2(100, 4.6), 3.4, "c"); c.span(Vector2(107, 7.0), 3.4, "c"); c.block(Vector2(114, 7.6), Vector2(9, 1.4)); c.key(Vector2(120, 9.0), "d")
-	c.stamper(Vector2(104, 14.0), 5.6, 2.6); c.block(Vector2(100, 0), Vector2(1.8, 2.2)); c.block(Vector2(110, 0), Vector2(1.8, 2.2)); c.key(Vector2(90, 9.6), "d"); c.platform(Vector2(88, 9.6), 4.4); c.platform(Vector2(94, 7.0), 3.4); c.hazard_move(Vector2(106, 0.9), Vector2(106, 4.6), 1.9)
+	c.stamper(Vector2(105, 14.0), 13.8, 2.6); c.block(Vector2(100, 0), Vector2(1.8, 2.2)); c.block(Vector2(110, 0), Vector2(1.8, 2.2)); c.key(Vector2(90, 9.6), "d"); c.platform(Vector2(88, 9.6), 4.4); c.platform(Vector2(94, 7.0), 3.4); c.hazard_move(Vector2(107.8, 0.9), Vector2(107.8, 4.6), 1.9)
 	c.door(Vector2(126, 0), Vector2(1.6, 17), "d", 2); c.medal(Vector2(112, 14.4), Vector2(89, 0)); c.medal(Vector2(118, 3.0), Vector2(89, 0))
 	c.dust_line(Vector2(12, 0.9), Vector2(40, 0.9), 12); c.dust_line(Vector2(34, 8.4), Vector2(18, 8.4), 8); c.dust_line(Vector2(88, 0.9), Vector2(124, 0.9), 12); Halo.rings(c, [27, 14.6, 62, 20, 70, 17, 62, 10, 78, 8, 92, 12.4, 118.6, 11.4])
 	c.checkpoint(Vector2(134, 0))

@@ -78,8 +78,10 @@ static func build(i: int) -> WorldSim:
 		_: w = Brink.build(i % PER)
 	w.theme = THEMES[i]
 	Tidy.stars(w)
+	Tidy.stampers(w)
 	Bounds.close(w)
 	w.trail = Trail.of(i)
+	Tidy.captive(w, i)
 	if not w.swell.is_empty(): w.pull = w.swell.low      # as it is at the first moment
 	return w
 
@@ -144,6 +146,7 @@ static func make_hub(which: int, unlocked: int, secret := false, onward := false
 	if not last: c.w.portals.append({pos = Vector2(156.0, 0.45), level = WAY + which + 1, open = onward})
 	c.w.portals.append({pos = Vector2(-4.0, 0.45), level = MAP, open = true})
 	c.bend(20, 120, -40 if which % 2 else 40)
+	c.w.guests = Save.moonlings(which)
 	c.w.kill_y = -14.0
 	c.w.theme = ["dawn", "comet", "sun", "grove", "brink"][which]
 	c.w.name = NAMES[which]

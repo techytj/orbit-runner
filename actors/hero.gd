@@ -58,8 +58,8 @@ var _suit: Array = []       # [material, own colour, which part]
 var aura: Aura
 var _change := 9.0          # seconds since a power-up took hold
 ## The hood and suit he wears with each power, and how much they shine.
-const WEAR := {hood = [Color.WHITE, Color(0.62, 0.76, 0.92), Color(0.62, 0.05, 0.01), Color(0.09, 0.07, 0.13)],
-	suit = [Color.WHITE, Color(0.02, 0.20, 0.72), Color(0.07, 0.035, 0.03), Color(0.25, 0.04, 0.50)]}
+const WEAR := {hood = [Color.WHITE, Color(0.62, 0.76, 0.92), Color(0.62, 0.05, 0.01), Color(0.09, 0.07, 0.13), Color(0.95, 0.72, 0.30)],
+	suit = [Color.WHITE, Color(0.02, 0.20, 0.72), Color(0.07, 0.035, 0.03), Color(0.25, 0.04, 0.50), Color(0.34, 0.15, 0.03)]}
 
 var _phase_t := 0.0
 var _stroke := 0.0           # 1 just after a pull, back to 0
@@ -412,7 +412,7 @@ func update(f: float, dt: float) -> void:
 	else:
 		_spin = lerpf(_spin - TAU * roundf(_spin / TAU), 0.0, 1.0 - exp(-14.0 * dt))
 	_flip = move_toward(_flip, 0.0, 13.0 * dt) if not ground else 0.0
-	var yaw_spin := (1.0 - p.twirl / 0.32) * TAU * 2.0 if p.twirl > 0.0 else 0.0
+	var yaw_spin: float = (1.0 - p.twirl / 0.32) * TAU * ([2.0, -2.0, 3.0][clampi(p.combo - 1, 0, 2)]) if p.twirl > 0.0 else 0.0
 	var rot := Basis(Vector3.UP, yaw_spin) * Basis(Vector3.BACK, _spin)
 	if s == "gone": rot = Basis(Vector3.BACK, p.dead_t * 15.0) * Basis(Vector3.RIGHT, -0.35)
 	# small until powered up; growing and shrinking pops between sizes
@@ -430,7 +430,7 @@ func update(f: float, dt: float) -> void:
 		var wear: Color = s2[1] if p.power == 0 else WEAR[s2[2]][p.power]
 		m.albedo_color = m.albedo_color.lerp(wear, 1.0 - exp(-10.0 * dt))
 		m.emission = Aura.TINT[p.power]
-		var shine: float = [0.0, 0.05, 0.10, 0.07][p.power] * (1.0 + 0.25 * sin(_phase_t * 5.0)) + 2.4 * maxf(1.0 - _change / 0.45, 0.0)
+		var shine: float = [0.0, 0.05, 0.10, 0.07, 0.06][p.power] * (1.0 + 0.25 * sin(_phase_t * 5.0)) + 2.4 * maxf(1.0 - _change / 0.45, 0.0)
 		m.emission_energy_multiplier = lerpf(m.emission_energy_multiplier, shine, 1.0 - exp(-16.0 * dt))
 	_phase_t += dt
 	_stroke = move_toward(_stroke, 0.0, dt * 2.6)
@@ -440,6 +440,7 @@ func update(f: float, dt: float) -> void:
 	_light.omni_range = 4.5 if p.power == 0 else 6.5
 	aura.scale = Vector3.ONE * maxf(shown, 0.02)
 	aura.position = Vector3(0, (shown - 1.0) * PlayerSim.R + 0.1, 0)
+	aura.slowed = p.world.slow > 0.0
 	aura.update(p.power, not p.burst and p.dead_t <= 0.0 and p.mode != PlayerSim.WARP, balled, dt)
 	_light.light_energy = (1.1 if p.power == 0 else 1.3) + 6.0 * maxf(1.0 - _change / 0.5, 0.0) + (6.0 * smoothstep(0.06, 0.21, p.dead_t) if not p.burst else -1.1) + 9.0 * (1.0 - _born)
 	_model.visible = not p.burst and (p.hurt_t <= 0.0 or _born < 1.0 or fmod(p.hurt_t, 0.14) < 0.09)

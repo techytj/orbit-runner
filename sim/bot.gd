@@ -170,18 +170,107 @@ func _fight(p: PlayerSim, i: PlayerInput) -> PlayerInput:
 				if p.pos.x + _way * 7.0 < b.x0 or p.pos.x + _way * 7.0 > b.x1: _way = -_way
 			i.x = _way
 			i.dash = p.gs * i.x > 5.0
+	if b.kind > 0 and b.state != "hit": _answer(p, i, b, gap)
 	for v in p.world.waves:
 		var d: float = (p.pos.x - v.pos.x) * v.dir
 		if d > 0.0 and d < 3.2 and p.mode == PlayerSim.GROUND and _hold <= 0.0 and not p._was.jump:
 			_hold = 0.3
+		if b.kind > 0 and d > 0.0 and d < 9.0 and p.mode == PlayerSim.GROUND:      # let it come to him
+			i.x = 0.0
+			i.dash = false
 	if b.state == "inhale":      # lean out against it
 		i.x = -signf(gap) if absf(gap) > 0.3 else 1.0
-	for r in p.world.roots:      # off the glowing places, and over whatever is up
-		if r.t < 0.35 and absf(r.x - p.pos.x) < 1.5 and b.state != "open": i.x = signf(p.pos.x - r.x + 0.01)
-	for q in p.world.bolts:
-		if absf(q.pos.x - p.pos.x) < 1.6 and q.vel.y < 0.0 and q.pos.y > p.pos.y: i.x = signf(p.pos.x - q.pos.x + 0.01)
+	if p.mode == PlayerSim.GROUND and b.state != "open": _sidestep(p, i, b)
+	if p.mode == PlayerSim.AIR and p.vel.y < 4.0:      # and not down onto a thorn
+		var land := clampf((p.pos.y - b.floor) / 14.0, 0.0, 0.4)
+		for r in p.world.roots:
+			if r.t + land > -0.15 and r.t < 0.85 and absf(r.x - p.pos.x - p.vel.x * land * 0.5) < 1.5: i.x = signf(p.pos.x + p.vel.x * land * 0.5 - r.x + 0.01)
+	if b.state == "rest" and absf(gap) < (3.0 if p.mode == PlayerSim.GROUND else 4.4) and i.x * gap > 0.0:      # spikes: no way over it
+		i.x = 0.0 if p.mode == PlayerSim.GROUND else -signf(gap)
+		i.dash = false
+	if b.kind > 0 and p.mode != PlayerSim.GROUND and not p._was.dash: i.dash = false      # no sudden rush in the air
 	i.jump = _hold > 0.0
 	return i
+
+## What it takes for each of the others, see Duel. Leaves dodging the drop itself to _fight.
+func _answer(p: PlayerSim, i: PlayerInput, b: Dictionary, gap: float) -> void:
+	var under: bool = b.state in ["warn", "slam"] and absf(gap) < 5.0
+	var ground := p.mode == PlayerSim.GROUND
+	match int(b.kind):
+		1:
+			if b.state != "rest": return
+			var best := {}
+			for g in b.gear:      # one on his side of it
+				if g.fly or signf(p.pos.x - b.pos.x) != signf(g.pos.x - b.pos.x): continue
+				if best.is_empty() or absf(g.pos.x - p.pos.x) < absf(best.pos.x - p.pos.x): best = g
+			if best.is_empty(): return
+			var way := signf(b.pos.x - best.pos.x)
+			var spot: float = best.pos.x - way * 1.1
+			i.x = signf(spot - p.pos.x) if absf(spot - p.pos.x) > 0.35 else 0.0
+			i.dash = absf(spot - p.pos.x) > 5.0
+			if (best.pos.x - p.pos.x) * way > 0.4 and absf(best.pos.x - p.pos.x) < 1.6 and p.pos.y < best.pos.y + 1.0: i.strike = not p._was.strike
+		2:
+			if b.state != "hover": return
+			for g in b.gear:
+				if g.on:
+					i.x = clampf((g.pos.x - p.pos.x) * 0.6, -1.0, 1.0) if absf(g.pos.x - p.pos.x) > 0.3 else 0.0
+					i.dash = absf(g.pos.x - p.pos.x) > 4.0
+		3:
+			if under or not b.ripe: return
+			var near := {}
+			for g in b.gear:
+				if not g.cut and (near.is_empty() or absf(g.pos.x - p.pos.x) < absf(near.pos.x - p.pos.x)): near = g
+			if near.is_empty(): return
+			var d: float = near.pos.x - p.pos.x
+			i.x = signf(d) if absf(d) > 0.5 else 0.0
+			i.dash = absf(d) > 4.0
+			if ground and near.pos.y > b.floor + 2.0 and absf(d) < 2.4 and _hold <= 0.0 and not p._was.jump: _hold = 0.4
+			if p.pos.distance_to(near.pos) < 1.8: i.strike = not p._was.strike
+		4:
+			if b.state == "inhale":
+				if b.held > 0 and b.t > 0.2: i.strike = not p._was.strike
+				return
+			if under or b.held >= 3: return
+			var star := {}
+			for g in b.gear:
+				if g.state != "fly" and (star.is_empty() or absf(g.pos.x - p.pos.x) < absf(star.pos.x - p.pos.x)): star = g
+			if star.is_empty(): return
+			i.x = signf(star.pos.x - p.pos.x) if absf(star.pos.x - p.pos.x) > 0.4 else 0.0
+			i.dash = absf(star.pos.x - p.pos.x) > 5.0
+
+## The way he meant to go, or the nearest to it that nothing hits in the next half second.
+func _sidestep(p: PlayerSim, i: PlayerInput, b: Dictionary) -> void:
+	var best := i.x
+	var long := -1.0
+	for x: float in [i.x, 0.0, 1.0, -1.0]:
+		var free := _free(p, x, b, i.dash and x == i.x)
+		if free > long + 0.001: long = free; best = x
+		if free >= 0.6: break
+	if best != i.x:
+		i.x = best
+		i.dash = false
+
+func _free(p: PlayerSim, x: float, b: Dictionary, fast := false) -> float:
+	var at := p.pos.x
+	var v := p.gs
+	var fall: float = b.vy if b.state == "slam" else 0.0
+	var y: float = b.pos.y
+	const H := 0.03
+	for n in 20:
+		var t := n * H
+		v = move_toward(v, x * (PlayerSim.RUN_TOP if fast else PlayerSim.WALK_TOP), 90.0 * H)
+		at = clampf(at + v * H, b.x0 + 0.5, b.x1 - 0.5)
+		for q in p.world.bolts:
+			var s: float = maxf(t - maxf(q.wait - q.t, 0.0), 0.0)
+			var c: Vector2 = q.pos + q.vel * s - Vector2(0, 17.0 * s * s)
+			if absf(c.x - at) < 1.05 and absf(c.y - p.pos.y) < 1.2: return t
+		for r in p.world.roots:
+			if r.t + t > 0.0 and r.t + t < 0.88 and absf(r.x - at) < 1.05: return t
+		if b.state == "slam" or b.state == "warn" and b.t + t > 0.6:
+			fall -= 130.0 * H
+			y += fall * H
+			if absf(b.pos.x - at) < 2.6 and y < p.pos.y + 2.6: return t
+	return 0.6
 
 ## At the edge of a drop whose sideways lift is still too far off to jump to.
 func _lift_away(p: PlayerSim) -> bool:

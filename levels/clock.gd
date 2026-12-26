@@ -82,7 +82,8 @@ static func loom() -> WorldSim:
 	c.nook_steps(Vector2(-32.6, 0))
 	c.flat(33)
 	c.checkpoint(Vector2(-10, 0))
-	c.sign_at(Vector2(-12, 5.6), "The levers turn gravity over")
+	c.row(Vector2(-6, 3.0), "?T?")
+	c.sign_at(Vector2(-12, 8.4), "The levers turn gravity over")
 	const W := 66.0
 	c.block(Vector2(-1.4, 5.0), Vector2(1.4, 44.6)); c.block(Vector2(W, 0), Vector2(1.4, 31.4)); c.block(Vector2(W, 38.0), Vector2(1.4, 11.6))
 	c.block(Vector2(-1.0, -7), Vector2(W + 2.4, 7)); c.ceiling(Vector2(0, 48.2), Vector2(W, 1.4))
@@ -126,7 +127,8 @@ static func engine() -> WorldSim:
 	c.w.start = Vector2(-20, 40.5)
 	c.flat(34)
 	c.checkpoint(Vector2(-10, 40))
-	c.sign_at(Vector2(-12, 45.6), "Belts carry you. Stampers keep time. Work inwards")
+	c.row(Vector2(-6, 43.0), "?T?")
+	c.sign_at(Vector2(-12, 48.4), "Belts carry you. Stampers keep time. Work inwards")
 	c.hall(Vector2(0, -1.4), Vector2(86, 26), "metal"); c.hall(Vector2(0, 24.6), Vector2(86, 26.4), "metal")
 	# the outer turn: along the top
 	c.block(Vector2(0, 33), Vector2(10, 7)); c.block(Vector2(0, 49.6), Vector2(86, 1.4)); c.block(Vector2(84.6, 0), Vector2(1.4, 49.6)); c.block(Vector2(0, -1.4), Vector2(86, 1.4)); c.block(Vector2(-1.4, 0), Vector2(1.4, 33))
@@ -173,7 +175,8 @@ static func balance() -> WorldSim:
 	c.nook_full(Vector2(-32.6, 0))
 	c.flat(100)
 	c.checkpoint(Vector2(-8, 0))
-	c.sign_at(Vector2(-10, 5.6), "One pan sinks, the other climbs. Bring back both weights")
+	c.row(Vector2(-5, 3.0), "?T?")
+	c.sign_at(Vector2(-10, 8.4), "One pan sinks, the other climbs. Bring back both weights")
 	c.dust_line(Vector2(-28, 0.9), Vector2(0, 0.9), 10)
 	# up the middle: from the sinking pan to the climbing one, and off it before it drops
 	c.scales(Vector2(26, 2.8), Vector2(34, 2.8), 2.4, 4.0); c.block(Vector2(13, 5.0), Vector2(7, 1.4)); c.block(Vector2(40, 5.0), Vector2(7, 1.4))
@@ -205,7 +208,8 @@ static func orrery() -> WorldSim:
 	c.open_start(Vector2(-22, 0))
 	c.flat(28)
 	c.checkpoint(Vector2(0, 0))
-	c.sign_at(Vector2(-2, 5.6), "The planets come to you. Three moons to gather")
+	c.row(Vector2(3, 3.0), "?T?")
+	c.sign_at(Vector2(-2, 8.4), "The planets come to you. Three moons to gather")
 	for i in 2: c.wanderer(o, 3.0, 5.4, Vector2(32, 32), 44.0, 0.5 + i * 0.5)
 	c.wanderer(o, 2.6, 5.0, Vector2(32, 32), 44.0, 0.25); c.wanderer(o, 2.6, 5.0, Vector2(32, 32), 44.0, 0.75)
 	for i in 3: c.wanderer(o, 2.3, 4.8, Vector2(21, 21), -30.0, i / 3.0)
@@ -247,7 +251,7 @@ static func regulator() -> WorldSim:
 				c.block(Vector2(139, -1.6), Vector2(22, 1.6)); c.door(Vector2(142, 0), Vector2(1.4, 16), id); c.checkpoint(Vector2(147, 0)); c.medal(Vector2(103, 9.4)); c.medal(Vector2(130, 12.4), Vector2(115.4, 13.2)); c.dust_line(Vector2(94, 9), Vector2(137, 7), 16, 1.4)
 			2:      # through the escapement
 				for i in 3: c.gear(Vector2(169 + i * 11.0, -3.6 + i * 0.6), 4.4, -4.0 if i % 2 == 0 else 5.0)
-				for i in 2: c.stamper(Vector2(174.5 + i * 11.0, 9.4), 7.6, 1.8, i * 0.9)
+				for i in 2: c.stamper(Vector2(174.5 + i * 11.0, 9.4), 11.6, 1.8, i * 0.9, 2.0)
 				c.block(Vector2(199, -1.6), Vector2(16, 1.6)); c.door(Vector2(202, 0), Vector2(1.4, 16), id); c.medal(Vector2(180, 6.6), Vector2(154, 0)); c.dust_line(Vector2(164, 3), Vector2(198, 4), 14)
 	c.checkpoint(Vector2(209, 0)); Halo.rings(c, [-20, 3.4, 10, 5, 80, 10.4, 90, 10.4, 154, 4, 210, 5, 240, 7])
 	c.land(Vector2(215, 0), 16.0); c.flat(24); c.row(Vector2(224, 3.0), "bPb")

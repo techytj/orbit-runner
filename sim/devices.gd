@@ -7,6 +7,7 @@ extends RefCounted
 const PRESS_FALL := 0.16
 const PRESS_HOLD := 0.55
 const PRESS_WARN := 0.55
+const POLE := 0.34           # half as wide as a stamper's pole
 const LEFT := 1.6            # seconds a raft waits for him before it goes home
 
 # ---------------------------------------------------------------- the world's side
@@ -89,6 +90,11 @@ static func movers(w: WorldSim, dt: float) -> void:
 	place(w, dt)
 	for m in w.movers: m.ridden = false
 
+## While time is held back, whatever carries him carries him that much slower.
+static func ease(w: WorldSim, rate: float) -> void:
+	for m in w.movers: w.terrain.chains[m.chain].vel *= rate
+	for o in w.orbiters: w.terrain.chains[w.planets[o.planet].chain].vel *= rate
+
 static func place(w: WorldSim, dt: float) -> void:
 	for m in w.movers:
 		var c := w.terrain.chains[m.chain]
@@ -139,6 +145,45 @@ static func press(w: WorldSim, q: Dictionary) -> Vector2:
 	if t < PRESS_HOLD: return Vector2(q.drop, 1.0)
 	t -= PRESS_HOLD
 	return Vector2(q.drop * (1.0 - smoothstep(0.0, 1.0, t / (q.secs - wait - PRESS_FALL - PRESS_HOLD))), 0.0)
+
+## A stamper is solid. Only its face coming down on him does any harm; its sides just stop him. True if he was squashed.
+static func _pressed(p: PlayerSim, q: Dictionary, dt: float) -> bool:
+	var w := p.world
+	const R := PlayerSim.R
+	var box := press_box(w, q)
+	var side := signf(p.pos.x - q.pos.x + 0.001)
+	if p.pos.y > box.end.y + R and p.pos.y < float(q.get("top", box.end.y)) and absf(p.pos.x - q.pos.x) < POLE + R:      # the pole
+		_shove(p, q.pos.x + side * (POLE + R), side)
+		return false
+	if not box.grow(R).has_point(p.pos): return false
+	var t: float = fposmod(w.time - q.lag, q.secs) - q.secs * 0.45
+	var falling: bool = t > 0.0 and t < PRESS_FALL + dt * 2.0
+	var was: float = q.pos.y - (q.drop * pow(clampf((t - dt * 2.0) / PRESS_FALL, 0.0, 1.0), 2.0) if falling else press(w, q).x)      # where its face was a moment ago
+	if p.pos.y < was + 0.1 and absf(p.pos.x - q.pos.x) < q.w * 0.5:
+		if falling and p.hurt_t <= 0.0:
+			p._hurt(side)
+			return true
+		if not falling:      # he has jumped up against it
+			if p.mode != PlayerSim.GROUND:
+				p.pos.y = minf(p.pos.y, box.position.y - R)
+				p.vel.y = minf(p.vel.y, 0.0)
+			return false
+	elif p.pos.y > box.end.y and p.mode != PlayerSim.GROUND and not p.turned:      # on top there is nothing to hold on to
+		p.pos.y = box.end.y + R
+		p.vel = Vector2(side * maxf(absf(p.vel.x), 6.0), maxf(p.vel.y, 0.0))
+		return false
+	_shove(p, q.pos.x + side * (q.w * 0.5 + R), side)
+	return false
+
+## Put him beside something solid, and take away what speed he had into it.
+static func _shove(p: PlayerSim, x: float, side: float) -> void:
+	if p.mode == PlayerSim.GROUND:
+		var c := p.world.terrain.chains[p.chain]
+		var along_x := c.tangent(c.seg_at(p.u)).x
+		if absf(along_x) > 0.2: p.u += (x - p.pos.x) / along_x
+		if p.gs * p.right().x * side < 0.0: p.gs = 0.0
+	elif p.vel.x * side < 0.0: p.vel.x = 0.0
+	p.pos.x = x
 
 static func press_box(w: WorldSim, q: Dictionary) -> Rect2:
 	return Rect2(q.pos.x - q.w * 0.5, q.pos.y - press(w, q).x, q.w, q.h)
@@ -243,10 +288,7 @@ static func touch(p: PlayerSim, inp: PlayerInput, dt: float) -> void:
 		p.vel.x = w.chase.speed
 		if p.mode == PlayerSim.GROUND: p.gs = w.chase.speed
 	for q in w.presses:
-		var box := press_box(w, q)
-		if box.grow(PlayerSim.R * 0.55).has_point(p.pos):
-			p._hurt(signf(p.pos.x - q.pos.x))
-			return
+		if _pressed(p, q, dt): return
 	for q in w.lances:
 		if p.pos.distance_to(q.pos) > q.len + 1.0 or not lance_on(w, q): continue
 		for a in int(q.arms):

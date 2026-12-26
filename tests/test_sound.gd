@@ -10,7 +10,7 @@ func _run() -> void:
 	await process_frame
 	Save.live = false
 	var game: Node = load("res://main.tscn").instantiate()
-	game.course = 3
+	game.course = 4      # Starfall Symphony, the level built on its song
 	root.add_child(game)
 	for i in 5: await process_frame
 	game.hud.waiting = false
@@ -57,5 +57,26 @@ func _run() -> void:
 	for i in 100: await physics_frame
 	Input.action_release("right")
 	check("his steps are heard", int(game.sfx.played.get(&"step", 0)) > 3, str(game.sfx.played))
+	# a stopped clock must not hold the song on one note: in the pause menu, a film or the star map
+	game.hud.toggle_pause()
+	var heard: float = game.music._a.get_playback_position()
+	for i in 60: await process_frame
+	var on: float = game.music._a.get_playback_position() - heard
+	check("the song plays on while the level is paused", on > 0.3, "%.2f s in 60 frames" % on)
+	game.hud.toggle_pause()
+	game.queue_free()
+	await process_frame
+	for id: int in [Tale.FIRST, Atlas.ID]:
+		game = load("res://main.tscn").instantiate()
+		game.course = id
+		root.add_child(game)
+		for i in 30: await process_frame
+		heard = game.music._a.get_playback_position()
+		for i in 60: await process_frame
+		on = game.music._a.get_playback_position() - heard
+		check("and in %s" % ("the filmed ending" if id == Tale.FIRST else "the star map"), on > 0.3, "%.2f s in 60 frames" % on)
+		check("which is never called Practice", game.hud._title_name.text == Worlds.name(id) and game.hud._title_name.text != "Practice", game.hud._title_name.text)
+		game.queue_free()
+		await process_frame
 	print("ALL PASS" if ok else "FAILED")
 	quit(0 if ok else 1)

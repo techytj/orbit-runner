@@ -127,7 +127,7 @@ func update(dt: float) -> void:
 	var go := 1.0 if stays else 1.0 - smoothstep(hold - 0.7, hold - 0.15, _ct)
 	_text.modulate.a = smoothstep(0.5, 1.4, _ct) * go
 	_small.modulate.a = smoothstep(1.3, 2.2, _ct) * go
-	_foot.text = "A  Continue" if not Input.get_connected_joypads().is_empty() else "Space  Continue"
+	_foot.text = "%s  Continue" % Pads.named("jump") if not Input.get_connected_joypads().is_empty() else "Space  Continue"
 	_foot.modulate.a = smoothstep(1.5, 2.5, _t)
 	var tall := get_viewport().get_visible_rect().size.y * 0.075 * smoothstep(0.0, 1.2, _t)
 	_bars[0].offset_bottom = tall

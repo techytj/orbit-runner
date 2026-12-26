@@ -2,7 +2,7 @@ class_name Aura
 extends Node3D
 ## What a power-up looks like while you have it: crystals, flames or steel rings, and the moment it takes hold.
 
-const TINT := [Color(0.75, 0.85, 1.0), Color(0.35, 0.80, 1.0), Color(1.0, 0.46, 0.12), Color(0.74, 0.32, 1.0)]
+const TINT := [Color(0.75, 0.85, 1.0), Color(0.35, 0.80, 1.0), Color(1.0, 0.46, 0.12), Color(0.74, 0.32, 1.0), Color(1.0, 0.82, 0.36)]
 var _sets: Array[Node3D] = []
 var _flames: GPUParticles3D
 var _sparks: GPUParticles3D
@@ -13,6 +13,8 @@ var _ring_mat: StandardMaterial3D
 var _t := 0.0
 var _kind := 0
 var _show := 0.0
+var _hand: Node3D
+var slowed := false
 var _burst := 9.0
 
 func _mesh(m: Mesh, at: Vector3, mat: Material, up: Node3D) -> MeshInstance3D:
@@ -111,7 +113,7 @@ static func bubbles() -> GPUParticles3D:
 	return g
 
 func _ready() -> void:
-	for i in 4:
+	for i in 5:
 		var n := Node3D.new()
 		add_child(n)
 		n.visible = false
@@ -138,6 +140,15 @@ func _ready() -> void:
 		var e := TorusMesh.new()
 		e.inner_radius = t.outer_radius - 0.012; e.outer_radius = t.outer_radius + 0.018
 		_mesh(e, Vector3.ZERO, CourseView.glow(TINT[3], 1.8), r)
+	# time: a clock's ring of twelve gold marks, with one hand
+	for i in 12:
+		var a := TAU * i / 12.0
+		var g := _mesh(CourseView.gem_mesh(), Vector3(cos(a) * 1.0, sin(a) * 1.0, 0), CourseView.glow(TINT[4], 2.4 if i % 3 == 0 else 1.2), _sets[4])
+		g.scale = Vector3(0.07, 0.20 if i % 3 == 0 else 0.11, 0.07)
+		g.rotation.z = a - PI / 2.0
+	_hand = Node3D.new()
+	_sets[4].add_child(_hand)
+	_mesh(CourseView.gem_mesh(), Vector3(0, 0.62, 0), CourseView.glow(TINT[4], 3.0), _hand).scale = Vector3(0.05, 0.34, 0.05)
 	var ball := SphereMesh.new()
 	ball.radius = 1.0; ball.height = 2.0
 	_flash_mat = _light(Color.WHITE, 0.0)
@@ -173,6 +184,8 @@ func update(kind: int, shown: bool, ball: bool, dt: float) -> void:
 	if kind == 3:
 		(_sets[3].get_child(0) as Node3D).basis = Basis(Vector3(0.35, 1, 0.2).normalized(), _t * 1.7) * Basis(Vector3.RIGHT, 0.95)
 		(_sets[3].get_child(1) as Node3D).basis = Basis(Vector3(-0.3, 1, 0.3).normalized(), -_t * 1.3) * Basis(Vector3.BACK, 1.15)
+	_sets[4].scale = Vector3.ONE * maxf(k, 0.01)
+	_hand.rotation.z -= dt * (0.9 if slowed else 5.0)
 	_burst += dt
 	var b := clampf(_burst / 0.6, 0.0, 1.0)
 	_flash.visible = b < 1.0

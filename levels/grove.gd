@@ -261,7 +261,6 @@ static func stampede() -> WorldSim:
 		c.checkpoint(c.at + Vector2(-16, 0)); c.creature("ride", c.at + Vector2(-11, 0), 1.0)
 		x = c.at.x
 	c.flat(30)
-	c.w.chase = {x = -36.0, from = 24.0, speed = 11.4, to = c.at.x - 34.0, lead = 52.0}
 	c.w.kill_y = -16.0
 	c.bend(60, 160, 40); c.bend(220, 330, -50)
 	for q in c.w.checkpoints: c.via(q.pos + Vector2(0, 0.5))
@@ -292,7 +291,7 @@ static func rootmother() -> WorldSim:
 	c.dust_line(Vector2(-30, 0.9), Vector2(16, 0.9), 14)
 	c.checkpoint(Vector2(66, 0)); c.row(Vector2(68, 3.0), "bPb")
 	c.land(Vector2(62, 0), 16.0); c.flat(16)
-	c.boss(c.at, 42.0, 3, 5, "The Rootmother")
+	c.boss(c.at, 42.0, 3, 4, "The Rootmother")
 	c.medal(c.at + Vector2(9, 9.6)); c.platform(c.at + Vector2(7, 4.6), 4.4); c.platform(c.at + Vector2(31, 4.6), 4.4); c.medal(c.at + Vector2(33, 9.6))
 	c.flat(42); c.flat(40)
 	c.w.kill_y = -20.0

@@ -218,7 +218,7 @@ static func skyhook() -> WorldSim:
 	c.open_start(Vector2(-12, 0))
 	c.flat(30)
 	c.checkpoint(Vector2(8, 0))
-	c.sign_at(Vector2(8, 5.6), "Hold RT or L near a ring to orbit. Let go to fly")
+	c.sign_at(Vector2(8, 5.6), "Hold {orbit} or L near a ring to orbit. Let go to fly")
 	var rings: Array[Vector2] = [Vector2(26, 5), Vector2(43, 7), Vector2(60, 5), Vector2(92, 8), Vector2(110, 6), Vector2(126, 12)]
 	for r in rings: c.anchor(r)
 	for i in 5: arc(c, rings[i], 3.4, 160, 20, 5)

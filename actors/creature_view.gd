@@ -115,6 +115,13 @@ func _build() -> void:
 		for s: float in [-1.0, 1.0]:
 			_ball("leg%d" % s, Vector3(0.30 * s, -0.12, 0), Vector3(0.12, 0.20, 0.12), steel)
 			_ball("tip%d" % s, Vector3(0.30 * s, -0.32, 0), Vector3(0.13, 0.11, 0.13), mat("magtip", Color(0.92, 0.88, 1.0), 0.2, 1.8))
+	if _kind == "chrono":      # an hourglass of gold and light
+		var gold := mat("chrono", Color(1.0, 0.74, 0.26), 0.25, 0.5, 0.8)
+		var sand := mat("sand", Color(1.0, 0.90, 0.55), 0.3, 2.2)
+		for s: float in [-1.0, 1.0]:
+			_ball("plate%d" % s, Vector3(0, 0.34 * s, 0), Vector3(0.30, 0.05, 0.30), gold)
+			_ball("glass%d" % s, Vector3(0, 0.17 * s, 0), Vector3(0.19, 0.15, 0.19), sand)
+			for z: float in [-1.0, 1.0]: _ball("rod%d%d" % [s, z], Vector3(0.24 * s, 0, 0.12 * z), Vector3(0.025, 0.34, 0.025), gold)
 	if _kind in ["trundler", "shellback"]:
 		for s: float in [-1.0, 1.0]:
 			_ball("foot%d" % s, Vector3(0, -0.36, 0.2 * s), Vector3(0.20, 0.10, 0.13), mat("boot", Color(0.20, 0.16, 0.30), 0.6), self)
@@ -301,7 +308,7 @@ func update(path: CoursePath, dt: float) -> void:
 		_build()
 	if not c.alive:
 		_gone += dt
-		visible = _gone < 0.16 and not _kind in ["core", "solar", "magnet"]
+		visible = _gone < 0.16 and not _kind in ["core", "solar", "magnet", "chrono"]
 		_parts.body.scale = Vector3(1.35, 0.25, 1.35)
 		_parts.body.position.y = -0.3
 		return
@@ -341,7 +348,7 @@ func update(path: CoursePath, dt: float) -> void:
 			_parts.ring0.rotate_y(dt * 2.5)
 			_parts.ring1.rotate_z(dt * 3.1)
 			body.scale = Vector3.ONE * (0.4 + 0.6 * smoothstep(0.0, 0.5, t) if c.state == "rise" else 1.0 + sin(t * 6.0) * 0.05)
-		"magnet":
+		"magnet", "chrono":
 			body.rotate_y(dt * 2.4)
 			body.scale = Vector3.ONE * (0.4 + 0.6 * smoothstep(0.0, 0.5, t) if c.state == "rise" else 1.0 + sin(t * 6.0) * 0.05)
 	if _parts.has("key"): _parts.key.rotation.x += dt * 5.0

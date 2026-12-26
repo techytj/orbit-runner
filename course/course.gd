@@ -243,6 +243,7 @@ func boss(p: Vector2, width: float, kind := 0, hits := 3, called := "The Magneta
 	w.terrain.chains[gate].solid = false
 	var home := p + Vector2(width * 0.62, 9.0)
 	w.boss = {pos = home, home = home, r = 1.9, floor = p.y, x0 = p.x, x1 = p.x + width, hp = hits, most = hits, kind = kind, name = called, state = "sleep", t = 0.0, vy = 0.0, gate = gate, exit = gate + 1}
+	Duel.sleep(w.boss)
 
 func block(p: Vector2, size: Vector2) -> void:
 	var c := Terrain.Chain.new()
@@ -372,7 +373,7 @@ func row(p: Vector2, tiles: String) -> void:
 			c.pts.append(at_p + q); c.z.append(0.0); c.half.append(0.6)
 		c.block = w.blocks.size()
 		w.blocks.append({rect = Rect2(at_p, Vector2(TILE, TILE)), kind = {"b": "brick", "#": "pod"}.get(k, "pod"),
-			item = "power" if k == "P" else "magnet" if k == "M" else "dust", done = {"5": 5, "#": 0, "b": 0}.get(k, 1), bump = 0.0, chain = w.terrain.add(c)})
+			item = {"P": "power", "M": "magnet", "T": "chrono"}.get(k, "dust"), done = {"5": 5, "#": 0, "b": 0}.get(k, 1), bump = 0.0, chain = w.terrain.add(c)})
 
 func mover(a: Vector2, b: Vector2, secs: float, width := 4.0, lag := 0.0) -> void:
 	var c := Terrain.Chain.new()

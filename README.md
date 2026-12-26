@@ -22,6 +22,8 @@ Five worlds, forty levels. Each world has seven levels, the last one a boss, and
 
 No two levels work the same way. One is climbed on ropes, one is a tower you flood and drain yourself, one is played on the back of a swimming ray, and in one an echo of you follows a second behind. You can't just run through them.
 
+Every boss has to be beaten its own way, and working out how is half the fight. Lose to one twice and the game gives you a hint. In every level a Moonling is shut in a crystal: break it out, and it moves to that world's square.
+
 There are five stars to find in each level, times to beat, power-ups, a creature you can ride, and two-player co-op. You start with three lives, and every 100 small stars earns another. Lose them all and the level starts over. A bar at the top shows how far the next checkpoint is, and if you're stuck for a while, a trail of light shows you which way to go. New to it? The tutorial teaches every move.
 
 ## Controls
@@ -30,7 +32,8 @@ There are five stars to find in each level, times to beat, power-ups, a creature
 |---|---|---|
 | Run | Left stick / d-pad | Arrows or A D |
 | Jump, hold in the air to glide | A | Space |
-| Strike: spin, home in on drones, throw fire with solar power | X | J |
+| Strike: spin, home in on drones, throw fire with solar power, hold time back with the Time Core | X | J |
+| Three strikes in a row: the last one reaches much further | X, X, X | J, J, J |
 | Carry a shell (hold), throw it (let go) | X | J |
 | Run faster (hold); hold when still to charge a dash | B or RB | K or Shift |
 | Orbit (hold near a planet or anchor, let go to sling away) | RT or Y | L or E |
@@ -47,6 +50,8 @@ There are five stars to find in each level, times to beat, power-ups, a creature
 | Full screen or window | | F11 |
 
 In menus, use the stick, d-pad or arrows to move, A or Enter to choose, and B or Esc to go back.
+
+**Your own buttons:** in Settings, open Controller. Choose a move, then press the button you want for it. You can also move with the right stick, change how quickly the stick responds, turn vibration off, or go back to the standard controls. The hints and lessons show whatever you chose.
 
 **Two players:** with two controllers, press A on the second one to join and View to leave. With one controller, choose "Second player: join" in the pause menu. Player one keeps the controller and player two gets the keyboard.
 

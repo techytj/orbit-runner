@@ -82,6 +82,29 @@ func _initialize() -> void:
 	var safe := p.deaths == 0 and p.dead_t == 0.0
 	put(Vector2(0, 0.5)); run(3.2)
 	check("a stamper only hurts what is under it", safe and (p.deaths > 0 or p.dead_t > 0.0), "%s %d %s" % [safe, p.deaths, p.pos])
+	for from: float in [-6.0, 6.0]:
+		for dash in 2:
+			ground(func(c: Course) -> void: c.stamper(Vector2(0, 5), 4.8, 3.0))
+			w.time = 1.35 + Devices.PRESS_FALL + 0.02      # just down
+			p.pos = Vector2(from * (0.5 if dash == 0 else 0.7), 0.5); p.spawn = p.pos; p.facing = -signf(from)
+			run(0.2, -signf(from)); run(0.25, -signf(from), dash == 1)
+			check("running or jumping into its side only stops him", p.deaths == 0 and p.dead_t == 0.0 and absf(p.pos.x) > 1.6 and absf(p.pos.x) < 2.4 and p.pos.x * from > 0.0, str(p.pos))
+	ground(func(c: Course) -> void: c.stamper(Vector2(0, 2.6), 2.4, 3.0))
+	p.pos = Vector2(0, 0.5); p.spawn = p.pos
+	run(0.1); run(0.5, 0.0, true)
+	ground(func(c: Course) -> void: c.stamper(Vector2(0, 1), 0.88, 3.0))
+	Tidy.stampers(w)
+	put(Vector2(-3, 6)); p.vel = Vector2(12, 3)
+	var most := -INF
+	for k in 60: run(1.0 / 120.0, 1.0); most = maxf(most, p.pos.x)
+	check("he can't jump through the pole", most < 0.0 and p.deaths == 0, "%.2f" % most)
+	for at: float in [-0.9, 0.9]:
+		put(Vector2(at, 6)); run(1.5)
+		check("or stand on the head", p.pos.y < 1.2 and p.deaths == 0 and p.dead_t == 0.0, str(p.pos))
+	ground(func(c: Course) -> void: c.stamper(Vector2(0, 2.6), 2.4, 3.0))
+	p.pos = Vector2(0, 0.5); p.spawn = p.pos
+	run(0.1); run(0.5, 0.0, true)
+	check("nor does bumping his head on one that waits", p.deaths == 0 and p.dead_t == 0.0 and p.pos.y < 2.3, str(p.pos))
 
 	ground(func(c: Course) -> void: c.lance(Vector2(0, 4), 9.0, 4.0); c.shelter(Vector2(1.5, 2.0), Vector2(5, 0.8)))
 	p.pos = Vector2(4, 0.5); p.spawn = p.pos

@@ -2,7 +2,7 @@ class_name WorldSim
 extends RefCounted
 ## Everything the game logic knows about a level. No graphics here.
 
-const FRIENDLY: Array[String] = ["core", "solar", "magnet", "ride"]   # never a target
+const FRIENDLY: Array[String] = ["core", "solar", "magnet", "chrono", "ride"]   # never a target
 
 var terrain := Terrain.new()
 var planets: Array[Dictionary] = []   # {pos, r, reach, chain}
@@ -91,6 +91,13 @@ var bends: Array[Dictionary] = []     # {x0, x1, turn}: where the course curves 
 var crags: Array[Dictionary] = []     # {pos, z, r, tall}: a mass of rock placed behind something
 var signs: Array[Dictionary] = []     # {pos, text}
 var time := 0.0
+const SLOW := 0.38                    # how fast the world goes while the Time Core holds it back
+const SLOW_FOR := 3.0
+const SLOW_REST := 6.5
+var slow := 0.0                       # seconds of that left
+var slow_wait := 0.0                  # and until it can be done again
+var captive := {}                     # {pos, free, t}: the Moonling shut in a crystal somewhere in this level
+var guests := 0                       # Moonlings set free so far, who live on this square
 
 func zone(p: Vector2, kind: String) -> Dictionary:
 	for z in zones:
@@ -116,10 +123,31 @@ func down_at(p: Vector2, magnet := false) -> Vector2:
 			best = (pl.pos - p).normalized()
 	return best
 
-func step(dt: float) -> void:
+## True if time gave way.
+func hold_back() -> bool:
+	if slow_wait > 0.0: return false
+	slow = SLOW_FOR
+	slow_wait = SLOW_REST
+	return true
+
+## A blow landed here. True if it broke the Moonling's crystal.
+func set_free(at: Vector2, near: float) -> bool:
+	if captive.is_empty() or captive.free or at.distance_to(captive.pos) > near + 0.6: return false
+	captive.free = true
+	captive.t = 0.0
+	events.append([&"shatter", captive.pos])
+	return true
+
+func step(real: float) -> void:
+	slow = maxf(slow - real, 0.0)
+	slow_wait = maxf(slow_wait - real, 0.0)
+	var rate := SLOW if slow > 0.0 else 1.0
+	var dt := real * rate
+	if not captive.is_empty(): captive.t += real
 	time += dt
 	goal_bar = goal_y + 3.4 - 2.6 * cos(time * 1.9)
 	Devices.step(self, dt)
+	if rate < 1.0: Devices.ease(self, rate)
 	for b in bars: terrain.chains[b.chain].solid = terrain.chains[b.of].solid
 	for b in blocks:
 		b.bump = maxf(b.bump - dt * 5.0, 0.0)
@@ -190,6 +218,7 @@ func spawn(kind: String, pos: Vector2, dir := -1.0, keep := true) -> Dictionary:
 
 ## After losing a life everything is back in its place. Loose items are gone.
 func reset() -> void:
+	slow = 0.0; slow_wait = 0.0
 	Devices.reset(self)
 	shots.clear()
 	waves.clear()
@@ -203,7 +232,9 @@ func reset() -> void:
 		k.t = 0.0
 		terrain.chains[k.chain].solid = true
 	if not boss.is_empty() and boss.state != "dead":
+		boss.tries = int(boss.get("tries", 0)) + int(boss.state != "sleep")
 		boss.state = "sleep"; boss.hp = boss.most; boss.t = 0.0; boss.pos = boss.home
+		Duel.sleep(boss)
 		terrain.chains[boss.gate].solid = false
 	for i in range(creatures.size() - 1, -1, -1):
 		var c := creatures[i]
@@ -231,6 +262,7 @@ func _bolts(dt: float) -> void:
 		b.pos += b.vel * dt
 		if b.vel.y < 0.0 and terrain.floor_below(b.pos, 0.4, 0.5) > -INF or b.pos.y < kill_y:
 			events.append([&"shatter", b.pos])
+			if b.pos.y > kill_y: Duel.stick(self, b.pos.x)
 			bolts.remove_at(i)
 
 func defeat(c: Dictionary) -> void:
@@ -298,6 +330,7 @@ func _shots(dt: float) -> void:
 		s.vel.y -= 48.0 * dt
 		s.pos += s.vel * dt
 		var gone: bool = s.t > 2.2
+		if not boss.is_empty(): Duel.blow(self, s.pos, 0.7, signf(s.vel.x))
 		var f := terrain.floor_below(s.pos, 0.6)
 		if s.vel.y < 0.0 and s.pos.y - 0.2 < f:
 			s.pos.y = f + 0.2
@@ -338,8 +371,8 @@ func bump(i: int, strong: bool) -> void:
 			events.append([&"pod_item", top])
 			var it := spawn("item", top + Vector2(0, -0.55), 1.0, false)
 			it.state = "rise"
-			if b.item == "magnet":
-				it.kind = "magnet"
+			if b.item in ["magnet", "chrono"]:
+				it.kind = b.item
 			else:
 				it.kind = "core"       # the player's state decides which, see PlayerSim
 				it.fresh = true
@@ -421,23 +454,28 @@ func _boss(dt: float) -> void:
 		if was < 0.0 and roots[i].t >= 0.0: events.append([&"root", Vector2(roots[i].x, roots[i].y)])
 		if roots[i].t > 1.0: roots.remove_at(i)
 	var rage: float = (b.most - b.hp) * 2.0 / (b.most - 1.0)      # 0 at first, 2 at the last
+	if b.state != "sleep": Duel.step(self, rage, dt)
+	if b.state == "dead": return
 	match b.state:
 		"sleep":
 			if watch > b.x0 + 5.0:
 				terrain.chains[b.gate].solid = true
 				b.state = "hover"; b.t = 0.0
+				Duel.wake(self)
 				events.append([&"boss_wake", b.pos])
 		"hover":
-			if b.kind == 1 and floori(b.t / 0.7) > floori((b.t - dt) / 0.7):      # ice shaken from the roof, one each side of you
+			var calm: bool = b.t > Duel.hover_time(b, rage) - 0.85      # nothing new underfoot just before it drops
+			if b.kind == 1 and not calm and floori(b.t / 0.7) > floori((b.t - dt) / 0.7):      # ice shaken from the roof, one each side of you
 				for d: float in [-1.0, 1.0]:
 					bolts.append({pos = Vector2(clampf(watch + d * (2.2 + 1.3 * floorf(b.t / 0.7)), b.x0 + 1.0, b.x1 - 1.0), b.floor + 13.0), vel = Vector2.ZERO, wait = 0.75, t = 0.0})
-			if b.kind == 3 and floori(b.t / 1.1) > floori((b.t - dt) / 1.1):      # up through the floor, where he stands
+			if b.kind == 3 and not calm and floori((b.t + 0.5) / 1.1) > floori((b.t + 0.5 - dt) / 1.1):      # up through the floor, where he stands
 				for k in 1 + int(rage): _root(watch + [0.0, 5.0, -5.0][k], 1.0)
 			var want := Vector2(clampf(watch, b.x0 + 3.0, b.x1 - 3.0), b.floor + 8.0 + sin(b.t * 3.0) * 0.4)
 			b.pos = b.pos.lerp(want, 1.0 - exp(-(2.4 + rage * 0.7) * dt))
-			if b.t > 2.4 - rage * 0.45:
+			if b.t > Duel.hover_time(b, rage):
 				b.turn = int(b.get("turn", 0)) + 1
 				b.state = "inhale" if b.kind == 4 and b.turn % 2 == 0 else "warn"; b.t = 0.0
+				b.ripe = false
 				events.append([&"boss_inhale" if b.state == "inhale" else &"boss_warn", b.pos])
 		"inhale":      # everything not holding on goes in; then it all comes out again
 			b.pos = b.pos.lerp(Vector2((b.x0 + b.x1) * 0.5, b.floor + 5.2), 1.0 - exp(-3.0 * dt))
@@ -447,6 +485,7 @@ func _boss(dt: float) -> void:
 					bolts.append({pos = b.pos, vel = Vector2.from_angle(lerpf(0.12, PI - 0.12, k / (n - 1.0))) * (15.0 + 3.0 * (k % 2)), wait = 0.0, t = 0.0})
 				events.append([&"boss_spit", b.pos])
 				b.state = "hover"; b.t = 0.0
+				Duel.hover(self)
 		"warn":
 			b.pos.y += dt * 1.5
 			if b.t > 0.65 - rage * 0.08:
@@ -456,19 +495,28 @@ func _boss(dt: float) -> void:
 			b.pos.y += b.vy * dt
 			if b.pos.y <= b.floor + b.r:
 				b.pos.y = b.floor + b.r
-				b.state = "open"; b.t = 0.0
+				b.state = "open" if b.kind == 0 else "rest"; b.t = 0.0
+				b.ripe = true
 				events.append([&"boss_slam", b.pos - Vector2(0, b.r)])
+				var jam := Duel.jammed(b)
+				if jam: hit_boss()
+				if b.state == "dead": return
 				if b.kind == 2:      # red-hot rivets thrown up and out
-					for k in 4 + int(rage):
-						bolts.append({pos = b.pos + Vector2(0, 1.5), vel = Vector2(lerpf(-9.0, 9.0, k / (3.0 + int(rage))), 19.0), wait = 0.0, t = 0.0})
+					for k in 5 + int(rage):
+						bolts.append({pos = b.pos + Vector2(0, 1.5), vel = Vector2(lerpf(-9.0, 9.0, k / (4.0 + int(rage))), 19.0), wait = 0.0, t = 0.0})
+				if jam: return
 				if b.kind == 3:      # they march away from where she fell
-					for k in 5:
-						for d: float in [-1.0, 1.0]: _root(b.pos.x + d * (4.6 + k * 3.8), 0.7 + k * 0.32)
+					for k in 4:
+						for d: float in [-1.0, 1.0]: _root(b.pos.x + d * (4.8 + k * 4.4), 1.15 + k * 0.38)
 				else: for d: float in [-1.0, 1.0]:
 					waves.append({pos = Vector2(b.pos.x + d * 1.6, b.floor + 0.35), dir = d, t = 0.0})
 		"open":
 			if b.t > 3.5 - rage * 0.35:
 				b.state = "hover"; b.t = 0.0
+		"rest":      # shut tight, and spiked: no use jumping on it
+			if b.t > Duel.rest_time(b):
+				b.state = "hover"; b.t = 0.0
+				Duel.hover(self)
 		"hit":
 			b.pos.y += dt * 5.0
 			if b.kind == 4 and b.t > 0.45 and b.t - dt <= 0.45:      # gone, and back at the other end
@@ -476,6 +524,7 @@ func _boss(dt: float) -> void:
 				events.append([&"boss_blink", b.pos])
 			if b.t > 0.9:
 				b.state = "hover"; b.t = 0.0
+				Duel.hover(self)
 
 func _root(x: float, wait: float) -> void:
 	if x > boss.x0 + 0.6 and x < boss.x1 - 0.6: roots.append({x = x, y = boss.floor, t = -wait})
@@ -493,4 +542,5 @@ func hit_boss() -> void:
 		events.append([&"boss_dead", boss.pos])
 	else:
 		boss.state = "hit"
+		boss.ripe = false
 		events.append([&"boss_hit", boss.pos])
