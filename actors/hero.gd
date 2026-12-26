@@ -6,6 +6,8 @@ extends Node3D
 
 const MODEL := preload("res://art/models/hero.glb")
 const TRAIL_TIME := 0.32
+const STRIDE := 0.80         # how far his legs swing at a slow walk
+const PACE := 10.2            # how far they turn for each metre of it, so the foot on the ground stays put
 
 var p: PlayerSim
 var path: CoursePath
@@ -184,7 +186,7 @@ func state() -> String:
 		return "victory"
 	if p._was.x * p.gs < 0.0 and absf(p.gs) > 3.0:
 		return "skid"
-	if absf(p.gs) > 0.6:
+	if absf(p.gs) > 0.04:      # the gentlest push is still a walk
 		return "run"
 	return "idle"
 
@@ -221,18 +223,23 @@ func _pose(s: String) -> void:
 		"run":
 			var k := clampf(absf(p.gs) / PlayerSim.RUN_TOP, 0.0, 1.0)
 			var fast := clampf((absf(p.gs) - 17.0) / 7.0, 0.0, 1.0)
-			var amp := lerpf(0.45, 1.05, k)
+			var amp := lerpf(STRIDE, 1.05, k)
+			var lift := maxf(k, 0.40)      # a slow step still leaves the ground
 			for side in 2:
 				var tag := "_L" if side == 0 else "_R"
 				var m := 1.0 if side == 0 else -1.0
 				var ph := _phase + PI * side
-				var swing := sin(ph)
+				# at a walk each foot is down for six tenths of the time and goes back as steadily as the ground
+				var u := fposmod(ph - PI * 0.5, TAU) / TAU
+				var off := clampf((u - 0.6) / 0.4, 0.0, 1.0)
+				var run := smoothstep(0.2, 0.6, k)
+				var swing := lerpf(1.0 - u / 0.3 if u < 0.6 else -cos(off * PI), sin(ph), run)
 				# the knee folds while the leg comes forward and straightens to land
-				var fold := maxf(cos(ph), 0.0)
+				var fold := lerpf(sin(off * PI), maxf(cos(ph), 0.0), run)
 				_want["thigh" + tag] = Vector3(0, 0, swing * amp + 0.18 * k)
-				_want["shin" + tag] = Vector3(0, 0, -0.15 - fold * 1.7 * k - 0.35 * maxf(-swing, 0.0) * k)
+				_want["shin" + tag] = Vector3(0, 0, -0.15 - fold * 1.7 * lift - 0.35 * maxf(-swing, 0.0) * k)
 				_want["foot" + tag] = Vector3(0, 0, 0.10 - 0.55 * maxf(-swing, 0.0) * k + 0.25 * maxf(swing, 0.0) * k)
-				var arm := Vector3(-0.40 * m, 0, -swing * 0.95 * k)
+				var arm := Vector3(-0.40 * m, 0, -swing * 0.95 * maxf(k, 0.30))
 				var fore := Vector3(0, -0.25 * m, 0.5 + 0.95 * k + maxf(-swing, 0.0) * 0.3)
 				# flat out: arms sweep back like fins
 				_want["arm" + tag] = arm.lerp(Vector3(0.18 * m, 0, -1.25 + sin(t * 31.0 + side) * 0.05), fast)
@@ -455,7 +462,7 @@ func update(f: float, dt: float) -> void:
 	_pivot.transform = Transform3D(rot.scaled(Vector3(1.0 / sqrt(tall), tall, 1.0 / sqrt(tall)) * shown), (mid - rot * mid) * shown + low + Vector3(shiver, (tall * shown - 1.0) * PlayerSim.R, 0))
 
 	# limbs
-	_phase = fmod(_phase + clampf(absf(p.gs) * 2.7, 4.0, 34.0) * dt * signf(p.gs * p.facing + 0.001), TAU)
+	_phase = fmod(_phase + minf(absf(p.gs) * PACE, clampf(absf(p.gs) * 2.7, 20.0, 34.0)) * dt * signf(p.gs * p.facing + 0.001), TAU)
 	if ground and s == "run" and force == "":      # each foot lands once in half a turn of the legs
 		var half := floorf(_phase / PI)
 		if half != _step_at:

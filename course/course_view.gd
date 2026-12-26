@@ -445,6 +445,12 @@ func _chain(c: Terrain.Chain) -> void:
 		_quad(st, [P[0], P[2], L[2], L[0]], [s0, s1, s1, s0], [Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, d1), Vector2(u0, d0)], dark)
 		_quad(st, [P[1], P[3], L[3], L[1]], [-s0, -s1, -s1, -s0], [Vector2(u0, 0), Vector2(u1, 0), Vector2(u1, thick), Vector2(u0, thick)], dark)
 		_quad(st, [L[0], L[1], L[3], L[2]], [-N[0], -N[0], -N[1], -N[1]], [Vector2(u0, h0), Vector2(u0, -h0), Vector2(u1, -h1), Vector2(u1, h1)], dark)
+		if i == 0:      # and its two ends
+			var out := path.dir3(-t, c.pts[i].x)
+			_quad(st, [P[1], P[0], L[0], L[1]], [out, out, out, out], [Vector2(-h0, 0), Vector2(h0, 0), Vector2(h0, d0), Vector2(-h0, d0)], dark)
+		if i == count - 1:
+			var out := path.dir3(t, c.pts[i + 1].x)
+			_quad(st, [P[2], P[3], L[3], L[2]], [out, out, out, out], [Vector2(h1, 0), Vector2(-h1, 0), Vector2(-h1, d1), Vector2(h1, d1)], dark)
 	if c.closed:
 		var poly := c.pts.slice(0, count)
 		var tris := Geometry2D.triangulate_polygon(poly)
