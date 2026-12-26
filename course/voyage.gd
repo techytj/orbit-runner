@@ -315,7 +315,7 @@ func _sky() -> void:
 	cage.radius = 4.1; cage.height = 8.2; cage.radial_segments = 64; cage.rings = 32
 	_shield_mat = ShaderMaterial.new()
 	_shield_mat.shader = load("res://render/shield.gdshader")
-	_shield_mat.set_shader_parameter("tint", Color(1.0, 0.36, 0.30) if which < LAST else Color(0.55, 0.50, 0.65))
+	_shield_mat.set_shader_parameter("tint", (HUES[which] as Color).lerp(Color(0.55, 0.45, 1.0), 0.15))
 	_shield = _mesh(cage, Vector3.ZERO, _shield_mat, _planet)
 	_shield.visible = not awake
 	for i in Worlds.LEVELS:      # one lamp on the lock for each level

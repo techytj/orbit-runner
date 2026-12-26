@@ -6,7 +6,7 @@ const FILE := "user://progress.json"
 const LIVES := 3
 const LAYOUT := 2           # 1 had three worlds of five levels
 const PER_LIFE := 100       # small stars for another life
-static var data := {levels = {}, stars = {}, dust = 0, lives = LIVES, toward = 0, tutorial = 0, beams = 0, shown = 0, layout = LAYOUT, opened = 1, moonlings = {}, settings = {buttons = {}, hand = 0, stick = 1, fps = 0, rumble = 1, quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
+static var data := {levels = {}, stars = {}, dust = 0, lives = LIVES, toward = 0, tutorial = 0, beams = 0, shown = 0, layout = LAYOUT, opened = 1, moonlings = {}, settings = {buttons = {}, hand = 0, stick = 1, fps = 0, window = 0, rumble = 1, quality = 2, music = 0.8, sound = 1.0, ambience = 0.9, shake = 1.0}}
 static var live := true
 
 static func load_all() -> void:

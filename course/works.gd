@@ -6,6 +6,7 @@ extends Node3D
 var w: WorldSim
 var path: CoursePath
 var _t := 0.0
+var gasp := 0.0      # 0 breathing easily, 1 badly in need of air: the bubbles shine to show the way
 var _iron: Array[ShaderMaterial] = []
 var _tick: Array[Callable] = []       # each piece keeps itself up to date: called with dt and where the hero is
 var _brass: ShaderMaterial
@@ -395,7 +396,13 @@ func _vent(v: Dictionary) -> void:
 	var dome := _add(_ball(v.r), Vector3(0, v.r * 0.7, 0), skin, g)
 	dome.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_lamp_light(g, Vector3(0, v.r, 0.8), Color(0.70, 0.95, 1.0), 1.4, 6.0)
+	var lamp: OmniLight3D = g.find_children("*", "OmniLight3D", true, false)[-1]
 	_tick.append(func(_dt: float, _h: Vector3) -> void:
+		var call_out := gasp * (0.75 + 0.25 * sin(_t * 5.0))
+		skin.albedo_color.a = 0.16 + 0.10 * call_out
+		skin.emission = Color(0.10, 0.22, 0.25).lerp(Color(0.30, 0.85, 1.05), call_out)
+		lamp.light_energy = 1.4 + 3.5 * call_out
+		lamp.omni_range = 6.0 + 4.0 * gasp
 		dome.scale = Vector3(1.0 + sin(_t * 2.1 + v.pos.x) * 0.035, 1.0 + sin(_t * 2.1 + v.pos.x + 1.6) * 0.045, 1.0))
 
 func _flood() -> void:

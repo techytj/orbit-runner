@@ -462,6 +462,7 @@ func _make_gear(kind: int) -> Node3D:
 			var air := CourseView.glow(Color(1.0, 0.72, 0.22), 1.2)
 			air.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 			air.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+			air.disable_fog = true
 			air.albedo_color.a = 0.10
 			_mesh(ray, Vector3(0, 3.6, -0.9), air, n).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		3:

@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 // A moon veil: threads of light hanging across the way. It brightens as stones are lit, then parts.
 uniform sampler2D noise : repeat_enable, filter_linear_mipmap;
 uniform vec3 cold : source_color = vec3(0.42, 0.62, 1.0);

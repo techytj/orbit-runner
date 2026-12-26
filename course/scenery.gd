@@ -538,6 +538,7 @@ func motes() -> void:
 	s.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	s.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	s.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	s.disable_fog = true
 	s.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	s.vertex_color_use_as_albedo = true
 	s.albedo_texture = Bursts._soft()

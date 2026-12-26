@@ -59,6 +59,18 @@ func _run() -> void:
 	check("one push left lowers graphics by one", setting("quality") == q - 1.0, str(setting("quality")))
 	await press(JOY_BUTTON_DPAD_RIGHT)
 	check("d-pad right raises it again", setting("quality") == q)
+	await press(JOY_BUTTON_DPAD_DOWN)
+	var kept := setting("window")
+	check("full screen or a window comes next, and says F11 does it", "F11" in on(), on())
+	await press(JOY_BUTTON_DPAD_LEFT if kept == 1.0 else JOY_BUTTON_DPAD_RIGHT)
+	check("it can be changed", setting("window") != kept, on())
+	var f11 := InputEventKey.new()
+	f11.keycode = KEY_F11
+	f11.physical_keycode = KEY_F11
+	f11.pressed = true
+	Input.parse_input_event(f11)
+	for i in 3: await process_frame
+	check("and F11 changes it back, even in the menu", setting("window") == kept, on())
 	for k: String in ["music", "sound", "ambience", "shake"]:
 		await press(JOY_BUTTON_DPAD_DOWN)
 		var was := setting(k)

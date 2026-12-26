@@ -1,5 +1,5 @@
 shader_type spatial;
-render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never;
+render_mode unshaded, blend_add, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;
 // Light drawn into a point: thin rays running inwards to a bright heart. Faces the camera.
 uniform float full = 0.0;
 uniform float ready = 0.0;

@@ -118,6 +118,7 @@ static func ringway() -> WorldSim:
 	c.steps(Vector2(x, 0), [-13.6, 2.6, 3.8, -6.6, 8.0, 4])      # two easy hops up and over; the star is one more
 	c.medal(Vector2(x - 4.6, 11.0))
 	c.booster(Vector2(x - 2, 0), 24.0)
+	arc(c, c.at + Vector2(9.0, 6.0), 5.1, -45, 225, 16)      # for going right round
 	c.loop(6.0)
 	c.flat(16)
 	x = c.at.x
@@ -140,7 +141,9 @@ static func ringway() -> WorldSim:
 	c.gap(47, 6); c.flat(10); c.hill(20, -6); c.flat(14)
 	x = c.at.x
 	c.checkpoint(Vector2(x - 40, 6))
-	for i in 3: c.hazard_move(Vector2(x - 27 + i * 8, 6.6 - i * 2.2), Vector2(x - 27 + i * 8, 10.4 - i * 2.2), 1.7)
+	for i in 3:      # down to his height and up again: wait for each one, then run under
+		var road: float = [4.36, 0.88, 0.0][i]
+		c.hazard_move(Vector2(x - 27 + i * 8, road + 1.0), Vector2(x - 27 + i * 8, road + 3.8), 2.2)
 	# five: orbit rings over nothing, or two slow lifts beneath them
 	c.anchor(Vector2(x + 7, 4.5)); c.anchor(Vector2(x + 24, 7.0)); c.anchor(Vector2(x + 42, 6.0))
 	c.mover(Vector2(x + 5, -1.0), Vector2(x + 15, -1.0), 3.2, 4.0); c.mover(Vector2(x + 31, 0.0), Vector2(x + 21, 0.0), 3.2, 4.0); c.mover(Vector2(x + 37, 0.0), Vector2(x + 48, 0.0), 3.2, 4.0)

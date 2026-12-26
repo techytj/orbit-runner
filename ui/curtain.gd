@@ -4,8 +4,8 @@ extends CanvasLayer
 ## flies once round it, laying down its ring; then the night opens on to the next place.
 ## Loading holds up the picture now and then, so nothing moves until it is all done: first a still, then the film.
 
-const O := Vector3(0.0823, 0.4995, 0.0385)      # where the planet sits in the logo (tools/logo.py prints this)
-const LEAST := 4.6                              # seconds the star takes to fly round, the first time
+const O := Vector3(0.1051, 0.4971, 0.0444)      # where the planet sits in the logo (tools/logo.py prints this)
+const LEAST := 2.5                              # seconds the star takes to fly round, the first time
 
 var busy := false          # covering the screen, or about to
 var _warm := {}
@@ -28,12 +28,18 @@ var tint := Color(0.42, 0.66, 1.0)      # the colour of the sky it opens on
 var _fly := -1.0           # the planet's flight into the logo, seconds
 var _flash := 0.0
 var _skip := false
+var _done := false         # everything is ready: the star may finish its orbit
+var _lit := 0              # how many of the ten stars are lit
+var _lit_at := 0.0
+var _since := 0
+var _bar: ColorRect
+var _wait: Label
 signal covered
 signal ringed              # the ring has closed
 signal opened
 
 static func logo_box(size: Vector2) -> Rect2:
-	var w := minf(1380.0, size.x * 0.86)
+	var w := minf(1500.0, size.x * 0.90)
 	return Rect2(Vector2((size.x - w) * 0.5, 74.0), Vector2(w, w * 520.0 / 2400.0))
 
 static func logo_node() -> TextureRect:
@@ -70,6 +76,21 @@ func _ready() -> void:
 		l.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		if _name: _sub = l
 		else: _name = l
+	_wait = Label.new()
+	_wait.text = "L O A D I N G"
+	_wait.add_theme_font_override("font", Hud.font(800))
+	_wait.add_theme_font_size_override("font_size", 22)
+	_wait.add_theme_color_override("font_color", Color(0.80, 0.90, 1.0))
+	_wait.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	add_child(_wait)
+	_wait.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	_wait.offset_top = -98.0; _wait.offset_bottom = -66.0
+	_bar = ColorRect.new()
+	_bar.material = ShaderMaterial.new()
+	(_bar.material as ShaderMaterial).shader = load("res://render/loading.gdshader")
+	add_child(_bar)
+	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_bar.offset_left = -280.0; _bar.offset_right = 280.0; _bar.offset_top = -68.0; _bar.offset_bottom = -12.0
 	_name.position.y += 170
 	_sub.position.y += 262
 	hide()
@@ -122,6 +143,10 @@ func _reset() -> void:
 	_t = 0.0
 	_age = 0.0
 	_roll = 0.0
+	_done = false
+	_lit = 0
+	_lit_at = 0.0
+	_since = Time.get_ticks_msec()
 	_fly = -1.0
 	_flash = 0.0
 	_open = 0.0
@@ -132,6 +157,7 @@ func _reset() -> void:
 ## Everything is ready: finish the orbit and open.
 func finish() -> void:
 	progress = 1.0
+	_done = true
 	while _shown < 1.0:
 		await get_tree().process_frame
 	_flash = 1.0
@@ -155,14 +181,16 @@ func _process(dt: float) -> void:
 		return
 	dt = minf(dt, 0.05)
 	_age += dt
-	if progress >= 1.0: _roll = move_toward(_roll, 1.0, dt / (0.7 if _first and not _skip else 0.12))
+	# The picture holds still while the place is made: the machine is too busy then to move anything smoothly.
+	# The row of stars shows that it is working. Once frames come evenly, the film begins.
+	if _done: _roll = move_toward(_roll, 1.0, dt / (0.7 if _first and not _skip else 0.12))
 	_t += dt * _roll
 	_flash = maxf(_flash - dt * 1.7, 0.0)
 	var was := _cover
 	_cover = move_toward(_cover, _want, dt * 2.8)
 	if was < 1.0 and _cover >= 1.0:
 		covered.emit()
-	_shown = minf(_shown + dt * _roll * (1.0 / LEAST if _first and not _skip else 1.7), 1.0)
+	if _done: _shown = minf(_shown + dt * _roll * (1.0 / LEAST if _first and not _skip else 1.7), 1.0)
 	if opening:
 		_open += dt * (0.35 + _open * 3.4)
 		if _open > 1.6:
@@ -200,6 +228,18 @@ func _process(dt: float) -> void:
 	var arrive := smoothstep(0.92, 1.0, _fly) if _fly >= 0.0 else 0.0
 	var dark := 1.0 if _first else smoothstep(0.5, 1.0, _cover)
 	_m.set_shader_parameter("show", dark * (1.0 - arrive) * (1.0 if _first else 1.0 - smoothstep(0.0, 0.12, _open)))
+	# by how far it has got, but never long without a new one, and never several at once
+	var real := (Time.get_ticks_msec() - _since) / 1000.0
+	var want := 10 if _done else clampi(1 + int(8.0 * maxf(minf(progress, 1.0), 1.0 - exp(-real / 3.6))), 1, 9)
+	if want > _lit and (_done or real - _lit_at > 0.22 or _lit == 0):
+		_lit = 10 if _done else _lit + 1
+		_lit_at = real
+	var busy_yet := (1.0 - smoothstep(0.02, 0.16, _shown)) * (1.0 if _first or _cover >= 1.0 else 0.0)
+	_bar.modulate.a = busy_yet
+	_bar.material.set_shader_parameter("lit", float(_lit))
+	_bar.material.set_shader_parameter("next", float(not _done and fmod(real, 0.7) < 0.35))      # the one to come blinks
+	_bar.material.set_shader_parameter("tint", Vector3(tint.r, tint.g, tint.b))
+	_wait.modulate.a = busy_yet * 0.9
 	_logo.visible = _first and _fly >= 0.0
 	_logo.position = box.position
 	_logo.size = box.size

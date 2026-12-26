@@ -27,9 +27,11 @@ var _hold_t := 0.0
 var _tap := Vector2i.ZERO      # a quick press, so it counts even between two frames
 var _centre := false            # a stick already held when the menu opens does nothing until let go
 var _foot: Label
+var _glow: ColorRect           # rays, glints and shooting stars round the name
 var pad := false
 var _speed: Label
 var _dust: Label
+var folk := 0                # beside a Moonling on the square: how many of that world's are free
 var _lives: LifeRow
 var _extra: Label
 var _time: Label
@@ -37,7 +39,12 @@ var _where: Label             # which world and level this is
 var where := ""
 var news: Updates
 var _news: Button
-var _help: Label
+var _moves: PanelContainer      # the controls, beside the pause menu
+var _moves_box: VBoxContainer
+var _moves_for := ""
+var riding := false
+var _rode := false             # told what the ride can do
+var _pointed := false          # told where to find the controls
 var _hint: Label
 var _title: Control
 var _title_name: Label
@@ -86,8 +93,11 @@ static var _fonts := {}
 
 static func font(weight: int) -> Font:
 	if not _fonts.has(weight):
-		var name := "ExtraBold" if weight >= 700 else "SemiBold" if weight >= 600 else "Medium" if weight >= 500 else "Regular"
-		_fonts[weight] = load("res://art/fonts/Inter-%s.ttf" % name)
+		if weight >= 600:      # titles, buttons and numbers; Inter lends the signs it doesn't have
+			var f: FontFile = load("res://art/fonts/Exo2-%s.ttf" % ("ExtraBold" if weight >= 700 else "SemiBold"))
+			f.fallbacks = [load("res://art/fonts/Inter-SemiBold.ttf")]
+			_fonts[weight] = f
+		else: _fonts[weight] = load("res://art/fonts/Inter-%s.ttf" % ("Medium" if weight >= 500 else "Regular"))
 	return _fonts[weight]
 
 func _label(size: int, preset: int, at: Vector2, align := HORIZONTAL_ALIGNMENT_LEFT, up: Control = null, weight := 600) -> Label:
@@ -112,6 +122,7 @@ func _layer() -> Control:
 	return c
 
 func _ready() -> void:
+	_display(true)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	const C := HORIZONTAL_ALIGNMENT_CENTER
 	_dust = _label(40, Control.PRESET_TOP_LEFT, Vector2(48, 32))
@@ -138,7 +149,6 @@ func _ready() -> void:
 	_speed = _label(40, Control.PRESET_TOP_RIGHT, Vector2(-48, 32), HORIZONTAL_ALIGNMENT_RIGHT)
 	_fps = _label(24, Control.PRESET_BOTTOM_RIGHT, Vector2(-32, -58), HORIZONTAL_ALIGNMENT_RIGHT)
 	_fps.modulate.a = 0.8
-	_help = _label(22, Control.PRESET_CENTER_BOTTOM, Vector2(0, -62), C)
 	_hint = _label(34, Control.PRESET_CENTER_BOTTOM, Vector2(0, -190), C)
 	_title = _layer()
 	_title_name = _label(92, Control.PRESET_CENTER_TOP, Vector2(0, 130), C, _title, 800)
@@ -182,7 +192,7 @@ func _ready() -> void:
 	_intro = _layer()
 	var veil := TextureRect.new()      # darker towards the bottom and top so the name reads on any sky
 	var g := Gradient.new()
-	g.set_color(0, Color(0.01, 0.02, 0.07, 0.62)); g.set_color(1, Color(0.01, 0.02, 0.07, 0.70))
+	g.set_color(0, Color(0.02, 0.01, 0.10, 0.55)); g.set_color(1, Color(0.03, 0.01, 0.12, 0.45))
 	g.add_point(0.55, Color(0.01, 0.02, 0.07, 0.10))
 	var gt := GradientTexture2D.new()
 	gt.gradient = g
@@ -191,11 +201,17 @@ func _ready() -> void:
 	veil.stretch_mode = TextureRect.STRETCH_SCALE
 	_intro.add_child(veil)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_glow = ColorRect.new()
+	_glow.material = ShaderMaterial.new()
+	(_glow.material as ShaderMaterial).shader = load("res://render/title_glow.gdshader")
+	_glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_logo = Curtain.logo_node()
 	_intro.add_child(_logo)
-	var sub := _label(26, Control.PRESET_CENTER_TOP, Vector2(0, 372), C, _intro, 600)
+	_intro.add_child(_glow)
+	_glow.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var sub := _label(30, Control.PRESET_CENTER_TOP, Vector2(0, 366), C, _intro, 800)
 	_under = sub
-	sub.text = "F I V E   B R O K E N   W O R L D S"
+	sub.text = "━━━   F I V E   B R O K E N   W O R L D S   ━━━"
 	sub.add_theme_color_override("font_color", Color(1.0, 0.86, 0.6))
 	_intro.hide()
 	move_child(_intro, _pause.get_index())      # the menu sits on top of the shading
@@ -347,6 +363,9 @@ func _hold(p: PlayerSim) -> String:
 func freed(n: int, of: int, where: String) -> void:
 	_tell(1, "Moonling set free", "%d of %d in %s. %s" % [n, of, where, "They are all home, and have left you a life" if n == of else "You can meet them on the square"])
 
+func bubble() -> void:
+	_tell(1, "Air bubble", "Stay inside to catch your breath")
+
 ## A beacon is lit: which of how many, and what they are for.
 func beacon(n: int, of: int) -> void:
 	_tell(1, "Beacon %d of %d" % [n, of], "Light them all to build the bridge" if n < of else "The bridge is built. It is at the far end of the valley")
@@ -366,19 +385,33 @@ func _button(text: String, act: Callable) -> Button:
 	var b := Button.new()
 	b.text = text
 	b.custom_minimum_size = Vector2(520, 68)
-	b.add_theme_font_override("font", font(600))
-	b.add_theme_font_size_override("font_size", 28)
+	b.add_theme_font_override("font", font(800))
+	b.add_theme_font_size_override("font_size", 30)
+	b.add_theme_color_override("font_color", Color(0.80, 0.88, 1.0))
+	for c: String in ["font_hover_color", "font_focus_color", "font_pressed_color", "font_hover_pressed_color"]: b.add_theme_color_override(c, Color.WHITE)
+	b.add_theme_color_override("font_outline_color", Color(0.02, 0.05, 0.20, 0.75))
+	b.add_theme_constant_override("outline_size", 6)
 	for state: String in ["normal", "hover", "focus", "pressed"]:
 		var sb := StyleBoxFlat.new()
 		var hot := state != "normal"
-		sb.bg_color = Color(0.20, 0.40, 0.92, 0.72) if hot else Color(0.03, 0.05, 0.12, 0.55)
-		sb.border_color = Color(0.6, 0.8, 1.0, 0.9) if hot else Color(1, 1, 1, 0.14)
-		sb.set_border_width_all(2 if hot else 1)
-		sb.set_corner_radius_all(16)
+		sb.skew = Vector2(0.17, 0)      # leaning, like the letters of the name
+		sb.bg_color = Color(0.10, 0.38, 1.0, 0.86) if hot else Color(0.03, 0.06, 0.20, 0.66)
+		sb.border_color = Color(1.0, 0.84, 0.46) if hot else Color(0.45, 0.68, 1.0, 0.34)
+		sb.set_border_width_all(2)
+		sb.border_width_left = 8 if hot else 4
+		sb.set_corner_radius_all(9)
+		sb.shadow_color = Color(0.16, 0.55, 1.0, 0.42) if hot else Color(0, 0, 0, 0.22)
+		sb.shadow_size = 18 if hot else 6
 		b.add_theme_stylebox_override(state, sb)
 	b.action_mode = BaseButton.ACTION_MODE_BUTTON_PRESS
 	b.pressed.connect(func() -> void: tick.emit(&"menu_pick"))
 	b.pressed.connect(act)
+	b.focus_entered.connect(func() -> void:      # it swells for a moment as it lights up
+		b.pivot_offset = b.size * 0.5
+		var tw := b.create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		b.scale = Vector2.ONE * 0.97
+		tw.tween_property(b, "scale", Vector2.ONE * 1.035, 0.16)
+		tw.tween_property(b, "scale", Vector2.ONE, 0.20))
 	b.mouse_entered.connect(b.grab_focus)      # only ever one lit button, whichever hand you use
 	return b
 
@@ -429,7 +462,7 @@ func _make_pause() -> void:
 	_ask_note = _label(32, Control.PRESET_CENTER, Vector2(0, 66), HORIZONTAL_ALIGNMENT_CENTER, _pause, 600)
 	_ask_note.text = "New here? A short lesson teaches every move"
 	_set_box = _box()
-	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []], ["fps", "Show FPS", ["Off", "On"]]]:
+	for row: Array in [["quality", "Graphics", ["Low", "Medium", "High", "Ultra"]], ["window", "Display (F11)", ["Full screen", "Window"]], ["music", "Music", []], ["sound", "Effects", []], ["ambience", "World sounds", []], ["shake", "Camera shake", []], ["fps", "Show FPS", ["Off", "On"]]]:
 		var b := _button("", func() -> void: pass)
 		b.set_meta("row", row)
 		b.pressed.connect(func() -> void: _turn(b, 1, true))
@@ -466,6 +499,22 @@ func _make_pause() -> void:
 	for b: Button in _pad_box.get_children(): b.custom_minimum_size.y = 60
 	_relabel()
 	_pad_box.hide()
+	_moves = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.03, 0.06, 0.20, 0.72)
+	sb.border_color = Color(0.45, 0.68, 1.0, 0.34)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(16)
+	sb.set_content_margin_all(26)
+	_moves.add_theme_stylebox_override("panel", sb)
+	_moves_box = VBoxContainer.new()
+	_moves_box.add_theme_constant_override("separation", 12)
+	_moves.add_child(_moves_box)
+	_pause.add_child(_moves)
+	_moves.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_moves.offset_left = 312.0; _moves.offset_right = 800.0
+	_moves.grow_vertical = Control.GROW_DIRECTION_BOTH
+	_moves.hide()
 	_foot = Label.new()
 	_foot.add_theme_font_override("font", font(500))
 	_foot.add_theme_font_size_override("font_size", 22)
@@ -510,6 +559,7 @@ func _turn(b: Button, by: int, wrap: bool) -> void:
 	i = posmod(i, top + 1) if wrap else clampi(i, 0, top)
 	Save.data.settings[row[0]] = i if not row[2].is_empty() else i / 5.0
 	_name(b)
+	if row[0] == "window": _display()
 	Save.store()
 	changed.emit()
 
@@ -519,6 +569,75 @@ func _show(box: VBoxContainer) -> void:
 		b.visible = b == box
 	_ask_note.visible = box == _ask_box
 	(box.get_child(0) as Button).grab_focus()
+
+## The controls beside the pause menu, each button drawn as a button, in this player's own choice of them.
+func _show_moves() -> void:
+	_moves.visible = _main_box.visible and not in_map
+	if not _moves.visible: return
+	_moves.pivot_offset = Vector2(0, _moves.size.y * 0.5)      # smaller on a narrow screen, never gone
+	_moves.scale = Vector2.ONE * clampf((_pause.size.x * 0.5 - 336.0) / maxf(_moves.size.x, 1.0), 0.5, 1.0)
+	var keys := {jump = "Space", strike = "J", dash = "Shift", orbit = "L", respawn = "R", window = "F11", down = "↓", move = "← →"}
+	var rows: Array[Array] = [["Run", ["move"]], ["Jump, hold to glide", ["jump"]], ["Strike or carry, hold for Comet Fist", ["strike"]], ["Run faster, dash", ["dash"]],
+		["Orbit, hold for Little Moon", ["orbit"]], ["Roll, slam, enter", ["down"]], ["Back to checkpoint", ["respawn"]], ["Full screen or window", ["window"]]]
+	if riding: rows = [["Leap, and again in the air", ["jump"]], ["Charge", ["strike"]], ["Gallop", ["dash"]], ["Hop off", ["down", "jump"]]]
+	for r in rows:
+		r[1] = r[1].map(func(m: String) -> String: return keys[m] if not pad or m == "window" else "Down" if m == "down" else "Right stick" if m == "move" and Pads.hand() == 1 else "Left stick" if m == "move" else Pads.NAMES[Pads.has(m)[0]])
+	if str(rows) == _moves_for: return
+	_moves_for = str(rows)
+	for c in _moves_box.get_children(): c.free()
+	var head := _label(28, Control.PRESET_TOP_LEFT, Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT, _moves_box, 800)
+	head.text = "Riding" if riding else "Controls"
+	head.add_theme_color_override("font_color", Color(1.0, 0.84, 0.46))
+	for r in rows:
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 8)
+		_moves_box.add_child(line)
+		var caps := HBoxContainer.new()
+		caps.custom_minimum_size.x = 136.0
+		caps.add_theme_constant_override("separation", 6)
+		line.add_child(caps)
+		for t: String in r[1]: caps.add_child(cap(t))
+		var l := _label(23, Control.PRESET_TOP_LEFT, Vector2.ZERO, HORIZONTAL_ALIGNMENT_LEFT, line, 500)
+		l.text = r[0]
+		l.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+
+## A button or key, drawn as one.
+static func cap(t: String) -> PanelContainer:
+	var tints := {A = Color(0.30, 0.86, 0.45), B = Color(1.0, 0.36, 0.36), X = Color(0.32, 0.62, 1.0), Y = Color(1.0, 0.80, 0.28)}
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	var c: Color = tints.get(t, Color(0.80, 0.88, 1.0))
+	sb.bg_color = Color(c.r * 0.16, c.g * 0.16, c.b * 0.22, 0.95)
+	sb.border_color = c
+	sb.set_border_width_all(2)
+	sb.border_width_bottom = 5
+	sb.set_corner_radius_all(21 if tints.has(t) else 9)
+	sb.content_margin_left = 12; sb.content_margin_right = 12; sb.content_margin_top = 3; sb.content_margin_bottom = 4
+	p.add_theme_stylebox_override("panel", sb)
+	p.custom_minimum_size = Vector2(42, 42)
+	p.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var l := Label.new()
+	l.text = t
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", font(800))
+	l.add_theme_font_size_override("font_size", 21)
+	l.add_theme_color_override("font_color", c.lerp(Color.WHITE, 0.45))
+	p.add_child(l)
+	return p
+
+## Full screen or a window, as the player last left it. A game run from its source keeps whatever window it was given.
+func _display(first := false) -> void:
+	var full := DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+	if first and not OS.has_feature("template"): Save.data.settings.window = 0 if full else 1
+	var want := int(Save.data.settings.window) == 0
+	if want != full and (not first or not want): DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if want else DisplayServer.WINDOW_MODE_WINDOWED)
+
+func _swap_display() -> void:
+	Save.data.settings.window = 1 - int(Save.data.settings.window)
+	_display()
+	Save.store()
+	for b in _set_box.get_children():
+		if b.has_meta("row") and b.get_meta("row")[0] == "window": _name(b)
 
 ## The menu that settings goes back to.
 func _home() -> VBoxContainer:
@@ -676,7 +795,7 @@ func intro() -> void:
 	_intro.modulate.a = 1.0
 	_intro.show()
 	_centre = true
-	_lower(190.0)
+	_lower(200.0)
 	_pause.color.a = 0.0
 	_pause.show()
 	_show(_play_box)
@@ -707,6 +826,7 @@ static func clock(secs: float) -> String:
 	return "%d:%05.2f" % [int(secs) / 60, fmod(secs, 60.0)]
 
 func _process(dt: float) -> void:
+	if Input.is_action_just_pressed("fullscreen"): _swap_display()      # here, so it works in the menus too
 	_fps.visible = int(Save.data.settings.fps) == 1 and not busy
 	if _fps.visible:
 		_fps_t -= dt
@@ -726,14 +846,23 @@ func _process(dt: float) -> void:
 				_wanted = null
 				_relabel()
 		var lit := get_viewport().gui_get_focus_owner()
+		_foot.visible = _deep()      # elsewhere the menu speaks for itself
+		_show_moves()
 		_foot.text = "Press the button you want for this     Any button already in use swaps over     Esc  Cancel" if _wanted else ("A  Choose" if pad else "Enter  Choose") + ("" if _play_box.visible else "      B  Back" if pad else "      Esc  Back") + ("      ‹ ›  Change" if lit and lit.has_meta("row") else "")
 		if not _wanted: _steer(dt)
+	if in_map: _title_t = 9.0      # the map names its worlds itself
 	if _intro.visible:
 		_logo.visible = not _deep()
 		_under.visible = _logo.visible
 		var at := Curtain.logo_box(_intro.size)
 		_logo.position = at.position
 		_logo.size = at.size
+		_glow.visible = _logo.visible
+		var gm := _glow.material as ShaderMaterial
+		gm.set_shader_parameter("size", _intro.size)
+		gm.set_shader_parameter("orb", at.position + Vector2(Curtain.O.x, Curtain.O.y) * at.size)
+		gm.set_shader_parameter("box", Vector4(at.position.x, at.position.y, at.size.x, at.size.y))
+		gm.set_shader_parameter("now", _wait_t + 3.0)
 		_logo.material.set_shader_parameter("glint", fmod(_wait_t, 7.0) * 0.9 - 2.6)
 		if not waiting:
 			_intro.modulate.a -= dt * 2.5
@@ -754,16 +883,14 @@ func _process(dt: float) -> void:
 	_card.modulate.a = card
 	if _done_t > 0.0 and _done_row.reveal < 0.0 and _done_t > 1.5: _done_row.reveal = 0.0
 	_done_row.visible = _done_row.reveal >= 0.0
-	for l in [_lives, _stars, _chip, _card, _dust, _extra, _time, _where, _speed, _help, _hint]:
+	for l in [_lives, _stars, _chip, _card, _dust, _extra, _time, _where, _speed, _hint]:
 		l.visible = not waiting and _done_t == 0.0 and not hush and not _pause.visible
 	_air.visible = _dust.visible and _air.full > 0.0 and _air.left < _air.full * 0.985
 	_trail.visible = _dust.visible and not in_hub and not teaching and not _boss.visible
 	_stars.visible = _stars.visible and not in_hub and not teaching
 	_lives.visible = _lives.visible and not teaching
-	if teaching: _help.visible = false
 	if not _hint.visible: _lesson.hide()
 	_card.visible = _card.visible and card > 0.0
-	_help.visible = _help.visible and card == 0.0
 	var show := smoothstep(0.2, 0.9, _title_t) * (1.0 - smoothstep(2.8, 3.6, _title_t))
 	_title.modulate.a = show if not _pause.visible else 0.0
 	_title.position.y = (1.0 - smoothstep(0.2, 1.0, _title_t)) * 24.0
@@ -789,12 +916,13 @@ func update(p: PlayerSim, secs: float) -> void:
 	_extra.text = "Spare: %s" % POWERS[p.reserve][0] if p.reserve > 0 else ""
 	_time.text = "" if in_hub else clock(secs)
 	_where.text = where
-	var riding := not p.ride.is_empty()
-	_help.text = (Pads.say("{jump} Jump, again in the air     {strike} Charge     {dash} Gallop     Down + {jump} Hop off") if pad else "Space Jump, again in the air     J Charge     K or Shift Gallop     ↓ + Space Hop off") if riding \
-		else Pads.say("{jump} Jump / Glide     {strike} Strike / Carry, hold for Comet Fist     {dash} Run / Dash     {orbit} Orbit, hold for Little Moon     Down Roll / Slam / Enter     {pause} Pause") if pad \
-		else "←→ or A D Run     Space Jump / Glide     J Strike / Carry, hold for Comet Fist     K or Shift Run / Dash     L Orbit, hold for Little Moon     ↓ or S Roll / Slam / Enter     Esc Pause"
-	# the controls strip bows out once you're under way
-	_help.modulate.a = 0.75 * (1.0 if in_hub or riding else 1.0 - smoothstep(20.0, 24.0, secs))
+	riding = not p.ride.is_empty()
+	if riding and not _rode and not teaching:
+		_rode = true
+		_tell(2, "You're riding!", Pads.say("Jump twice for a high leap, {strike} to charge, Down and {jump} to hop off") if pad else "Jump twice for a high leap, J to charge, ↓ and Space to hop off")
+	elif in_hub and not _pointed and not waiting and _title_t > 3.6 and (Save.data.levels as Dictionary).is_empty():
+		_pointed = true
+		_tell(1, "Need the controls?", "%s shows every move" % (Pads.named("pause") if pad else "Esc"))
 	_hint.text = ""
 	_lessons(p)
 	for l in p.world.locks:
@@ -822,6 +950,8 @@ func update(p: PlayerSim, secs: float) -> void:
 			if g.need > 1: _hint.text = "%s     %d of %d" % ["This bridge needs its lights" if g.span else "Locked", lit, g.need]
 			elif not g.span: _hint.text = "Locked. Something nearby opens it"
 			break
+	if _hint.text == "" and folk > 0:
+		_hint.text = "Moonlings rescued: %d of %d\n%s" % [folk, Worlds.PER, "They are all home" if folk == Worlds.PER else "Free them all for an extra life"]
 	var b := p.world.boss
 	if _hint.text == "" and not b.is_empty(): _hint.text = Duel.hint(b)
 	_boss.visible = not b.is_empty() and not b.state in ["sleep", "dead"]

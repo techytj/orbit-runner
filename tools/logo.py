@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Draws the game's logo and icon: brushed-metal letters, with a ringed planet for the first O.
-Run: python3 tools/logo.py   (needs numpy, Pillow and the Inter Display font)"""
+"""Draws the game's logo and icon: bevelled letters, with a ringed planet for the first O.
+Run: python3 tools/logo.py   (needs numpy and Pillow)"""
 import os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__)); OUT = os.path.join(HERE, "..", "art", "ui")
-FONT = "/usr/share/fonts/rsms-inter-fonts/InterDisplay-ExtraBold.ttf"
 def step(a, b, x): t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
 def blur(a, r): return np.asarray(Image.fromarray(np.clip(a * 255, 0, 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(r)), float) / 255
 def over(dst, rgb, a):
@@ -39,22 +38,14 @@ def save(dst, name, size):
     a = np.clip(dst[..., 3:], 1e-6, 1); im = np.concatenate([np.clip(dst[..., :3] / a, 0, 1), np.clip(dst[..., 3:], 0, 1)], -1)
     im = Image.fromarray((im * 255).astype(np.uint8), "RGBA").resize(size, Image.LANCZOS); im.save(os.path.join(OUT, name), optimize=True); return im
 def logo():
-    W, H = 4800, 1040; size = 540; f = ImageFont.truetype(FONT, size); track = 34; gap = 210; cap = -f.getbbox("I", anchor="ls")[1]; base = H // 2 + cap // 2
-    word = "ORBIT RUNNER"; total = sum(gap if ch == " " else f.getlength(ch) + track for ch in word) - track + 46; x = (W - total) / 2; m = Image.new("L", (W, H)); d = ImageDraw.Draw(m); spot = None
-    for i, ch in enumerate(word):
-        if ch == " ": x += gap; continue
-        if i == 0: spot = (x + f.getlength(ch) / 2, base - cap / 2)
-        else: d.text((x, base), ch, 255, font=f, anchor="ls")
-        x += f.getlength(ch) + track + (46 if i == 0 else 0)
-    mask = np.asarray(m, float) / 255; dst = np.zeros((H, W, 4)); y = np.mgrid[0:H, 0:W][0]; t = np.clip((y - (base - cap)) / cap, 0, 1)
-    glow = blur(mask, 60) * .55 + blur(mask, 22) * .35; dst[..., 3] = glow * .62; dst[..., :3] = np.array([.05, .16, .42]) * (glow * .62)[..., None]      # a soft blue shade lifts it off any sky
-    hgt = (blur(mask, 6) * .45 + blur(mask, 14) * .55) * mask; gy, gx = np.gradient(hgt); nx, ny = -gx * 34, -gy * 34; nz = 1 / np.sqrt(1 + nx ** 2 + ny ** 2); lam = np.clip((nx * .45 + ny * -.0 - ny * -.78 * -1 + .62) * nz, 0, 1.6)
-    brushed = 1 + .010 * (noise(H, W // 60 + 2, 9, 3)[:, :1] - .5) * 2; hor = np.exp(-((t - .52) / .035) ** 2) * .07      # a horizon line, as if a sky were reflected in it
-    a, b, c = np.array([.99, 1., 1.]), np.array([.66, .78, .93]), np.array([1., .93, .80]); g = np.where(t[..., None] < .52, a + (b - a) * (t[..., None] / .52) ** 1.4, b * .86 + (c - b * .86) * step(.52, 1., t)[..., None])
-    col = np.clip(g * (.60 + .62 * lam[..., None]) * brushed[..., None] - hor[..., None], 0, 1); over(dst, col, mask)
-    edge = np.clip(blur(mask, 2.5) - blur(np.roll(mask, 5, 0), 2.5), 0, 1) * mask; add(dst, (1., 1., 1.), edge * .55)
-    planet(dst, spot[0], spot[1], cap * .47, ring=1.50); save(dst, "logo.png", (2400, 520))
-    print("the O sits at %.4f, %.4f of the picture, radius %.4f of its width" % (spot[0] / W, spot[1] / H, cap * .47 / W))
+    """The letters are modelled and rendered by art/blender/logo.py; the planet takes the place of the first O."""
+    W, H = 2400, 520; at = os.path.join(HERE, "..", "art", "blender", "logo_letters.png")
+    im = np.asarray(Image.open(at).convert("RGBA"), float) / 255; im = np.roll(im, -78, 1); dst = np.zeros((H, W, 4)); a = im[..., 3]      # with the planet, in the middle
+    ys = np.where(a.max(1) > .5)[0]; xs = np.where(a.max(0) > .5)[0]; cy = (ys[0] + ys[-1]) / 2; r = (ys[-1] - ys[0]) * .50; cx = xs[0] - r * 1.18
+    glow = blur(a, 46) * .60 + blur(a, 14) * .45; y, x = np.mgrid[0:H, 0:W]; glow = np.maximum(glow, .75 * np.exp(-((np.hypot(x - cx, y - cy) / r - .4).clip(0) / .75) ** 2)); glow = np.clip(glow, 0, 1) * step(0, 40, np.minimum(np.minimum(x, W - 1 - x), np.minimum(y, H - 1 - y)))
+    dst[..., 3] = glow * .72; dst[..., :3] = np.array([.03, .12, .42]) * dst[..., 3:]      # a soft blue shade lifts it off any sky
+    over(dst, im[..., :3], a); planet(dst, cx, cy, r, ring=1.50); save(dst, "logo.png", (W, H))
+    print("the O sits at %.4f, %.4f of the picture, radius %.4f of its width" % (cx / W, cy / H, r / W))
 def icon():
     N = 2048; dst = np.zeros((N, N, 4)); y, x = np.mgrid[0:N, 0:N] / N; q = ((np.abs(x - .5) / .47) ** 5 + (np.abs(y - .5) / .47) ** 5) ** .2; body = 1 - step(.995, 1.005, q)
     n = noise(N, N, 2, 420); sky = np.stack([.035 + .10 * n * (1 - y), .05 + .09 * n, .15 + .26 * n * (1.1 - y * .6)], -1); neb = np.exp(-((x + y * .55 - .95 + (n - .5) * .5) / .16) ** 2); sky += neb[..., None] * np.array([.20, .13, .34]) * .9

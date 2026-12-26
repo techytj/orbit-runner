@@ -11,6 +11,9 @@ const SIZE: Array[float] = [5.0, 3.7, 3.7, 3.9, 3.8]
 const ROCK := Vector3(-15.5, -10.4, -33.0)
 const WORDS: Array[String] = ["A broken ring-moon", "Ice, and the water under it", "Gears round a red giant", "A living, glowing forest", "The edge of everything"]
 
+## Where the worlds hang behind the title: an arch round the name and the menu. They drift to their places on the map.
+const ARCH: Array[Vector3] = [Vector3(-27, 0.5, -60), Vector3(-20, -9.5, -70), Vector3(25, -13.0, -72), Vector3(31, 2.5, -74), Vector3(46, -10.0, -82)]
+var _risen := 0.0               # 0 behind the title, 1 on the map
 var at := 0                    # the world he is looking at
 var awake := false             # false behind the title
 var pad := false
@@ -52,7 +55,7 @@ func make(p: CoursePath, i: int) -> void:
 	for k in 5:
 		_open.append(Worlds.open(k))
 		var b := _body(k, SIZE[k])
-		b.at = FAR + AT[k]
+		b.at = FAR + ARCH[k]
 		b.node.position = b.at
 		var n := Worlds.finished(k) / float(Worlds.LEVELS)      # an open world is awake, and shines more with every level
 		b.heal = 1.0 if n == 1.0 else 0.88 + 0.07 * n if _open[k] else 0.0
@@ -69,7 +72,8 @@ func make(p: CoursePath, i: int) -> void:
 		cage.radius = far; cage.height = far * 2.0; cage.radial_segments = 64; cage.rings = 32
 		var m := ShaderMaterial.new()
 		m.shader = load("res://render/shield.gdshader")
-		m.set_shader_parameter("tint", Color(1.0, 0.36, 0.30))
+		m.render_priority = 3      # in front of the ring of the black hole
+		m.set_shader_parameter("tint", (HUES[k] as Color).lerp(Color(0.55, 0.45, 1.0), 0.15))
 		var s := _mesh(cage, b.at, m, self)
 		s.visible = not _open[k]
 		_shields.append(s)
@@ -151,15 +155,20 @@ func _writing() -> void:
 	_over.layer = 1
 	add_child(_over)
 	for k in 5:
-		var l := _label(26, 600)
+		var l := _label(23, 600)
 		l.text = "%s\n%s" % [Worlds.NAMES[k], _state(k)]
 		_names.append(l)
 	_title = _label(58, 800)
 	_line = _label(28, 500)
-	_keys = _label(24, 500)
+	_keys = _label(26, 800)
+	var pill := StyleBoxFlat.new()
+	pill.bg_color = Color(0.10, 0.38, 1.0, 0.86); pill.border_color = Color(1.0, 0.84, 0.46)
+	pill.set_border_width_all(2); pill.set_corner_radius_all(9); pill.skew = Vector2(0.17, 0)
+	pill.content_margin_left = 26; pill.content_margin_right = 26; pill.content_margin_top = 8; pill.content_margin_bottom = 8
+	pill.shadow_color = Color(0.16, 0.55, 1.0, 0.42); pill.shadow_size = 16
+	_keys.add_theme_stylebox_override("normal", pill)
 	_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); _title.offset_top = 54.0
 	_line.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE); _line.offset_top = 130.0
-	_keys.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE); _keys.offset_top = -72.0; _keys.offset_bottom = -36.0
 	_over.hide()
 
 func _state(k: int) -> String:
@@ -232,8 +241,11 @@ func step(dt: float) -> void:
 	_seen += dt
 	_up += dt
 	if awake and dt > 0.0 and _go < 0.0: _choose()
+	if dt > 0.0: _risen = move_toward(_risen, 1.0 if awake else 0.0, dt * 0.9)
+	var settled := smoothstep(0.0, 1.0, _risen)
 	for k in 5:
 		var b := _bodies[k]
+		b.at = FAR + ARCH[k].lerp(AT[k], settled)
 		_move(b, b.heal)
 		b.corona.set_shader_parameter("wave", 0.0)
 		if not _open[k]:
@@ -248,7 +260,7 @@ func step(dt: float) -> void:
 		_shields[k].global_position = b.node.global_position + Vector3.RIGHT * sin(_t * 60.0) * 0.25 * _hit[k]
 	for q in _beads:
 		var glow := pow(0.5 + 0.5 * cos(_t * 2.6 - q.t * 9.0), 5.0) if q.lit else 0.0
-		q.node.scale = Vector3.ONE * q.size * (1.0 + glow * 0.9)
+		q.node.scale = Vector3.ONE * maxf(q.size * (1.0 + glow * 0.9) * smoothstep(0.7, 1.0, _risen), 0.001)
 		q.node.rotation.y = _t * 1.4 + q.t
 	var want: float = SIZE[at] * [2.05, 1.62, 1.82, 1.62, 2.3][at]
 	_mark.visible = awake and _go < 1.6
@@ -353,5 +365,8 @@ func _write(dt: float) -> void:
 		var n := Worlds.stars(at)
 		_line.text = "World %d  ·  %s" % [at + 1, WORDS[at]] + ("  ·  %d of %d stars" % [n, Worlds.STARS] if n > 0 else "")
 	else: _line.text = "World %d  ·  Finish all %d levels of %s to unlock it" % [at + 1, Worlds.LEVELS, Worlds.NAMES[at - 1]]
-	_keys.text = ("‹ ›  Look around      A  Fly there      Menu  Pause" if pad else "‹ ›  Look around      Space  Fly there      Esc  Pause") if _open[at] else "‹ ›  Look around"
-	for l: Label in [_title, _line, _keys]: l.modulate.a = move_toward(l.modulate.a, on * (0.75 if l == _keys else 1.0), dt * 5.0)
+	_keys.text = "%s   Fly there" % ("A" if pad else "Space")      # under the world he is looking at
+	_keys.visible = _open[at]
+	_keys.reset_size()
+	_keys.position = cam.unproject_position(_bodies[at].node.global_position - Vector3.UP * SIZE[at] * [2.2, 1.9, 2.1, 1.9, 2.5][at]) - Vector2(_keys.size.x * 0.5, 0)
+	for l: Label in [_title, _line, _keys]: l.modulate.a = move_toward(l.modulate.a, on * 1.0, dt * 5.0)

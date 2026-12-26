@@ -56,6 +56,7 @@ var _at: PackedStringArray
 var secs := 0.0
 var _all := false          # all five stars have been celebrated
 var _counted := 0          # small stars already counted towards a life
+var _breathed := false      # he has met an air bubble in this level, and been told what it is
 var _packed := [0, 0]      # the power-up and the spare he takes with him from the square into a level
 var _over := false         # starting over after the last life
 var _before := 0           # stars caught on earlier visits
@@ -478,6 +479,7 @@ func _start(ready := {}) -> void:
 	_all = false
 	_before = world.seen
 	_counted = 0
+	_breathed = false
 	hud.fresh(_before)
 	hud.in_hub = course < 0
 	hud.where = Worlds.sign(course)
@@ -964,9 +966,6 @@ func _advance(dt: float) -> void:
 			else: _next()
 
 func _process(dt: float) -> void:
-	if Input.is_action_just_pressed("fullscreen"):
-		var full := DisplayServer.window_get_mode() == DisplayServer.WINDOW_MODE_FULLSCREEN
-		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED if full else DisplayServer.WINDOW_MODE_FULLSCREEN)
 	if loading or player == null:
 		return
 	if not curtain.busy: pace.update(dt / maxf(Engine.time_scale, 0.01))
@@ -980,6 +979,11 @@ func _process(dt: float) -> void:
 	for q: Array in [[player, hero], [buddy, friend]]:
 		if q[1] and q[0].mode == PlayerSim.ROPE: view.marvels.grips[q[0].rope] = q[1]
 	view.creatures(dt)
+	if world.air > 0.0:
+		view.works.gasp = move_toward(view.works.gasp, 1.0 - smoothstep(0.35, 0.60, player.air / world.air), dt * 2.0)
+		if not _breathed and player.wet and world.vents.any(func(v: Dictionary) -> bool: return player.pos.distance_squared_to(v.pos) < v.r * v.r):
+			_breathed = true
+			hud.bubble()
 	view.works.update(dt, hero.global_position + Vector3(0, 0.3, 0), player.power == 3)
 	view.works.follow(hero, dt)
 	view.clear_signs(cam, hero.global_position, dt)
@@ -1012,6 +1016,7 @@ func _process(dt: float) -> void:
 		_rumble(0.8, 1.0, 0.45)
 	view.scenery.follow(hero.global_position, dt)
 	hud.hush = player.dead_t > 0.0 or stage != null or trip != null and trip.busy
+	hud.folk = Save.moonlings(Worlds.world(course)) if hud.in_hub and view.met(hero.global_position) else 0
 	hud.update(player, secs)
 	if world.bpm > 0.0 and course >= 0 and not _held():
 		music.follow(world.time)

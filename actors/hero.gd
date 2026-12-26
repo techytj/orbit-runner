@@ -129,6 +129,7 @@ func setup(sim: PlayerSim, cp: CoursePath) -> void:
 	m.vertex_color_use_as_albedo = true
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_fog = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	r.material_override = m
 	add_child(r)

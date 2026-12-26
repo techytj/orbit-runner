@@ -543,6 +543,10 @@ func _folk(tint: Color, caged: bool, n: int) -> void:
 	m.setup(tint, caged, n)
 	_moonlings.append(m)
 
+## Whether one of this square's Moonlings is close enough to say hello to.
+func met(at: Vector3) -> bool:
+	return w.guests > 0 and _moonlings.any(func(m: Moonling) -> bool: return absf(m.global_position.x - at.x) < 2.2 and absf(m.global_position.y - at.y) < 5.5)      # one lives on top of the boxes
+
 func _update_folk(dt: float) -> void:
 	for i in _moonlings.size():
 		if w.guests == 0:

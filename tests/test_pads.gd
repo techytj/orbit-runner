@@ -52,7 +52,7 @@ func _run() -> void:
 	await press(JOY_BUTTON_START)
 	for i in 4: await press(JOY_BUTTON_DPAD_DOWN)
 	await press(JOY_BUTTON_A)
-	for i in 6: await press(JOY_BUTTON_DPAD_DOWN)
+	for i in 7: await press(JOY_BUTTON_DPAD_DOWN)
 	await press(JOY_BUTTON_A)
 	check("Settings leads to the controller page", game.hud._pad_box.visible and on() == "Jump / Glide     A", on())
 	var help: String = Pads.say("{jump}, {strike}, {dash}, {orbit}, {respawn}, {pause}, {move}")

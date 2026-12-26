@@ -49,7 +49,7 @@ There are five stars to find in each level, times to beat, power-ups, a creature
 | Riding: hop off | Down + A | Down + Space |
 | Back to checkpoint | View | R |
 | Pause | Menu | Esc |
-| Full screen or window | | F11 |
+| Full screen or window (also in Settings) | | F11 |
 
 In menus, use the stick, d-pad or arrows to move, A or Enter to choose, and B or Esc to go back.
 

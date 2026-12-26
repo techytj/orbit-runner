@@ -31,6 +31,7 @@ static func _light(c: Color, a: float) -> StandardMaterial3D:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_fog = true
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	m.albedo_color = Color(c, a)
 	return m
