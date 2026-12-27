@@ -59,6 +59,7 @@ var _counted := 0          # small stars already counted towards a life
 var _breathed := false      # he has met an air bubble in this level, and been told what it is
 var _packed := [0, 0]      # the power-up and the spare he takes with him from the square into a level
 var _over := false         # starting over after the last life
+var _half := {}            # the level being made, until it is handed over
 var _before := 0           # stars caught on earlier visits
 var _played := 0.0
 var _pose := ""
@@ -266,6 +267,7 @@ func _held() -> bool:
 func _load_level(first := false) -> void:
 	loading = true
 	var out := {}
+	_half = out
 	CourseView.built = 0.0
 	_worker = Thread.new()
 	_worker.start(_make.bind(course, _from, out, first))
@@ -273,6 +275,7 @@ func _load_level(first := false) -> void:
 		curtain.progress = ahead + (1.0 - ahead) * CourseView.built if first else CourseView.built
 		await get_tree().process_frame
 	_worker.wait_to_finish()
+	_half = {}
 	_start(out)
 
 ## Where the camera will be at up to five places spread along the level.
@@ -379,7 +382,17 @@ static func _world(which: int) -> WorldSim:
 	return w
 
 func _exit_tree() -> void:
-	if _worker and _worker.is_started(): _worker.wait_to_finish()
+	if _worker == null or not _worker.is_started(): return
+	# closed while still loading: the loader hands work to the renderer, which only this thread can do, so keep
+	# doing it until the loader is finished; just waiting here would lock the two together for good
+	while _worker.is_alive():
+		RenderingServer.force_sync()
+		OS.delay_msec(2)
+	_worker.wait_to_finish()
+	# nobody will ever use what it made; left lying about, it crashes the engine on its way out
+	for k: String in ["view", "stage"]:
+		if is_instance_valid(_half.get(k)): _half[k].free()
+	_half = {}
 
 func _next() -> void:
 	var home := Worlds.world(course)
